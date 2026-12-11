@@ -254,7 +254,7 @@ windows/tests/g1_mac_peer_internal_composition_tests.cpp|kind=windows-ctest|sha2
 windows/tests/g1_mac_peer_internal_product_fixture.cmake|kind=windows-ctest|sha256=60889b785ec62ed34d135470ecfc2948c01a211b61e7e38259bc2ef7020495d1|edges=["windows/CMakeLists.txt:ctest-file"]
 windows/tests/generate_receiver_presentation_vectors.mjs|kind=windows-ctest|sha256=71e9c79ac1881d0a6c0d4f8f8c9982658372c6d44a5c7a2906fd660954b44c22|edges=["windows/CMakeLists.txt:ctest-file"]
 windows/tests/listener_vector_fixture.cmake|kind=windows-ctest|sha256=b50b8a556300c68ac4bbf75d618f5832ce168cbebe191f560b7f8d41ce594227|edges=["windows/CMakeLists.txt:ctest-file"]
-windows/tests/presentation_product_fixture.cmake|kind=windows-ctest|sha256=72dfaea5ef0cd255c052ff1657d4f8ee6039dd7b712d6202fc34198238cce2df|edges=["windows/CMakeLists.txt:ctest-file"]
+windows/tests/presentation_product_fixture.cmake|kind=windows-ctest|sha256=c5e6a36cc54135143e94dfdb3915d74eab20e1667f2c940161a477778a6f6bc5|edges=["windows/CMakeLists.txt:ctest-file"]
 windows/tests/product_composition_fixture.cmake|kind=windows-ctest|sha256=8382b9a495e7158f5ab5854ecdbf1932e85a833c533bd4c364cf1948a2578fe1|edges=["windows/CMakeLists.txt:ctest-file"]
 windows/tests/product_composition_tests.cpp|kind=windows-ctest|sha256=4a6b817eb0d854833302590906967ebb2b862e22c62444e495cbf17248edd8e9|edges=["windows/CMakeLists.txt:cmake-ctest:superconnect_windows_standard_composition_tests"]
 windows/tests/product_rust_gate_fixture.cmake|kind=windows-ctest|sha256=afaba8ce2d242bf0575526ba435ca4600c75d16485501b07f2ad0f3c8a7d47b6|edges=["windows/CMakeLists.txt:ctest-file"]

@@ -263,7 +263,9 @@ endif()
 # The shared TCP receiver still reports typed session and admission events.
 # Include the runtime that forwards progress to Rust and separates the mirror
 # render target from the main window that owns pairing confirmation.
-set(expected_presentation_authority_seal "3a62bd555998e41c4c42da60a402c738ed786fe14c92183b28d086d32d90ff06")
+# Only the test build changed. Native fixtures share Standard composition and
+# the receiver session test can resolve the Win32 transport handle declarations.
+set(expected_presentation_authority_seal "2fc0df1de1f26794520bd409fc16c117414497e96555d26b5aefa3773cb54dbd")
 if(NOT presentation_authority_seal STREQUAL expected_presentation_authority_seal)
     message(FATAL_ERROR "windows_presentation_authority_seal:${presentation_authority_seal}")
 endif()

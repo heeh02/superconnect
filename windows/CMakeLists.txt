@@ -851,6 +851,9 @@ set(SUPERCONNECT_WINDOWS_RECEIVER_PRESENTATION_VECTORS
         tests/receiver_session_active_tests.cpp
         src/core/control_json.cpp
     )
+    # The Win32 server header uses the public transport handle types.
+    target_include_directories(superconnect_windows_receiver_session_active_tests PRIVATE
+        ../transport/include)
     target_link_libraries(superconnect_windows_receiver_session_active_tests PRIVATE
         superconnect_windows_core
         superconnect_core
@@ -1153,42 +1156,30 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
     add_test(NAME superconnect_windows_receiver_app_stop_tests COMMAND superconnect_windows_receiver_stop_tests app)
     set_tests_properties(superconnect_windows_receiver_cancel_tests superconnect_windows_receiver_app_stop_tests
         PROPERTIES TIMEOUT 20)
-    add_executable(superconnect_windows_mirror_geometry_tests tests/windows_mirror_geometry_tests.cpp)
-    add_executable(superconnect_windows_device_home_tests
-        tests/windows_device_home_tests.cpp
-        src/product/standard_composition.cpp
-        src/product/standard_source_composition.cpp
-    )
-    target_link_libraries(superconnect_windows_device_home_tests PRIVATE superconnect_windows_receiver_baseline superconnect_windows_source_native)
-    if(MSVC)
-        target_compile_options(superconnect_windows_device_home_tests PRIVATE /W4 /permissive- /utf-8)
-    endif()
-    add_test(NAME superconnect_windows_device_home_tests COMMAND superconnect_windows_device_home_tests)
+    # These fixtures exercise the same Standard receiver and source policy.
+    # The pipeline replay takes an external sample directory and runs separately.
+    add_executable(superconnect_windows_device_home_tests tests/windows_device_home_tests.cpp)
     add_executable(superconnect_windows_product_mirror_pipeline_tests
-        tests/windows_product_mirror_pipeline_tests.cpp
-        src/product/standard_composition.cpp
-        src/product/standard_source_composition.cpp
-    )
-    target_link_libraries(superconnect_windows_product_mirror_pipeline_tests PRIVATE
-        superconnect_windows_receiver_baseline
-        superconnect_windows_source_native
-    )
-    if(MSVC)
-        target_compile_options(superconnect_windows_product_mirror_pipeline_tests PRIVATE
-            /W4 /permissive- /utf-8)
-    endif()
-    add_executable(superconnect_windows_phone_control_tests
-        tests/windows_phone_control_tests.cpp
-        src/product/standard_composition.cpp)
-    target_link_libraries(superconnect_windows_phone_control_tests PRIVATE superconnect_windows_receiver_baseline)
-    if(MSVC)
-        target_compile_options(superconnect_windows_phone_control_tests PRIVATE /W4 /permissive- /utf-8)
-    endif()
+        tests/windows_product_mirror_pipeline_tests.cpp)
+    add_executable(superconnect_windows_phone_control_tests tests/windows_phone_control_tests.cpp)
+    add_executable(superconnect_windows_mirror_geometry_tests tests/windows_mirror_geometry_tests.cpp)
+    foreach(fixture IN ITEMS
+            superconnect_windows_device_home_tests
+            superconnect_windows_product_mirror_pipeline_tests
+            superconnect_windows_phone_control_tests
+            superconnect_windows_mirror_geometry_tests)
+        target_sources(${fixture} PRIVATE
+            src/product/standard_composition.cpp
+            src/product/standard_source_composition.cpp)
+        target_link_libraries(${fixture} PRIVATE superconnect_windows_receiver_baseline)
+        if(MSVC)
+            target_compile_options(${fixture} PRIVATE /W4 /permissive- /utf-8)
+        endif()
+    endforeach()
+    target_link_libraries(superconnect_windows_device_home_tests PRIVATE superconnect_windows_source_native)
+    target_link_libraries(superconnect_windows_product_mirror_pipeline_tests PRIVATE superconnect_windows_source_native)
+    add_test(NAME superconnect_windows_device_home_tests COMMAND superconnect_windows_device_home_tests)
     add_test(NAME superconnect_windows_phone_control_tests COMMAND superconnect_windows_phone_control_tests)
-    target_link_libraries(superconnect_windows_mirror_geometry_tests PRIVATE superconnect_windows_receiver_baseline)
-    if(MSVC)
-        target_compile_options(superconnect_windows_mirror_geometry_tests PRIVATE /W4 /permissive- /utf-8)
-    endif()
     add_test(NAME superconnect_windows_mirror_geometry_tests COMMAND superconnect_windows_mirror_geometry_tests)
 
     add_executable(superconnect_windows_source_runtime_tests
