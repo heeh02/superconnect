@@ -201,10 +201,41 @@ file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_server.cp
     receiver_server_contents)
 file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_listener.cpp"
     receiver_listener_contents)
-string(APPEND receiver_server_contents "\n${receiver_listener_contents}")
-foreach(required IN ITEMS listenerGate_ "listener remains closed" close_for_commercial_gate)
-    require_text("${receiver_server_contents}" "${required}"
-        "windows_receiver_listener_gate_missing")
+# Both internal and Standard builds use the listener gate. Check the consumer
+# separately from the commercial fence supplied by the Standard runtime.
+require_text("${receiver_server_contents}" "listenerGate_(std::move(listenerGate))"
+    "windows_receiver_listener_gate_missing")
+string(REGEX REPLACE "[ \t\r\n]+" " " listener "${receiver_listener_contents}")
+foreach(required IN ITEMS
+        [[if (!listenerGate_ || !listenerGate_()) {
+            log("receiver admission is not authorized; listener remains closed");
+            present(ReceiverPresentationFact::listenerFailed);
+            return false;
+        }]]
+        [[const auto close_for_listener_gate = [this] {
+            if (listenerGate_ && listenerGate_()) return false;
+            fail_listener_closed();
+            shutdown_stream(clientStream_.load());
+            running_ = false;
+            queueReady_.notify_all();
+            return true;
+        };]]
+        [[if (close_for_listener_gate()) {
+            if (listenerLifecycle_) listenerLifecycle_->stop();
+            return;
+        }
+        listenerLifecycle_->start();]]
+        "if (close_for_listener_gate()) break;"
+        "if ((!listenerGate_ || !listenerGate_()) || route != ListenerRoute::wired"
+        [[if (!listenerGate_ || !listenerGate_()) {
+            shutdown_stream(stream);
+            static_cast<void>(sc_transport_stream_free_v1(stream));
+            fail_listener_closed();
+            running_ = false;
+            return;
+        }]])
+    string(REGEX REPLACE "[ \t\r\n]+" " " required "${required}")
+    require_text("${listener}" "${required}" "windows_receiver_listener_gate_missing")
 endforeach()
 foreach(forbidden IN ITEMS
         superconnect_windows_free superconnect_windows_vip
@@ -294,6 +325,24 @@ file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_account
     commercial_account_deletion_header_contents)
 file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_runtime.cpp"
     receiver_runtime_contents)
+string(REGEX REPLACE "[ \t\r\n]+" " " runtime "${receiver_runtime_contents}")
+foreach(required IN ITEMS
+        "!context.presentation || context.server || !windows_receiver_product_authorized()"
+        [[if (runtime.authorization == WindowsProductAuthorization::commercial) {
+            commercialFence = windows_commercial_access().snapshot().listenerFence;
+        }]]
+        [[std::move(callbacks), std::move(authenticator),
+        [authorization = runtime.authorization, commercialFence] {
+            if (authorization == WindowsProductAuthorization::g1MacPeerInternal
+                || authorization == WindowsProductAuthorization::windowsLinuxDevelopmentInternal) {
+                return windows_receiver_product_authorized();
+            }
+            return authorization == WindowsProductAuthorization::commercial
+                && windows_commercial_access_listener_allowed(commercialFence);
+        }]])
+    string(REGEX REPLACE "[ \t\r\n]+" " " required "${required}")
+    require_text("${runtime}" "${required}" "windows_receiver_commercial_gate_missing")
+endforeach()
 file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_single_instance.cpp"
     single_instance_contents)
 file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_activation_view_native.cpp"

@@ -46,10 +46,12 @@ AUTH_SEALS = {
     # unchanged.
     "core/rust_secure_connection.cpp": "3949882d2c4afbf887fee46a758d00bbf88ad050fedee4b8c36bd65600d61817",
     "core/rust_secure_connection.hpp": "564dcfc004d4ae1d39af9a459f95703f40483c637e904260704d48686e5c7a3a",
-    # Semantic delta: windows.h now precedes bcrypt.h so the Windows SDK owns
-    # NTSTATUS and scalar typedefs before BCrypt declarations are parsed.
-    "win/cng_receiver_authenticator.cpp": "6f360b5a94902a0ea90bea79585858f4ebe77890f661b044ef5f7f5c6bfa1922",
-    "win/cng_receiver_authenticator.hpp": "1c9d2a8d936fbd4461505c6273969d853d866902dfe64fdc671262fd94c0adc8",
+    # Product composition injects a relative credential directory. Standard keeps its
+    # existing Peers directory and development identities have isolated roots. An absolute
+    # path or dot segment fails closed. DPAPI, Rust proof checks and SDK include order remain.
+    # Regenerate with --print-auth-seals windows/src after reviewing both native files.
+    "win/cng_receiver_authenticator.cpp": "931275c73a2d7c77b3dd0c577ffdc48d032535d3189ea2b63fd15c33f4dcfc5f",
+    "win/cng_receiver_authenticator.hpp": "a80c20cea5caa581eb60a9d4d3d7f3a55c61e81a3a4dabc40abb8b8337a53d1f",
 }
 PUSH_ORDER = (
     ("ScStatus status = sc_frame_decoder_push_v1(decoder, bytes.data(), bytes.size());", 0),

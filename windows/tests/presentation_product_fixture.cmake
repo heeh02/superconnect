@@ -39,6 +39,8 @@ endforeach()
 
 set(main "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/receiver_main.cpp")
 set(product_bootstrap "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_product_main.cpp")
+set(runtime "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_runtime.cpp")
+set(runtime_header "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_runtime.hpp")
 set(model "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/presentation/receiver_presentation.hpp")
 set(model_impl "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/presentation/receiver_presentation.cpp")
 set(rust_model "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/core/rust_receiver_presentation.hpp")
@@ -85,7 +87,7 @@ set(cmake_source "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/CMakeLists.txt")
 # not force a presentation reseal merely because their source bytes change.
 set(presentation_authority_files
     "${cmake_source}"
-    "${main}" "${product_bootstrap}"
+    "${main}" "${product_bootstrap}" "${runtime}" "${runtime_header}"
     "${model}" "${model_impl}" "${rust_model}" "${rust_model_impl}"
     "${layout}" "${layout_header}" "${view}" "${view_header}"
     "${home}" "${home_header}" "${source_view}" "${source_view_header}"
@@ -258,7 +260,10 @@ endif()
 # external evidence; this seal binds the executable consumer and its exact CMake target only.
 # The private G1 Mac-peer target reuses these same native presentation owners while selecting its
 # own admission and credential namespaces; the separate composition fixture binds that isolation.
-set(expected_presentation_authority_seal "262f51b103dc88fb5bf872a912c6bb86236075f8ab918c9eb789979307243d1f")
+# The shared TCP receiver still reports typed session and admission events.
+# Include the runtime that forwards progress to Rust and separates the mirror
+# render target from the main window that owns pairing confirmation.
+set(expected_presentation_authority_seal "3a62bd555998e41c4c42da60a402c738ed786fe14c92183b28d086d32d90ff06")
 if(NOT presentation_authority_seal STREQUAL expected_presentation_authority_seal)
     message(FATAL_ERROR "windows_presentation_authority_seal:${presentation_authority_seal}")
 endif()
@@ -279,6 +284,7 @@ if(NOT spoof_target_reference_count EQUAL 8)
     message(FATAL_ERROR "windows_receiver_presentation_target_spoof_fixture_failed")
 endif()
 foreach(required IN ITEMS
+        "src/win/windows_receiver_runtime.cpp"
         "src/core/rust_receiver_presentation.cpp"
         "SUPERCONNECT_HAS_RUST_RECEIVER_PRESENTATION=1"
         "superconnect_windows_rust_receiver_presentation_active_tests")
@@ -352,7 +358,8 @@ foreach(required IN ITEMS
         "ReceiverPresentationEvent"
         "gPresentation->apply(event)"
         "gMirror.create(receiver_runtime_context, [] {\n            if (gServer) gServer->stop_current_peer();\n        })"
-        "gMirror.window_owner()"
+        "gMirror.window_owner(),\n        gWindow,\n        gInspectorMailbox,"
+        "start_windows_receiver_if_authorized(gMirror.hwnd(), runtime)"
         "gServer->stop_current_peer()"
         "if (gMirror.active() || (gSourceController && gSourceController->source_active()))"
         "const int answer=MessageBoxW(window,"
@@ -454,36 +461,50 @@ foreach(forbidden IN ITEMS "onStatus" "post_status" "kStatusMessage" "gStatus")
     endif()
 endforeach()
 
-file(READ "${server}" runtime_facts)
-file(READ "${listener}" listener_facts)
-file(READ "${admission}" admission_facts)
-file(READ "${video_pipeline}" media_facts)
-string(APPEND runtime_facts
-    "\n${listener_facts}\n${admission_facts}\n${media_facts}\n${main_source}")
-foreach(required IN ITEMS
-        "listenerBinding"
-        "listenerListening"
-        "listenerRetryScheduled"
-        "admissionAccepted"
-        "admissionAwaitingApproval"
-        "admissionApproved"
-        "admissionRejected"
-        "sessionAuthenticating"
-        "capabilityCommitted"
-        "sessionReady"
-        "sessionClosed"
-        "sessionFailed"
-        "mediaConfigured"
-        "mediaProgress")
-    string(FIND "${runtime_facts}" "${required}" offset)
-    if(offset EQUAL -1)
-        message(FATAL_ERROR "windows_runtime_fact_not_typed:${required}")
+# Check each producer so that reading an event in the GUI mailbox cannot
+# satisfy the assertion for the native code that must emit it.
+function(require_presentation_owner owner)
+    file(READ "${owner}" contents)
+    string(FIND "${contents}" "onStatus" runtime_status_offset)
+    if(NOT runtime_status_offset EQUAL -1)
+        message(FATAL_ERROR "windows_runtime_still_publishes_string_status:${owner}")
     endif()
-endforeach()
-string(FIND "${runtime_facts}" "onStatus" runtime_status_offset)
-if(NOT runtime_status_offset EQUAL -1)
-    message(FATAL_ERROR "windows_runtime_still_publishes_string_status")
-endif()
+    foreach(required IN LISTS ARGN)
+        string(FIND "${contents}" "${required}" offset)
+        if(offset EQUAL -1)
+            message(FATAL_ERROR "windows_runtime_fact_not_typed:${owner}:${required}")
+        endif()
+    endforeach()
+endfunction()
+require_presentation_owner("${listener}"
+    "ReceiverPresentationFact::listenerBinding"
+    "ReceiverPresentationFact::listenerListening"
+    "ReceiverPresentationFact::listenerRetryScheduled")
+require_presentation_owner("${admission}" "ReceiverPresentationFact::admissionAwaitingApproval")
+require_presentation_owner("${server}"
+    "ReceiverPresentationFact::admissionAccepted"
+    "ReceiverPresentationFact::admissionApproved"
+    "ReceiverPresentationFact::admissionRejected"
+    "ReceiverPresentationFact::sessionAuthenticating"
+    "ReceiverPresentationFact::capabilityCommitted"
+    "ReceiverPresentationFact::sessionReady"
+    "ReceiverPresentationFact::sessionClosed"
+    "ReceiverPresentationFact::sessionFailed"
+    "ReceiverPresentationFact::mediaConfigured")
+require_presentation_owner("${main}" "ReceiverPresentationFact::mediaProgress")
+require_presentation_owner("${video_pipeline}"
+    "if (value.generation != progressCallbackGeneration_.load()) return"
+    "if (session != 0 && onProgress_) onProgress_(session, value)")
+require_presentation_owner("${runtime}"
+    ".fact = ReceiverPresentationFact::mediaProgress"
+    ".revision = progress.revision"
+    "ReceiverPresentationFact::mediaHealthy"
+    "ReceiverPresentationFact::mediaDegraded"
+    "auto* consentOwnerState = &context.consentOwnerWindow"
+    "if (!is_current_process_window(consentOwnerWindow)) return false"
+    "MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2"
+    "consentOwnerWindow, prompt.c_str(), composition.productName, flags\n        ) == IDYES"
+    "make_windows_receiver_approval_callback(context)")
 file(READ "${product_bootstrap}" product_bootstrap_source)
 string(REGEX MATCHALL "CreateWindowExW\\(" create_window_calls "${product_bootstrap_source}")
 list(LENGTH create_window_calls create_window_count)
@@ -510,7 +531,7 @@ foreach(required IN ITEMS
 endforeach()
 
 foreach(module IN ITEMS
-        "${main}" "${model_impl}" "${layout}" "${view}" "${home}" "${mirror}"
+        "${main}" "${runtime}" "${model_impl}" "${layout}" "${view}" "${home}" "${mirror}"
         "${mirror_header}" "${phone_control}" "${window_controller}"
         "${video_pipeline}" "${progress_driver}")
     file(STRINGS "${module}" module_lines)

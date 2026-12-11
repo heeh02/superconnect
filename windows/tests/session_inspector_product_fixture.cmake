@@ -10,13 +10,16 @@ set(layout "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/presentation/receiver_layout.
 set(view "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_session_inspector_view.cpp")
 set(mailbox "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_session_inspector_mailbox.cpp")
 set(main "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/receiver_main.cpp")
+set(runtime "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_runtime.cpp")
+set(mirror "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_mirror_window.cpp")
+set(receiver_view "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_view.cpp")
 set(product_bootstrap "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_product_main.cpp")
 set(video "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_video_pipeline.cpp")
 set(build "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/CMakeLists.txt")
 
 foreach(required_file IN ITEMS
         "${model}" "${model_header}" "${layout}" "${view}" "${mailbox}"
-        "${main}" "${product_bootstrap}" "${video}" "${build}")
+        "${main}" "${runtime}" "${mirror}" "${receiver_view}" "${product_bootstrap}" "${video}" "${build}")
     if(NOT EXISTS "${required_file}")
         message(FATAL_ERROR "windows_session_inspector_missing_file:${required_file}")
     endif()
@@ -77,24 +80,45 @@ foreach(forbidden IN ITEMS "CreateWindowExW(" "Present(" "ReceiverPresentationMo
     endif()
 endforeach()
 
-file(READ "${main}" main_source)
-foreach(required IN ITEMS
-        "WindowsSessionInspectorMailbox"
-        "WM_TIMER"
-        "gInspectorMailbox.current()"
-        "WM_DPICHANGED"
-        "VK_F11")
-    string(FIND "${main_source}" "${required}" offset)
-    if(offset EQUAL -1)
-        message(FATAL_ERROR "windows_session_inspector_host_missing:${required}")
+# The main window owns the mailbox. Its render target is the mirror, where
+# timer/wake messages, keyboard shortcuts and opt-in painting are consumed.
+function(require_inspector_host owner)
+    file(READ "${owner}" contents)
+    string(REGEX REPLACE "[ \t\r\n]+" " " contents "${contents}")
+    foreach(required IN LISTS ARGN)
+        string(FIND "${contents}" "${required}" offset)
+        if(offset EQUAL -1)
+            message(FATAL_ERROR "windows_session_inspector_host_missing:${owner}:${required}")
+        endif()
+    endforeach()
+endfunction()
+require_inspector_host("${main}"
+    "WindowsSessionInspectorMailbox gInspectorMailbox"
+    "gMirror.window_owner(), gWindow, gInspectorMailbox,"
+    "gInspectorMailbox.clear(gMirror.hwnd())"
+    "WM_DPICHANGED")
+require_inspector_host("${runtime}"
+    "auto* renderWindowValue = &context.renderWindow"
+    "auto* inspectorMailbox = &context.inspectorMailbox"
+    "inspectorMailbox->post(renderWindowValue->load(), sessionGeneration, snapshot)")
+require_inspector_host("${mirror}"
+    "case WindowsSessionInspectorMailbox::wakeMessage: if(r.inspectorMailbox.drain(window_)) refresh()"
+    "case WM_TIMER: if(wp==WindowsSessionInspectorMailbox::timerId && r.inspectorMailbox.drain(window_)) refresh()"
+    "case WM_DPICHANGED:"
+    "if(wp==VK_F11) { fullscreen(false)"
+    "if(wp==VK_F12) { view_.toggle_diagnostics()"
+    "view_.paint(window_,dc,bounds,r.presentation->snapshot(),r.inspectorMailbox.current()")
+require_inspector_host("${receiver_view}"
+    "if (diagnosticsVisible_) inspector_.paint("
+    "receiver_session_inspector_snapshot(snapshot, inspectorEvidence)")
+foreach(owner IN ITEMS "${product_bootstrap}" "${mirror}")
+    file(READ "${owner}" window_source)
+    string(REGEX MATCHALL "CreateWindowExW\\(" windows "${window_source}")
+    list(LENGTH windows window_count)
+    if(NOT window_count EQUAL 1)
+        message(FATAL_ERROR "windows_session_inspector_must_share_single_window:${owner}:${window_count}")
     endif()
 endforeach()
-file(READ "${product_bootstrap}" product_bootstrap_source)
-string(REGEX MATCHALL "CreateWindowExW\\(" windows "${product_bootstrap_source}")
-list(LENGTH windows window_count)
-if(NOT window_count EQUAL 1)
-    message(FATAL_ERROR "windows_session_inspector_must_share_single_window:${window_count}")
-endif()
 
 file(READ "${video}" video_source)
 string(FIND "${video_source}" "progress_.observation_ended" ended_offset)
@@ -107,6 +131,10 @@ endif()
 
 file(READ "${build}" build_source)
 foreach(required IN ITEMS
+        "src/presentation/receiver_session_inspector.cpp"
+        "src/win/windows_receiver_runtime.cpp"
+        "src/win/windows_mirror_window.cpp"
+        "src/win/windows_receiver_view.cpp"
         "src/win/windows_session_inspector_mailbox.cpp"
         "src/win/windows_session_inspector_view.cpp"
         "superconnect_windows_receiver_baseline"
@@ -118,7 +146,8 @@ foreach(required IN ITEMS
 endforeach()
 
 foreach(module IN ITEMS
-        "${model}" "${layout}" "${view}" "${mailbox}" "${main}" "${product_bootstrap}")
+        "${model}" "${layout}" "${view}" "${mailbox}"
+        "${main}" "${runtime}" "${mirror}" "${receiver_view}" "${product_bootstrap}")
     file(STRINGS "${module}" module_lines)
     list(LENGTH module_lines module_line_count)
     if(module_line_count GREATER 500)
@@ -126,4 +155,4 @@ foreach(module IN ITEMS
     endif()
 endforeach()
 
-message(STATUS "ok: Windows Standard uses one warm typed session inspector at <=4 Hz")
+message(STATUS "ok: Windows Standard uses a typed session inspector in the mirror at <=4 Hz")
