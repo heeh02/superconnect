@@ -1,0 +1,460 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		100000000000000000000101 /* SuperconnectIPadApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000201 /* SuperconnectIPadApp.swift */; };
+		100000000000000000000102 /* IPadCoreABI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000202 /* IPadCoreABI.swift */; };
+		100000000000000000000103 /* IPadReceiverDisplayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000203 /* IPadReceiverDisplayView.swift */; };
+		100000000000000000000105 /* IPadLocalNetworkTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000205 /* IPadLocalNetworkTransport.swift */; };
+		100000000000000000000109 /* IPadH264SampleBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000211 /* IPadH264SampleBuilder.swift */; };
+		100000000000000000000107 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000207 /* PrivacyInfo.xcprivacy */; };
+		100000000000000000000108 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000210 /* Assets.xcassets */; };
+		10000000000000000000010A /* IPadPairSecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000212 /* IPadPairSecretStore.swift */; };
+		10000000000000000000010B /* IPadReceiverListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000213 /* IPadReceiverListener.swift */; };
+		10000000000000000000010C /* IPadCanonicalAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000214 /* IPadCanonicalAuth.swift */; };
+		10000000000000000000010D /* IPadCanonicalRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000215 /* IPadCanonicalRecord.swift */; };
+		10000000000000000000010E /* IPadCanonicalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000216 /* IPadCanonicalSession.swift */; };
+		10000000000000000000010F /* IPadCanonicalCapability.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000217 /* IPadCanonicalCapability.swift */; };
+		100000000000000000000110 /* IPadResponderSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000218 /* IPadResponderSession.swift */; };
+		100000000000000000000111 /* IPadRuntimeInterfaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000219 /* IPadRuntimeInterfaces.swift */; };
+		100000000000000000000112 /* IPadCanonicalListenerLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000021A /* IPadCanonicalListenerLifecycle.swift */; };
+		100000000000000000000113 /* IPadH264Decoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000021B /* IPadH264Decoder.swift */; };
+		100000000000000000000114 /* IPadCanonicalReceiverProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000021C /* IPadCanonicalReceiverProgress.swift */; };
+		100000000000000000000115 /* IPadCommercialAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000021D /* IPadCommercialAccess.swift */; };
+		100000000000000000000116 /* commercial-license-config.json in Resources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000021E /* commercial-license-config.json */; };
+		100000000000000000000117 /* IPadCommercialGrantVerifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000021F /* IPadCommercialGrantVerifier.swift */; };
+		100000000000000000000118 /* IPadSessionArtifactOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000220 /* IPadSessionArtifactOwner.swift */; };
+		100000000000000000000119 /* IPadStorePurchaseCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000221 /* IPadStorePurchaseCoordinator.swift */; };
+		10000000000000000000011A /* IPadStoreKit2Effect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000222 /* IPadStoreKit2Effect.swift */; };
+		10000000000000000000011B /* IPadStoreReferenceHTTPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000223 /* IPadStoreReferenceHTTPTransport.swift */; };
+		10000000000000000000011C /* IPadCommercialDeviceProof.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000224 /* IPadCommercialDeviceProof.swift */; };
+		10000000000000000000011D /* IPadCommercialDeviceKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000225 /* IPadCommercialDeviceKeyStore.swift */; };
+		10000000000000000000011E /* IPadCommercialGrantCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000226 /* IPadCommercialGrantCache.swift */; };
+		10000000000000000000011F /* IPadCommercialLicenseServiceWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000227 /* IPadCommercialLicenseServiceWire.swift */; };
+		100000000000000000000120 /* IPadCommercialLicenseHTTPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000228 /* IPadCommercialLicenseHTTPTransport.swift */; };
+		100000000000000000000121 /* IPadCommercialAccessRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000229 /* IPadCommercialAccessRuntime.swift */; };
+		100000000000000000000122 /* IPadCommercialLicenseExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000022A /* IPadCommercialLicenseExchange.swift */; };
+		100000000000000000000123 /* IPadCommercialLicenseConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000022B /* IPadCommercialLicenseConfiguration.swift */; };
+		100000000000000000000124 /* IPadCommercialStrictJSON.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000022C /* IPadCommercialStrictJSON.swift */; };
+		100000000000000000000125 /* IPadCommercialActivationOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000022D /* IPadCommercialActivationOwner.swift */; };
+		100000000000000000000126 /* IPadVideoPipelineWorker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000022E /* IPadVideoPipelineWorker.swift */; };
+		100000000000000000000127 /* IPadH264VideoProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000022F /* IPadH264VideoProcessor.swift */; };
+		100000000000000000000128 /* IPadGUIProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000230 /* IPadGUIProjection.swift */; };
+		100000000000000000000129 /* IPadCommercialEmailAccountSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000231 /* IPadCommercialEmailAccountSession.swift */; };
+		10000000000000000000012A /* IPadCommercialEmailTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000232 /* IPadCommercialEmailTransport.swift */; };
+		10000000000000000000012B /* IPadCommercialEmailWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000233 /* IPadCommercialEmailWire.swift */; };
+		10000000000000000000012C /* IPadAccountDeletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000234 /* IPadAccountDeletion.swift */; };
+		10000000000000000000012D /* IPadAccountSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000235 /* IPadAccountSettings.swift */; };
+		10000000000000000000012E /* IPadCommercialLockedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000236 /* IPadCommercialLockedView.swift */; };
+		10000000000000000000012F /* IPadFullscreenPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000237 /* IPadFullscreenPresentation.swift */; };
+		100000000000000000000130 /* IPadReceiverPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000238 /* IPadReceiverPresentation.swift */; };
+		100000000000000000000132 /* IPadSourceH264Encoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000239 /* IPadSourceH264Encoder.swift */; };
+		100000000000000000000133 /* IPadSourceMediaPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000023A /* IPadSourceMediaPipeline.swift */; };
+		100000000000000000000134 /* IPadSourceCaptureOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000023B /* IPadSourceCaptureOwner.swift */; };
+		100000000000000000000135 /* IPadSourceScreenCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000023C /* IPadSourceScreenCapture.swift */; };
+		100000000000000000000136 /* IPadSourceSampleTimestamp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000023D /* IPadSourceSampleTimestamp.swift */; };
+		100000000000000000000137 /* IPadSourceSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000023E /* IPadSourceSession.swift */; };
+		100000000000000000000138 /* IPadSourceSessionAuthentication.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000023F /* IPadSourceSessionAuthentication.swift */; };
+		100000000000000000000139 /* IPadSourceSessionIngress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000240 /* IPadSourceSessionIngress.swift */; };
+		10000000000000000000013A /* IPadResponderSessionIngress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000241 /* IPadResponderSessionIngress.swift */; };
+		10000000000000000000013B /* IPadCanonicalCapabilityIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000242 /* IPadCanonicalCapabilityIntent.swift */; };
+		10000000000000000000013C /* IPadSourceEntryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000243 /* IPadSourceEntryPolicy.swift */; };
+		10000000000000000000013D /* IPadSourceComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000244 /* IPadSourceComposition.swift */; };
+		10000000000000000000013E /* IPadSourcePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000245 /* IPadSourcePresentation.swift */; };
+		10000000000000000000013F /* IPadSourceReceiverDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000246 /* IPadSourceReceiverDiscovery.swift */; };
+		100000000000000000000140 /* IPadReceiverLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000247 /* IPadReceiverLifecycle.swift */; };
+		100000000000000000000141 /* IPadResponderSessionLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000248 /* IPadResponderSessionLifecycle.swift */; };
+		100000000000000000000142 /* IPadSourceConnectionRecoveryOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000249 /* IPadSourceConnectionRecoveryOwner.swift */; };
+		100000000000000000000143 /* IPadSourceMediaRecoveryOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000024A /* IPadSourceMediaRecoveryOwner.swift */; };
+		100000000000000000000144 /* IPadReceiverMediaRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000024B /* IPadReceiverMediaRecovery.swift */; };
+		100000000000000000000145 /* IPadSourceConnectionComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000024C /* IPadSourceConnectionComposition.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		100000000000000000000200 /* SuperconnectIPad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SuperconnectIPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		100000000000000000000201 /* SuperconnectIPadApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuperconnectIPadApp.swift; sourceTree = "<group>"; };
+		100000000000000000000202 /* IPadCoreABI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCoreABI.swift; sourceTree = "<group>"; };
+		100000000000000000000203 /* IPadReceiverDisplayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadReceiverDisplayView.swift; sourceTree = "<group>"; };
+		100000000000000000000205 /* IPadLocalNetworkTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadLocalNetworkTransport.swift; sourceTree = "<group>"; };
+		100000000000000000000246 /* IPadSourceReceiverDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceReceiverDiscovery.swift; sourceTree = "<group>"; };
+		100000000000000000000211 /* IPadH264SampleBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadH264SampleBuilder.swift; sourceTree = "<group>"; };
+		100000000000000000000207 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		100000000000000000000208 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		100000000000000000000209 /* SuperconnectIPadCoreFFI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SuperconnectIPadCoreFFI.h; sourceTree = "<group>"; };
+		100000000000000000000210 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		100000000000000000000212 /* IPadPairSecretStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadPairSecretStore.swift; sourceTree = "<group>"; };
+		100000000000000000000213 /* IPadReceiverListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadReceiverListener.swift; sourceTree = "<group>"; };
+		100000000000000000000214 /* IPadCanonicalAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCanonicalAuth.swift; sourceTree = "<group>"; };
+		100000000000000000000215 /* IPadCanonicalRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCanonicalRecord.swift; sourceTree = "<group>"; };
+		100000000000000000000216 /* IPadCanonicalSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCanonicalSession.swift; sourceTree = "<group>"; };
+		100000000000000000000217 /* IPadCanonicalCapability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCanonicalCapability.swift; sourceTree = "<group>"; };
+		100000000000000000000218 /* IPadResponderSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadResponderSession.swift; sourceTree = "<group>"; };
+		100000000000000000000219 /* IPadRuntimeInterfaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadRuntimeInterfaces.swift; sourceTree = "<group>"; };
+		10000000000000000000021A /* IPadCanonicalListenerLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCanonicalListenerLifecycle.swift; sourceTree = "<group>"; };
+		10000000000000000000021B /* IPadH264Decoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadH264Decoder.swift; sourceTree = "<group>"; };
+		10000000000000000000021C /* IPadCanonicalReceiverProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCanonicalReceiverProgress.swift; sourceTree = "<group>"; };
+		10000000000000000000021D /* IPadCommercialAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialAccess.swift; sourceTree = "<group>"; };
+		10000000000000000000021E /* commercial-license-config.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "commercial-license-config.json"; sourceTree = "<group>"; };
+		10000000000000000000021F /* IPadCommercialGrantVerifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialGrantVerifier.swift; sourceTree = "<group>"; };
+		100000000000000000000220 /* IPadSessionArtifactOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSessionArtifactOwner.swift; sourceTree = "<group>"; };
+		100000000000000000000221 /* IPadStorePurchaseCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadStorePurchaseCoordinator.swift; sourceTree = "<group>"; };
+		100000000000000000000222 /* IPadStoreKit2Effect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadStoreKit2Effect.swift; sourceTree = "<group>"; };
+		100000000000000000000223 /* IPadStoreReferenceHTTPTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadStoreReferenceHTTPTransport.swift; sourceTree = "<group>"; };
+		100000000000000000000224 /* IPadCommercialDeviceProof.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialDeviceProof.swift; sourceTree = "<group>"; };
+		100000000000000000000225 /* IPadCommercialDeviceKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialDeviceKeyStore.swift; sourceTree = "<group>"; };
+		100000000000000000000226 /* IPadCommercialGrantCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialGrantCache.swift; sourceTree = "<group>"; };
+		100000000000000000000227 /* IPadCommercialLicenseServiceWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialLicenseServiceWire.swift; sourceTree = "<group>"; };
+		100000000000000000000228 /* IPadCommercialLicenseHTTPTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialLicenseHTTPTransport.swift; sourceTree = "<group>"; };
+		100000000000000000000229 /* IPadCommercialAccessRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialAccessRuntime.swift; sourceTree = "<group>"; };
+		10000000000000000000022A /* IPadCommercialLicenseExchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialLicenseExchange.swift; sourceTree = "<group>"; };
+		10000000000000000000022B /* IPadCommercialLicenseConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialLicenseConfiguration.swift; sourceTree = "<group>"; };
+		10000000000000000000022C /* IPadCommercialStrictJSON.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialStrictJSON.swift; sourceTree = "<group>"; };
+		10000000000000000000022D /* IPadCommercialActivationOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialActivationOwner.swift; sourceTree = "<group>"; };
+		10000000000000000000022E /* IPadVideoPipelineWorker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadVideoPipelineWorker.swift; sourceTree = "<group>"; };
+		10000000000000000000022F /* IPadH264VideoProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadH264VideoProcessor.swift; sourceTree = "<group>"; };
+		100000000000000000000230 /* IPadGUIProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadGUIProjection.swift; sourceTree = "<group>"; };
+		100000000000000000000231 /* IPadCommercialEmailAccountSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialEmailAccountSession.swift; sourceTree = "<group>"; };
+		100000000000000000000232 /* IPadCommercialEmailTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialEmailTransport.swift; sourceTree = "<group>"; };
+		100000000000000000000233 /* IPadCommercialEmailWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialEmailWire.swift; sourceTree = "<group>"; };
+		100000000000000000000234 /* IPadAccountDeletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadAccountDeletion.swift; sourceTree = "<group>"; };
+		100000000000000000000235 /* IPadAccountSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadAccountSettings.swift; sourceTree = "<group>"; };
+		100000000000000000000236 /* IPadCommercialLockedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCommercialLockedView.swift; sourceTree = "<group>"; };
+		100000000000000000000237 /* IPadFullscreenPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadFullscreenPresentation.swift; sourceTree = "<group>"; };
+		100000000000000000000238 /* IPadReceiverPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadReceiverPresentation.swift; sourceTree = "<group>"; };
+		100000000000000000000239 /* IPadSourceH264Encoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceH264Encoder.swift; sourceTree = "<group>"; };
+		10000000000000000000023A /* IPadSourceMediaPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceMediaPipeline.swift; sourceTree = "<group>"; };
+		10000000000000000000023B /* IPadSourceCaptureOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceCaptureOwner.swift; sourceTree = "<group>"; };
+		10000000000000000000023C /* IPadSourceScreenCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceScreenCapture.swift; sourceTree = "<group>"; };
+		10000000000000000000023D /* IPadSourceSampleTimestamp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceSampleTimestamp.swift; sourceTree = "<group>"; };
+		10000000000000000000023E /* IPadSourceSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceSession.swift; sourceTree = "<group>"; };
+		10000000000000000000023F /* IPadSourceSessionAuthentication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceSessionAuthentication.swift; sourceTree = "<group>"; };
+		100000000000000000000240 /* IPadSourceSessionIngress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceSessionIngress.swift; sourceTree = "<group>"; };
+		100000000000000000000241 /* IPadResponderSessionIngress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadResponderSessionIngress.swift; sourceTree = "<group>"; };
+		100000000000000000000242 /* IPadCanonicalCapabilityIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadCanonicalCapabilityIntent.swift; sourceTree = "<group>"; };
+		100000000000000000000243 /* IPadSourceEntryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceEntryPolicy.swift; sourceTree = "<group>"; };
+		100000000000000000000244 /* IPadSourceComposition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceComposition.swift; sourceTree = "<group>"; };
+		100000000000000000000245 /* IPadSourcePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourcePresentation.swift; sourceTree = "<group>"; };
+		100000000000000000000247 /* IPadReceiverLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadReceiverLifecycle.swift; sourceTree = "<group>"; };
+		100000000000000000000248 /* IPadResponderSessionLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadResponderSessionLifecycle.swift; sourceTree = "<group>"; };
+		100000000000000000000249 /* IPadSourceConnectionRecoveryOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceConnectionRecoveryOwner.swift; sourceTree = "<group>"; };
+		10000000000000000000024A /* IPadSourceMediaRecoveryOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceMediaRecoveryOwner.swift; sourceTree = "<group>"; };
+		10000000000000000000024B /* IPadReceiverMediaRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadReceiverMediaRecovery.swift; sourceTree = "<group>"; };
+		10000000000000000000024C /* IPadSourceConnectionComposition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadSourceConnectionComposition.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		100000000000000000000301 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		100000000000000000000400 = {
+			isa = PBXGroup;
+			children = (
+				100000000000000000000401 /* App */,
+				100000000000000000000402 /* Adapter */,
+				100000000000000000000403 /* CoreFFI */,
+				100000000000000000000404 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		100000000000000000000401 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				100000000000000000000201 /* SuperconnectIPadApp.swift */,
+				10000000000000000000021D /* IPadCommercialAccess.swift */,
+				100000000000000000000235 /* IPadAccountSettings.swift */,
+				100000000000000000000236 /* IPadCommercialLockedView.swift */,
+				100000000000000000000237 /* IPadFullscreenPresentation.swift */,
+				100000000000000000000238 /* IPadReceiverPresentation.swift */,
+				100000000000000000000243 /* IPadSourceEntryPolicy.swift */,
+				100000000000000000000244 /* IPadSourceComposition.swift */,
+				10000000000000000000024C /* IPadSourceConnectionComposition.swift */,
+				100000000000000000000245 /* IPadSourcePresentation.swift */,
+				100000000000000000000247 /* IPadReceiverLifecycle.swift */,
+				100000000000000000000208 /* Info.plist */,
+				100000000000000000000207 /* PrivacyInfo.xcprivacy */,
+				100000000000000000000210 /* Assets.xcassets */,
+				10000000000000000000021E /* commercial-license-config.json */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		100000000000000000000402 /* Adapter */ = {
+			isa = PBXGroup;
+			children = (
+				100000000000000000000202 /* IPadCoreABI.swift */,
+				100000000000000000000205 /* IPadLocalNetworkTransport.swift */,
+				100000000000000000000203 /* IPadReceiverDisplayView.swift */,
+				100000000000000000000211 /* IPadH264SampleBuilder.swift */,
+				100000000000000000000212 /* IPadPairSecretStore.swift */,
+				100000000000000000000213 /* IPadReceiverListener.swift */,
+				100000000000000000000214 /* IPadCanonicalAuth.swift */,
+				100000000000000000000215 /* IPadCanonicalRecord.swift */,
+				100000000000000000000216 /* IPadCanonicalSession.swift */,
+				100000000000000000000217 /* IPadCanonicalCapability.swift */,
+				100000000000000000000218 /* IPadResponderSession.swift */,
+				100000000000000000000219 /* IPadRuntimeInterfaces.swift */,
+				10000000000000000000021A /* IPadCanonicalListenerLifecycle.swift */,
+				10000000000000000000021B /* IPadH264Decoder.swift */,
+				10000000000000000000021C /* IPadCanonicalReceiverProgress.swift */,
+				10000000000000000000021F /* IPadCommercialGrantVerifier.swift */,
+				100000000000000000000220 /* IPadSessionArtifactOwner.swift */,
+				100000000000000000000221 /* IPadStorePurchaseCoordinator.swift */,
+				100000000000000000000222 /* IPadStoreKit2Effect.swift */,
+				100000000000000000000223 /* IPadStoreReferenceHTTPTransport.swift */,
+				100000000000000000000224 /* IPadCommercialDeviceProof.swift */,
+				100000000000000000000225 /* IPadCommercialDeviceKeyStore.swift */,
+				100000000000000000000226 /* IPadCommercialGrantCache.swift */,
+				100000000000000000000227 /* IPadCommercialLicenseServiceWire.swift */,
+				100000000000000000000228 /* IPadCommercialLicenseHTTPTransport.swift */,
+				100000000000000000000229 /* IPadCommercialAccessRuntime.swift */,
+				10000000000000000000022A /* IPadCommercialLicenseExchange.swift */,
+				10000000000000000000022B /* IPadCommercialLicenseConfiguration.swift */,
+				10000000000000000000022C /* IPadCommercialStrictJSON.swift */,
+				10000000000000000000022D /* IPadCommercialActivationOwner.swift */,
+				10000000000000000000022E /* IPadVideoPipelineWorker.swift */,
+				10000000000000000000022F /* IPadH264VideoProcessor.swift */,
+				100000000000000000000230 /* IPadGUIProjection.swift */,
+				100000000000000000000231 /* IPadCommercialEmailAccountSession.swift */,
+				100000000000000000000232 /* IPadCommercialEmailTransport.swift */,
+				100000000000000000000233 /* IPadCommercialEmailWire.swift */,
+				100000000000000000000234 /* IPadAccountDeletion.swift */,
+				100000000000000000000239 /* IPadSourceH264Encoder.swift */,
+				10000000000000000000023A /* IPadSourceMediaPipeline.swift */,
+				10000000000000000000023B /* IPadSourceCaptureOwner.swift */,
+				10000000000000000000023C /* IPadSourceScreenCapture.swift */,
+				10000000000000000000023D /* IPadSourceSampleTimestamp.swift */,
+				10000000000000000000023E /* IPadSourceSession.swift */,
+				10000000000000000000023F /* IPadSourceSessionAuthentication.swift */,
+				100000000000000000000240 /* IPadSourceSessionIngress.swift */,
+				100000000000000000000241 /* IPadResponderSessionIngress.swift */,
+				100000000000000000000242 /* IPadCanonicalCapabilityIntent.swift */,
+				100000000000000000000246 /* IPadSourceReceiverDiscovery.swift */,
+				100000000000000000000248 /* IPadResponderSessionLifecycle.swift */,
+				100000000000000000000249 /* IPadSourceConnectionRecoveryOwner.swift */,
+				10000000000000000000024A /* IPadSourceMediaRecoveryOwner.swift */,
+				10000000000000000000024B /* IPadReceiverMediaRecovery.swift */,
+			);
+			path = Sources/SuperconnectIPadAdapter;
+			sourceTree = "<group>";
+		};
+		100000000000000000000403 /* CoreFFI */ = {
+			isa = PBXGroup;
+			children = (100000000000000000000209 /* SuperconnectIPadCoreFFI.h */);
+			path = Sources/SuperconnectIPadCoreFFI/include;
+			sourceTree = "<group>";
+		};
+		100000000000000000000404 /* Products */ = {
+			isa = PBXGroup;
+			children = (100000000000000000000200 /* SuperconnectIPad.app */);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		100000000000000000000500 /* SuperconnectIPad */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 100000000000000000000800 /* Build configuration list */;
+			buildPhases = (
+				100000000000000000000302 /* Require canonical Rust archives */,
+				100000000000000000000303 /* Sources */,
+				100000000000000000000301 /* Frameworks */,
+				100000000000000000000304 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = SuperconnectIPad;
+			productName = SuperconnectIPad;
+			productReference = 100000000000000000000200 /* SuperconnectIPad.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		100000000000000000000600 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {100000000000000000000500 = {CreatedOnToolsVersion = 27.0;};};
+			};
+			buildConfigurationList = 100000000000000000000801 /* Project configuration list */;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = 100000000000000000000400;
+			productRefGroup = 100000000000000000000404 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (100000000000000000000500 /* SuperconnectIPad */);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		100000000000000000000304 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				100000000000000000000107 /* PrivacyInfo.xcprivacy in Resources */,
+				100000000000000000000108 /* Assets.xcassets in Resources */,
+				100000000000000000000116 /* commercial-license-config.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		100000000000000000000302 /* Require canonical Rust archives */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Require canonical Rust archives";
+			outputPaths = ("$(DERIVED_FILE_DIR)/libsuperconnect_core.a", "$(DERIVED_FILE_DIR)/libsuperconnect_commercial.a");
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec \"$PROJECT_DIR/require-core-archive.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		100000000000000000000303 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				100000000000000000000101 /* SuperconnectIPadApp.swift in Sources */,
+				100000000000000000000115 /* IPadCommercialAccess.swift in Sources */,
+				100000000000000000000102 /* IPadCoreABI.swift in Sources */,
+				100000000000000000000105 /* IPadLocalNetworkTransport.swift in Sources */,
+				100000000000000000000103 /* IPadReceiverDisplayView.swift in Sources */,
+				100000000000000000000109 /* IPadH264SampleBuilder.swift in Sources */,
+				10000000000000000000010A /* IPadPairSecretStore.swift in Sources */,
+				10000000000000000000010B /* IPadReceiverListener.swift in Sources */,
+				10000000000000000000010C /* IPadCanonicalAuth.swift in Sources */,
+				10000000000000000000010D /* IPadCanonicalRecord.swift in Sources */,
+				10000000000000000000010E /* IPadCanonicalSession.swift in Sources */,
+				10000000000000000000010F /* IPadCanonicalCapability.swift in Sources */,
+				100000000000000000000110 /* IPadResponderSession.swift in Sources */,
+				100000000000000000000111 /* IPadRuntimeInterfaces.swift in Sources */,
+				100000000000000000000112 /* IPadCanonicalListenerLifecycle.swift in Sources */,
+				100000000000000000000113 /* IPadH264Decoder.swift in Sources */,
+				100000000000000000000114 /* IPadCanonicalReceiverProgress.swift in Sources */,
+				100000000000000000000117 /* IPadCommercialGrantVerifier.swift in Sources */,
+				100000000000000000000118 /* IPadSessionArtifactOwner.swift in Sources */,
+				100000000000000000000119 /* IPadStorePurchaseCoordinator.swift in Sources */,
+				10000000000000000000011A /* IPadStoreKit2Effect.swift in Sources */,
+				10000000000000000000011B /* IPadStoreReferenceHTTPTransport.swift in Sources */,
+				10000000000000000000011C /* IPadCommercialDeviceProof.swift in Sources */,
+				10000000000000000000011D /* IPadCommercialDeviceKeyStore.swift in Sources */,
+				10000000000000000000011E /* IPadCommercialGrantCache.swift in Sources */,
+				10000000000000000000011F /* IPadCommercialLicenseServiceWire.swift in Sources */,
+				100000000000000000000120 /* IPadCommercialLicenseHTTPTransport.swift in Sources */,
+				100000000000000000000121 /* IPadCommercialAccessRuntime.swift in Sources */,
+				100000000000000000000122 /* IPadCommercialLicenseExchange.swift in Sources */,
+				100000000000000000000123 /* IPadCommercialLicenseConfiguration.swift in Sources */,
+				100000000000000000000124 /* IPadCommercialStrictJSON.swift in Sources */,
+				100000000000000000000125 /* IPadCommercialActivationOwner.swift in Sources */,
+				100000000000000000000126 /* IPadVideoPipelineWorker.swift in Sources */,
+				100000000000000000000127 /* IPadH264VideoProcessor.swift in Sources */,
+				100000000000000000000128 /* IPadGUIProjection.swift in Sources */,
+				100000000000000000000129 /* IPadCommercialEmailAccountSession.swift in Sources */,
+				10000000000000000000012A /* IPadCommercialEmailTransport.swift in Sources */,
+				10000000000000000000012B /* IPadCommercialEmailWire.swift in Sources */,
+				10000000000000000000012C /* IPadAccountDeletion.swift in Sources */,
+				10000000000000000000012D /* IPadAccountSettings.swift in Sources */,
+				10000000000000000000012E /* IPadCommercialLockedView.swift in Sources */,
+				10000000000000000000012F /* IPadFullscreenPresentation.swift in Sources */,
+				100000000000000000000130 /* IPadReceiverPresentation.swift in Sources */,
+				100000000000000000000132 /* IPadSourceH264Encoder.swift in Sources */,
+				100000000000000000000133 /* IPadSourceMediaPipeline.swift in Sources */,
+				100000000000000000000134 /* IPadSourceCaptureOwner.swift in Sources */,
+				100000000000000000000135 /* IPadSourceScreenCapture.swift in Sources */,
+				100000000000000000000136 /* IPadSourceSampleTimestamp.swift in Sources */,
+				100000000000000000000137 /* IPadSourceSession.swift in Sources */,
+				100000000000000000000138 /* IPadSourceSessionAuthentication.swift in Sources */,
+				100000000000000000000139 /* IPadSourceSessionIngress.swift in Sources */,
+				10000000000000000000013B /* IPadCanonicalCapabilityIntent.swift in Sources */,
+				10000000000000000000013C /* IPadSourceEntryPolicy.swift in Sources */,
+				10000000000000000000013D /* IPadSourceComposition.swift in Sources */,
+				10000000000000000000013E /* IPadSourcePresentation.swift in Sources */,
+				10000000000000000000013F /* IPadSourceReceiverDiscovery.swift in Sources */,
+				100000000000000000000140 /* IPadReceiverLifecycle.swift in Sources */,
+				10000000000000000000013A /* IPadResponderSessionIngress.swift in Sources */,
+				100000000000000000000141 /* IPadResponderSessionLifecycle.swift in Sources */,
+				100000000000000000000142 /* IPadSourceConnectionRecoveryOwner.swift in Sources */,
+				100000000000000000000143 /* IPadSourceMediaRecoveryOwner.swift in Sources */,
+				100000000000000000000144 /* IPadReceiverMediaRecovery.swift in Sources */,
+				100000000000000000000145 /* IPadSourceConnectionComposition.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		100000000000000000000700 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {COPY_PHASE_STRIP = NO; DEBUG_INFORMATION_FORMAT = dwarf; ENABLE_TESTABILITY = YES; GCC_OPTIMIZATION_LEVEL = 0; ONLY_ACTIVE_ARCH = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;}; name = Debug;};
+		100000000000000000000701 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {COPY_PHASE_STRIP = YES; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; ENABLE_NS_ASSERTIONS = NO; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES;}; name = Release;};
+		100000000000000000000702 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+			ALWAYS_SEARCH_USER_PATHS = NO;
+			ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			CODE_SIGN_STYLE = Automatic;
+			CURRENT_PROJECT_VERSION = 1;
+			DERIVED_FILE_DIR = "$(DERIVED_FILES_DIR)";
+			GENERATE_INFOPLIST_FILE = NO;
+			INFOPLIST_FILE = App/Info.plist;
+			IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+			LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(DERIVED_FILE_DIR)");
+			MARKETING_VERSION = 1.0.0;
+			OTHER_LDFLAGS = ("$(inherited)", "-lsuperconnect_core", "-lsuperconnect_commercial", "-u", "_sc_ipados_standard_composition_v1", "-u", "_sc_commercial_grant_verify_v1");
+			PRODUCT_BUNDLE_IDENTIFIER = com.superconnect.ipad;
+			PRODUCT_NAME = "$(TARGET_NAME)";
+			SDKROOT = iphoneos;
+			SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+			SWIFT_OBJC_BRIDGING_HEADER = Sources/SuperconnectIPadCoreFFI/include/SuperconnectIPadCoreFFI.h;
+			SWIFT_STRICT_CONCURRENCY = complete;
+			SWIFT_VERSION = 6.0;
+			TARGETED_DEVICE_FAMILY = 2;
+		}; name = Debug;};
+		100000000000000000000703 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+			ALWAYS_SEARCH_USER_PATHS = NO;
+			ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			CODE_SIGN_STYLE = Automatic;
+			CURRENT_PROJECT_VERSION = 1;
+			DERIVED_FILE_DIR = "$(DERIVED_FILES_DIR)";
+			GENERATE_INFOPLIST_FILE = NO;
+			INFOPLIST_FILE = App/Info.plist;
+			IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+			LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(DERIVED_FILE_DIR)");
+			MARKETING_VERSION = 1.0.0;
+			OTHER_LDFLAGS = ("$(inherited)", "-lsuperconnect_core", "-lsuperconnect_commercial", "-u", "_sc_ipados_standard_composition_v1", "-u", "_sc_commercial_grant_verify_v1");
+			PRODUCT_BUNDLE_IDENTIFIER = com.superconnect.ipad;
+			PRODUCT_NAME = "$(TARGET_NAME)";
+			SDKROOT = iphoneos;
+			SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+			SWIFT_OBJC_BRIDGING_HEADER = Sources/SuperconnectIPadCoreFFI/include/SuperconnectIPadCoreFFI.h;
+			SWIFT_STRICT_CONCURRENCY = complete;
+			SWIFT_VERSION = 6.0;
+			STRIP_STYLE = "non-global";
+			TARGETED_DEVICE_FAMILY = 2;
+		}; name = Release;};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		100000000000000000000800 /* Build configuration list */ = {isa = XCConfigurationList; buildConfigurations = (100000000000000000000702 /* Debug */, 100000000000000000000703 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		100000000000000000000801 /* Project configuration list */ = {isa = XCConfigurationList; buildConfigurations = (100000000000000000000700 /* Debug */, 100000000000000000000701 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+/* End XCConfigurationList section */
+	};
+	rootObject = 100000000000000000000600 /* Project object */;
+}

@@ -15,6 +15,8 @@ export class PenHandler {
   private penDown: boolean = false;   // pen currently on the glass (Down→Up)
   private penId: number = -1;         // the pen's contact id, to isolate it from fingers
   private lastPenMs: number = 0;      // timestamp of last pen activity (for palm grace)
+  private lastNX: number = 0;         // last sent normalized position (fallback for a contactless Up)
+  private lastNY: number = 0;
 
   constructor(send: SendFn, surfaceW: () => number, surfaceH: () => number) {
     this.send = send;
@@ -54,9 +56,9 @@ export class PenHandler {
     }
 
     const pen: TouchObject | undefined = this.findPen(event);
-    if (pen === undefined) { return; }
+    if (pen === undefined && type !== InputType.TouchUp) { return; }
 
-    if (type === InputType.TouchMove) {
+    if (type === InputType.TouchMove && pen !== undefined) {
       const hist: HistoricalPoint[] = event.getHistoricalPoints();
       if (hist !== undefined) {
         for (const hp of hist) {
@@ -64,16 +66,29 @@ export class PenHandler {
           if (this.penId >= 0 && ho.id !== this.penId) { continue; } // skip finger samples
           const hx: number = Math.min(1, Math.max(0, ho.x / this.surfaceWFn()));
           const hy: number = Math.min(1, Math.max(0, ho.y / this.surfaceHFn()));
-          this.send(InputType.TouchMove, InputTool.Pen, buttons, hx, hy, ho.pressure ?? 0, tiltX, tiltY, 0, 0);
+          // historical=true: bypass the 8 ms motion throttle — these samples already happened,
+          // so they must not compete with the live point (below) for the same throttle slot.
+          this.send(InputType.TouchMove, InputTool.Pen, buttons, hx, hy, ho.pressure ?? 0, tiltX, tiltY, 0, 0, true);
         }
       }
     }
 
-    const nx: number = Math.min(1, Math.max(0, pen.x / this.surfaceWFn()));
-    const ny: number = Math.min(1, Math.max(0, pen.y / this.surfaceHFn()));
-    this.send(type, InputTool.Pen, buttons, nx, ny, pen.pressure ?? 0, tiltX, tiltY, 0, 0);
+    // An Up/Cancel must go out even when findPen found no touch object at all (both lists empty) —
+    // a swallowed release leaves the Mac's button stuck down. Fall back to the last known
+    // position with pressure 0.
+    let nx: number = this.lastNX;
+    let ny: number = this.lastNY;
+    let pressure: number = 0;
+    if (pen !== undefined) {
+      nx = Math.min(1, Math.max(0, pen.x / this.surfaceWFn()));
+      ny = Math.min(1, Math.max(0, pen.y / this.surfaceHFn()));
+      pressure = pen.pressure ?? 0;
+      this.lastNX = nx;
+      this.lastNY = ny;
+    }
+    this.send(type, InputTool.Pen, buttons, nx, ny, pressure, tiltX, tiltY, 0, 0);
 
-    if (type === InputType.TouchUp) { this.penId = -1; }
+    if (type === InputType.TouchUp) { this.penId = -1; }   // unconditional — incl. the fallback path
   }
 
   private findPen(event: TouchEvent): TouchObject | undefined {

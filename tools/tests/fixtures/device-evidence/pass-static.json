@@ -1,0 +1,78 @@
+{
+  "contract": { "name": "superconnect.device-evidence", "version": 1 },
+  "releaseSet": {
+    "id": "fixture-release-1",
+    "manifestSha256": "5be4ad7f657f7657f8b8f20479fd307dae94bd1d943cd24ca19ece5011c0da8e",
+    "sha256": "83040d26d52e44f2575fc4a8d833869f901c38823ac9313ad4ad59e0740854ab",
+    "companionCompatibilityId": "sc-core1-frame1-auth1-cap1",
+    "artifacts": [
+      {
+        "name": "mac-vip",
+        "role": "sender",
+        "platform": "macos",
+        "edition": "vip",
+        "bundleId": "com.superconnect.mac.dev-private",
+        "sha256": "ad9ac9f7b1c1410c6ddd100c63ae63fa23281a110af9bc56eae03d7855d15872"
+      },
+      {
+        "name": "harmony-vip",
+        "role": "receiver",
+        "platform": "harmonyos",
+        "edition": "vip",
+        "bundleId": "com.superconnect.tablet.vip",
+        "sha256": "5a3b258070dae46b93182c150825708b4f8d22645ff20ea717a9636943aef6c2"
+      }
+    ]
+  },
+  "device": {
+    "platform": "harmonyos",
+    "idSha256": "541959b2746dfed74af02be6774a31872f1bffa452481ccf82a7fda9abbcbb25"
+  },
+  "session": {
+    "idSha256": "488091181fb3680c7431e21a13efa7e628a2e3861cd7392c91c6956e39adcc5a",
+    "generation": 7,
+    "connected": true,
+    "connectedAtMonotonicMs": 100000,
+    "transport": "tcp"
+  },
+  "observation": {
+    "windowMs": 5000,
+    "heartbeat": {
+      "mode": "static",
+      "maxGapMs": 5000,
+      "declared": true,
+      "reason": "all acceptance counters reached terminal values before the first heartbeat"
+    },
+    "inputRequired": true,
+    "samples": [
+      {
+        "atMonotonicMs": 100000,
+        "sessionGeneration": 7,
+        "pipeline": {
+          "receiverComplete": 1,
+          "decoderSubmit": 1,
+          "decoderOutput": 1,
+          "renderCalled": 1,
+          "presented": { "status": "unavailable", "reason": "platform presentation feedback is unavailable" }
+        },
+        "senderLedger": { "encoded": 1, "tcpSubmitted": 1, "udpSubmitted": 0, "dropped": 0 },
+        "activeOwnerCount": 1,
+        "input": { "received": 1, "applied": 1 }
+      },
+      {
+        "atMonotonicMs": 105000,
+        "sessionGeneration": 7,
+        "pipeline": {
+          "receiverComplete": 1,
+          "decoderSubmit": 1,
+          "decoderOutput": 1,
+          "renderCalled": 1,
+          "presented": { "status": "unavailable", "reason": "platform presentation feedback is unavailable" }
+        },
+        "senderLedger": { "encoded": 1, "tcpSubmitted": 1, "udpSubmitted": 0, "dropped": 0 },
+        "activeOwnerCount": 1,
+        "input": { "received": 1, "applied": 1 }
+      }
+    ]
+  }
+}

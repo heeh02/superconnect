@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="description" content="Superconnect 私有只读工程面板">
+  <title>Superconnect · 私有项目面板</title>
+  <link rel="stylesheet" href="assets/project.css">
+  <script src="assets/project.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#overview">跳到项目概览</a>
+  <header class="topbar">
+    <a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true"></span>Superconnect</a>
+    <div class="topbar-meta"><span class="private-badge">私有 · 只读</span><span id="as-of">载入中</span></div>
+  </header>
+  <div class="shell">
+    <nav class="side-nav" aria-label="项目面板导航">
+      <span>项目视图</span>
+      <a href="#overview">概览</a>
+      <a href="#platforms">平台与制品</a>
+      <a href="#directions">十二方向</a>
+      <a href="#interfaces">接口消费者</a>
+      <a href="#timeline">修复时间线</a>
+      <a href="#gui">GUI 对照</a>
+      <a href="#evidence">来源与缺项</a>
+    </nav>
+    <main>
+      <noscript><p class="load-error">此只读面板需要 JavaScript 来呈现本地快照。</p></noscript>
+      <div id="load-error" class="load-error" hidden>快照载入失败。页面没有推断或保留旧状态。</div>
+
+      <section id="overview" class="panel-section hero-panel" aria-labelledby="overview-title">
+        <div class="section-copy">
+          <p class="eyebrow">SUPERCONNECT PROJECT</p>
+          <h1 id="overview-title">先看证据，<br>再看进度。</h1>
+          <p id="freshness">正在载入快照来源。</p>
+        </div>
+        <div id="headline-cards" class="headline-grid" aria-live="polite"></div>
+        <div class="legend" aria-label="面板状态说明">
+          <span><i class="dot dot-current"></i>当前动作</span>
+          <span><i class="dot dot-history"></i>历史受限结果</span>
+          <span><i class="dot dot-open"></i>失败或缺项</span>
+          <span><i class="dot dot-unknown"></i>未执行或未知</span>
+        </div>
+        <div id="stage-list" class="stage-list"></div>
+      </section>
+
+      <section id="platforms" class="panel-section" aria-labelledby="platforms-title">
+        <div class="section-heading"><p class="eyebrow">SOURCE → BUILD → ARTIFACT → DEVICE</p><h2 id="platforms-title">平台实现与证据层级</h2><p>源码、构建、制品和设备证据分别展示；“未知”不会显示成失败或零进度。</p></div>
+        <div id="platform-list" class="platform-list"></div>
+      </section>
+
+      <section id="directions" class="panel-section" aria-labelledby="directions-title">
+        <div class="section-heading"><p class="eyebrow">G1 INTEROP</p><h2 id="directions-title">六对设备，十二个方向</h2><p>点击格子查看该方向最早可确认的停止点。历史 Sandbox 结果不会重贴为当前通过。</p></div>
+        <div id="direction-matrix" class="matrix-wrap"></div>
+      </section>
+
+      <section id="interfaces" class="panel-section" aria-labelledby="interfaces-title">
+        <div class="section-heading"><p class="eyebrow">PORTABLE API</p><h2 id="interfaces-title">公开 API、所属契约与真实消费者</h2><p>这里记录 Rust 公共接口、portable contract 和源码层消费者；函数存在不等于系统能力或互投验收。</p></div>
+        <div id="api-list" class="api-list"></div>
+      </section>
+
+      <section id="timeline" class="panel-section" aria-labelledby="timeline-title">
+        <div class="section-heading"><p class="eyebrow">LOGIC CHANGES</p><h2 id="timeline-title">修复与复测时间线</h2><p>时间线保留当时证据范围；后继提交不会自动继承旧结果。</p></div>
+        <ol id="timeline-list" class="timeline-list"></ol>
+      </section>
+
+      <section id="gui" class="panel-section" aria-labelledby="gui-title">
+        <div class="section-heading"><p class="eyebrow">PRODUCT SURFACE</p><h2 id="gui-title">实际 GUI 与设计目标</h2><p>图片只说明各自记录的界面，不证明安装身份、功能闭环或当前版本。</p></div>
+        <div id="gui-list" class="gui-grid"></div>
+      </section>
+
+      <section id="evidence" class="panel-section" aria-labelledby="evidence-title">
+        <div class="section-heading"><p class="eyebrow">EVIDENCE BOUNDARY</p><h2 id="evidence-title">来源、缺项与下一输入</h2><p>快照文件和输入都有固定哈希；缺失的集成导出会直接标为未提供。</p></div>
+        <div class="evidence-layout"><div><h3>未决依赖</h3><div id="dependency-list" class="dependency-list"></div></div><div><h3>快照来源</h3><div id="source-list" class="source-list"></div></div></div>
+      </section>
+    </main>
+  </div>
+  <footer><span>Superconnect 私有项目面板</span><span>只读快照 · 不作为发布或验收证明</span></footer>
+</body>
+</html>

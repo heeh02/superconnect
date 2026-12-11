@@ -1,0 +1,88 @@
+{
+  "string": [
+    {
+      "name": "devices",
+      "value": "Devices"
+    },
+    {
+      "name": "settings",
+      "value": "Settings"
+    },
+    {
+      "name": "sendThisDevice",
+      "value": "Share this device"
+    },
+    {
+      "name": "receiveScreen",
+      "value": "Receive screen"
+    },
+    {
+      "name": "connect",
+      "value": "Connect and share"
+    },
+    {
+      "name": "cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "stop",
+      "value": "Stop sharing"
+    },
+    {
+      "name": "disconnect",
+      "value": "Disconnect"
+    },
+    {
+      "name": "fullscreen",
+      "value": "Fullscreen"
+    },
+    {
+      "name": "exitFullscreen",
+      "value": "Exit fullscreen"
+    },
+    {
+      "name": "restoreControls",
+      "value": "Show controls"
+    },
+    {
+      "name": "viewOnly",
+      "value": "View only"
+    },
+    {
+      "name": "available",
+      "value": "Control available"
+    },
+    {
+      "name": "active",
+      "value": "Control active"
+    },
+    {
+      "name": "paused",
+      "value": "Control paused"
+    },
+    {
+      "name": "peerNotReady",
+      "value": "Peer control is not ready"
+    },
+    {
+      "name": "invalidAddress",
+      "value": "Enter a valid device address (use periods)"
+    },
+    {
+      "name": "invalidPort",
+      "value": "Enter an integer port from 1 to 65535"
+    },
+    {
+      "name": "cancelled",
+      "value": "Sharing did not start"
+    },
+    {
+      "name": "againStart",
+      "value": "Start again"
+    },
+    {
+      "name": "internalTesting",
+      "value": "Internal testing"
+    }
+  ]
+}

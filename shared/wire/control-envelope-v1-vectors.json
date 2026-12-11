@@ -1,0 +1,338 @@
+{
+  "schemaVersion": 1,
+  "vectors": [
+    {
+      "name": "hello-legacy-defaults",
+      "class": "active",
+      "kind": 1,
+      "json": "{\"type\":\"hello\",\"peerId\":\"source-1\",\"caps\":{\"codecs\":[\"h264\"],\"maxWidth\":1920,\"maxHeight\":1080,\"hidpi\":false}}"
+    },
+    {
+      "name": "hello-ack-exempt",
+      "class": "active",
+      "kind": 2,
+      "json": "{\"type\":\"hello_ack\",\"peerId\":\"sink-1\",\"caps\":{\"codecs\":[\"h264\"],\"screenWidth\":1920,\"screenHeight\":1080,\"scale\":2,\"refreshRate\":60,\"pen\":true}}"
+    },
+    {
+      "name": "auth-ack",
+      "class": "active",
+      "kind": 4,
+      "json": "{\"type\":\"auth_ack\",\"proof\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\"}"
+    },
+    {
+      "name": "auth-proof-and-challenge",
+      "class": "active",
+      "kind": 3,
+      "json": "{\"type\":\"auth\",\"proof\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"macNonce\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\"}"
+    },
+    {
+      "name": "sealed-pair-secret",
+      "class": "active",
+      "kind": 5,
+      "json": "{\"type\":\"pair_secret\",\"encSecret\":\"IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIi\",\"salt\":\"MzMzMzMzMzMzMzMzMzMzMw==\",\"aeadNonce\":\"RERERERERERERERE\"}"
+    },
+    {
+      "name": "capability-v1-full-generation",
+      "class": "active",
+      "kind": 6,
+      "generation": "18446744073709551615",
+      "json": "{\"type\":\"capability\",\"capabilityEnvelope\":{\"kind\":\"offer\",\"generation\":\"18446744073709551615\",\"version\":1,\"capabilities\":\"65793\",\"offererRole\":\"host\",\"selectorRole\":\"receiver\",\"projection\":\"extend\",\"transport\":\"tcp\"}}"
+    },
+    {
+      "name": "capability-intent-profile-v2",
+      "class": "active",
+      "kind": 7,
+      "generation": "91",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"91\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "capability-intent-v2",
+      "class": "active",
+      "kind": 8,
+      "generation": "91",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"91\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"application\",\"transport\":\"automatic\",\"localRole\":\"source\",\"sourceTopology\":\"application\",\"sinkPresentation\":\"fullscreen\",\"inputPolicy\":\"request_control\",\"transportPreference\":\"automatic\",\"topology\":\"local_multi_peer\"}"
+    },
+    {
+      "name": "ping",
+      "class": "active",
+      "kind": 9,
+      "json": "{\"type\":\"ping\",\"seq\":7,\"t0\":123456}"
+    },
+    {
+      "name": "pong-with-clock-samples",
+      "class": "active",
+      "kind": 10,
+      "json": "{\"type\":\"pong\",\"seq\":7,\"t0\":123456,\"t1\":123457,\"t2\":123458}"
+    },
+    {
+      "name": "bye",
+      "class": "active",
+      "kind": 11,
+      "json": "{\"type\":\"bye\"}"
+    },
+    {
+      "name": "video-config",
+      "class": "active",
+      "kind": 12,
+      "json": "{\"type\":\"video_config\",\"codec\":\"h264\",\"width\":1920,\"height\":1080,\"hdr\":\"off\",\"lowLatency\":true,\"refreshRate\":60}"
+    },
+    {
+      "name": "caps-update",
+      "class": "active",
+      "kind": 13,
+      "json": "{\"type\":\"caps_update\",\"caps\":{\"codecs\":[\"hevc\",\"h264\"],\"screenWidth\":1920,\"screenHeight\":2880,\"scale\":2,\"refreshRate\":120,\"pen\":true}}"
+    },
+    {
+      "name": "input-reset-reason",
+      "class": "active",
+      "kind": 14,
+      "json": "{\"type\":\"input_reset\",\"reason\":\"right_alt\"}"
+    },
+    {
+      "name": "video-epoch-zero-is-explicit",
+      "class": "active",
+      "kind": 15,
+      "generation": "0",
+      "value0": "4294967295",
+      "json": "{\"type\":\"video_epoch\",\"videoEpoch\":0,\"firstFrameSeq\":4294967295}"
+    },
+    {
+      "name": "recovery-anchor-identities",
+      "class": "active",
+      "kind": 16,
+      "generation": "18364758544493064720",
+      "operation": "18446744069414584321",
+      "value0": "2309737967",
+      "json": "{\"type\":\"recovery_anchor\",\"schemaVersion\":1,\"streamGenerationHi\":4275878552,\"streamGenerationLo\":1985229328,\"recoveryIdHi\":4294967295,\"recoveryIdLo\":1,\"sourceFrameId\":2309737967}"
+    },
+    {
+      "name": "recovery-anchor-accepted-identities",
+      "class": "active",
+      "kind": 17,
+      "generation": "18364758544493064720",
+      "operation": "18446744069414584321",
+      "value0": "2309737967",
+      "json": "{\"type\":\"anchor_accepted\",\"schemaVersion\":1,\"streamGenerationHi\":4275878552,\"streamGenerationLo\":1985229328,\"recoveryIdHi\":4294967295,\"recoveryIdLo\":1,\"sourceFrameId\":2309737967}"
+    },
+    {
+      "name": "recovery-anchor-output-identities",
+      "class": "active",
+      "kind": 18,
+      "generation": "18364758544493064720",
+      "operation": "18446744069414584321",
+      "value0": "2309737967",
+      "json": "{\"type\":\"anchor_output\",\"schemaVersion\":1,\"streamGenerationHi\":4275878552,\"streamGenerationLo\":1985229328,\"recoveryIdHi\":4294967295,\"recoveryIdLo\":1,\"sourceFrameId\":2309737967}"
+    },
+    {
+      "name": "request-keyframe",
+      "class": "active",
+      "kind": 19,
+      "detail": 1,
+      "json": "{\"type\":\"request_keyframe\",\"reason\":\"udp_gap\"}"
+    },
+    {
+      "name": "receiver-progress-generation",
+      "class": "active",
+      "kind": 20,
+      "generation": "7",
+      "value0": "9",
+      "json": "{\"type\":\"receiver_progress\",\"schemaVersion\":1,\"sessionGeneration\":7,\"decoderGeneration\":9,\"receiverComplete\":1,\"decoderSubmitted\":1,\"decoderOutput\":1,\"renderCalled\":1,\"lastReceiverCompleteFrameId\":3,\"lastDecoderSubmittedFrameId\":3,\"lastDecoderOutputFrameId\":3,\"lastRenderCalledFrameId\":3,\"awaitingKeyframe\":false}"
+    },
+    {
+      "name": "typed-peer-error",
+      "class": "active",
+      "kind": 21,
+      "detail": 6,
+      "json": "{\"type\":\"error\",\"message\":\"session_busy\"}"
+    },
+    {
+      "name": "unicode-text",
+      "class": "active",
+      "kind": 22,
+      "value0": "6",
+      "json": "{\"type\":\"text\",\"text\":\"你好\"}"
+    },
+    {
+      "name": "udp-probe-operation",
+      "class": "active",
+      "kind": 23,
+      "operation": "1430540289",
+      "json": "{\"type\":\"udp_probe_ack\",\"token\":1430540289}"
+    },
+    {
+      "name": "udp-unavailable",
+      "class": "active",
+      "kind": 24,
+      "json": "{\"type\":\"udp_unavailable\"}"
+    },
+    {
+      "name": "malformed-known-video-epoch",
+      "class": "malformed",
+      "targetKind": 15,
+      "json": "{\"type\":\"video_epoch\",\"videoEpoch\":1}"
+    },
+    {
+      "name": "malformed-hello",
+      "class": "malformed",
+      "targetKind": 1,
+      "json": "{\"type\":\"hello\",\"peerId\":7}"
+    },
+    {
+      "name": "malformed-hello-ack",
+      "class": "malformed",
+      "targetKind": 2,
+      "json": "{\"type\":\"hello_ack\",\"peerId\":7}"
+    },
+    {
+      "name": "malformed-auth",
+      "class": "malformed",
+      "targetKind": 3,
+      "json": "{\"type\":\"auth\",\"proof\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\"}"
+    },
+    {
+      "name": "malformed-auth-ack",
+      "class": "malformed",
+      "targetKind": 4,
+      "json": "{\"type\":\"auth_ack\",\"proof\":\"not-base64\"}"
+    },
+    {
+      "name": "malformed-pair-secret",
+      "class": "malformed",
+      "targetKind": 5,
+      "json": "{\"type\":\"pair_secret\",\"encSecret\":\"missing-fields\"}"
+    },
+    {
+      "name": "malformed-capability",
+      "class": "malformed",
+      "targetKind": 6,
+      "json": "{\"type\":\"capability\",\"capabilityEnvelope\":{}}"
+    },
+    {
+      "name": "malformed-capability-intent-profile-v2",
+      "class": "malformed",
+      "targetKind": 7,
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2}"
+    },
+    {
+      "name": "malformed-capability-intent-v2",
+      "class": "malformed",
+      "targetKind": 8,
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\"}"
+    },
+    {
+      "name": "malformed-ping-zero-sequence",
+      "class": "malformed",
+      "targetKind": 9,
+      "json": "{\"type\":\"ping\",\"seq\":0}"
+    },
+    {
+      "name": "malformed-pong-zero-sequence",
+      "class": "malformed",
+      "targetKind": 10,
+      "json": "{\"type\":\"pong\",\"seq\":0}"
+    },
+    {
+      "name": "malformed-bye-extra-field",
+      "class": "malformed",
+      "targetKind": 11,
+      "json": "{\"type\":\"bye\",\"extra\":0}"
+    },
+    {
+      "name": "malformed-video-config",
+      "class": "malformed",
+      "targetKind": 12,
+      "json": "{\"type\":\"video_config\",\"width\":1920,\"height\":1080}"
+    },
+    {
+      "name": "malformed-duplicate-capability-codec",
+      "class": "malformed",
+      "targetKind": 13,
+      "json": "{\"type\":\"caps_update\",\"caps\":{\"codecs\":[\"h264\",\"h264\"],\"screenWidth\":1920,\"screenHeight\":1080}}"
+    },
+    {
+      "name": "malformed-text-nul",
+      "class": "malformed",
+      "targetKind": 22,
+      "json": "{\"type\":\"text\",\"text\":\"bad\\u0000text\"}"
+    },
+    {
+      "name": "malformed-input-reset",
+      "class": "malformed",
+      "targetKind": 14,
+      "json": "{\"type\":\"input_reset\"}"
+    },
+    {
+      "name": "malformed-recovery-anchor",
+      "class": "malformed",
+      "targetKind": 16,
+      "json": "{\"type\":\"recovery_anchor\"}"
+    },
+    {
+      "name": "malformed-anchor-accepted",
+      "class": "malformed",
+      "targetKind": 17,
+      "json": "{\"type\":\"anchor_accepted\"}"
+    },
+    {
+      "name": "malformed-anchor-output",
+      "class": "malformed",
+      "targetKind": 18,
+      "json": "{\"type\":\"anchor_output\"}"
+    },
+    {
+      "name": "malformed-request-keyframe",
+      "class": "malformed",
+      "targetKind": 19,
+      "json": "{\"type\":\"request_keyframe\",\"reason\":\"unknown\"}"
+    },
+    {
+      "name": "malformed-receiver-progress",
+      "class": "malformed",
+      "targetKind": 20,
+      "json": "{\"type\":\"receiver_progress\",\"schemaVersion\":1}"
+    },
+    {
+      "name": "malformed-udp-probe-zero-token",
+      "class": "malformed",
+      "targetKind": 23,
+      "json": "{\"type\":\"udp_probe_ack\",\"token\":0}"
+    },
+    {
+      "name": "malformed-udp-unavailable-extra-field",
+      "class": "malformed",
+      "targetKind": 24,
+      "json": "{\"type\":\"udp_unavailable\",\"extra\":0}"
+    },
+    {
+      "name": "malformed-error-without-detail",
+      "class": "malformed",
+      "targetKind": 21,
+      "json": "{\"type\":\"error\"}"
+    },
+    {
+      "name": "malformed-version-mismatch-in-reason-field",
+      "class": "malformed",
+      "json": "{\"type\":\"error\",\"reason\":\"version_mismatch\"}"
+    },
+    {
+      "name": "duplicate-type",
+      "class": "malformed",
+      "json": "{\"type\":\"bye\",\"type\":\"ping\",\"seq\":1}"
+    },
+    {
+      "name": "nested-type-spoof",
+      "class": "malformed",
+      "json": "{\"envelope\":{\"type\":\"bye\"}}"
+    },
+    {
+      "name": "unknown-future-type",
+      "class": "unknown",
+      "json": "{\"type\":\"future_control_v99\",\"generation\":1}"
+    },
+    {
+      "name": "retired-screen-size",
+      "class": "legacy",
+      "json": "{\"type\":\"screen_size\",\"width\":1920,\"height\":1080}"
+    }
+  ]
+}

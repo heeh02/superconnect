@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "registryId": "superconnect.cross-platform-capabilities.v1",
+  "product": "standard",
+  "platforms": ["macos", "harmonyos", "android", "windows", "ipados"],
+  "changeClasses": {
+    "portable-core-or-wire": {
+      "authorityRoots": ["core/", "proto/", "shared/"],
+      "consumerRule": "platforms execute typed effects and may not create a shadow reducer or codec"
+    },
+    "shared-ui-behavior": {
+      "authorityRoots": ["ui/"],
+      "consumerRule": "platform views consume the behavior contract and retain OS window effects"
+    },
+    "platform-effect": {
+      "authorityRoots": ["mac/", "harmony/", "android/", "windows/", "ipados/"],
+      "consumerRule": "the owning adapter implements an OS effect without changing portable semantics"
+    },
+    "commercial-authorization": {
+      "authorityRoots": ["architecture/commercial-offerings-v1.json", "commercial/", "services/licensing/"],
+      "consumerRule": "platform purchase adapters and composition roots consume verified grants without changing protocol or OS capability facts"
+    },
+    "release-evidence": {
+      "authorityRoots": ["qa/", "release/", "tools/"],
+      "consumerRule": "evidence binds an exact source and artifact and never substitutes for implementation"
+    }
+  },
+  "implementationStatuses": ["IMPLEMENTED", "PARTIAL", "PENDING", "NOT_APPLICABLE"],
+  "verificationStatuses": [
+    "NOT_EXECUTED",
+    "HOST_VERIFIED",
+    "HOST_VERIFIED_DEVICE_REFRESH_PENDING",
+    "DEVICE_VERIFIED",
+    "SIGNED_DEVICE_VERIFIED",
+    "STOREFRONT_VERIFIED",
+    "NOT_APPLICABLE"
+  ],
+  "platformEffectMatrix": {
+    "authority": "architecture/platform-effect-matrix-v1.json",
+    "generator": "tools/generate_platform_capability_matrix.py",
+    "verificationGate": "tools/generate_platform_capability_matrix.py"
+  },
+  "contracts": [
+    {
+      "id": "SC-UI-THEME-v1",
+      "changeClass": "shared-ui-behavior",
+      "ownerLane": "gui-design",
+      "authority": "ui/theme-tokens.json",
+      "platformMatrixPointer": "/platformAdoption",
+      "generator": "tools/generate-theme-tokens.mjs",
+      "verificationGate": "tools/check-ui-theme.sh",
+      "releaseScope": "all maintained product GUIs",
+      "rolloutOrder": ["macos", "harmonyos", "android", "windows", "ipados"]
+    },
+    {
+      "id": "SC-RECEIVER-DISPLAY-v1",
+      "changeClass": "shared-ui-behavior",
+      "ownerLane": "gui-design",
+      "authority": "ui/receiver-display-mode-v1.json",
+      "platformMatrixPointer": "/platformAdoption",
+      "generator": "tools/generate-receiver-display-mode-contract.mjs",
+      "verificationGate": "tools/check-ui-theme.sh",
+      "releaseScope": "all receiver roles; sender-only roles must remain explicit NOT_APPLICABLE",
+      "rolloutOrder": ["harmonyos", "android", "windows", "ipados", "macos"],
+      "policyExtensions": {
+        "desktopInteractiveMirror": {
+          "authorityPointer": "/desktopInteractiveMirror",
+          "consumerRule": "Focused, explicitly opted-in Mac and Windows native receivers consume authenticated committed source control declarations and current geometry. Native owners perform release/reset effects and report actual completion; host verification does not establish device injection.",
+          "platformAdoption": {
+            "macos": {
+              "decision": "IMPLEMENT",
+              "implementationStatus": "IMPLEMENTED",
+              "verificationStatus": "HOST_VERIFIED",
+              "reason": "The native Mac receiver consumes current committed peer control assertions with explicit opt-in, geometry and capture-lease ownership. Host regressions pass; source assertions are not independent OS evidence and physical phone input remains NOT_EXECUTED."
+            },
+            "windows": {
+              "decision": "IMPLEMENT",
+              "implementationStatus": "IMPLEMENTED",
+              "verificationStatus": "HOST_VERIFIED",
+              "reason": "The native Windows phone-control consumer uses explicit opt-in, the authenticated exact peer profile and resolved policy, current presented geometry and ownership completion. Host regressions pass; physical phone input remains NOT_EXECUTED."
+            },
+            "harmonyos": {
+              "decision": "NO_CHANGE",
+              "implementationStatus": "NOT_APPLICABLE",
+              "verificationStatus": "NOT_APPLICABLE",
+              "reason": "Existing receiver preview/fullscreen behavior remains unchanged."
+            },
+            "android": {
+              "decision": "NO_CHANGE",
+              "implementationStatus": "NOT_APPLICABLE",
+              "verificationStatus": "NOT_APPLICABLE",
+              "reason": "Android receiver Preview remains view-only; Source injection is a separate native consumer."
+            },
+            "ipados": {
+              "decision": "NO_CHANGE",
+              "implementationStatus": "NOT_APPLICABLE",
+              "verificationStatus": "NOT_APPLICABLE",
+              "reason": "Existing receiver preview/fullscreen behavior remains unchanged."
+            }
+          },
+          "linux": {
+            "decision": "EXCLUDED_NON_CLIENT",
+            "reason": "Linux is not a maintained client in this registry."
+          }
+        }
+      }
+    },
+    {
+      "id": "SC-SECURE-CONNECTION-v1",
+      "changeClass": "portable-core-or-wire",
+      "ownerLane": "core-protocol-abi",
+      "authority": "architecture/secure-connection-runtime-v1.json",
+      "platformMatrixPointer": "/platformAdoption",
+      "generator": "tools/check_secure_connection_contract.py",
+      "verificationGate": "tools/check-secure-connection-runtime.sh",
+      "releaseScope": "all authenticated Standard source and receiver roles",
+      "rolloutOrder": ["macos", "harmonyos", "android", "windows", "ipados"]
+    },
+    {
+      "id": "SC-AUTH-v1",
+      "changeClass": "portable-core-or-wire",
+      "ownerLane": "core-protocol-abi",
+      "authority": "architecture/portable-contracts-v1.json",
+      "platformMatrixPointer": "/contracts/SC-AUTH-v1/platformAdoption",
+      "generator": "tools/generate_platform_capability_matrix.py",
+      "verificationGate": "tools/check-protocol.sh",
+      "releaseScope": "all authenticated Standard source and receiver roles",
+      "rolloutOrder": ["macos", "harmonyos", "android", "windows", "ipados"]
+    },
+    {
+      "id": "SC-RECORD-v1",
+      "changeClass": "portable-core-or-wire",
+      "ownerLane": "core-protocol-abi",
+      "authority": "architecture/portable-contracts-v1.json",
+      "platformMatrixPointer": "/contracts/SC-RECORD-v1/platformAdoption",
+      "generator": "tools/generate_platform_capability_matrix.py",
+      "verificationGate": "tools/check-secure-connection-runtime.sh",
+      "releaseScope": "all authenticated Standard source and receiver roles",
+      "rolloutOrder": ["macos", "harmonyos", "android", "windows", "ipados"]
+    },
+    {
+      "id": "SC-SESSION-v1",
+      "changeClass": "portable-core-or-wire",
+      "ownerLane": "core-protocol-abi",
+      "authority": "architecture/portable-contracts-v1.json",
+      "platformMatrixPointer": "/contracts/SC-SESSION-v1/platformAdoption",
+      "generator": "tools/generate_platform_capability_matrix.py",
+      "verificationGate": "tools/check-secure-connection-runtime.sh",
+      "releaseScope": "all Standard source and receiver session lifecycles",
+      "rolloutOrder": ["macos", "harmonyos", "android", "windows", "ipados"]
+    },
+    {
+      "id": "SC-CAPABILITY-v1-v2",
+      "changeClass": "portable-core-or-wire",
+      "ownerLane": "core-protocol-abi",
+      "authority": "architecture/portable-contracts-v1.json",
+      "platformMatrixPointer": "/contracts/SC-CAPABILITY-v1-v2/platformAdoption",
+      "generator": "tools/generate_platform_capability_matrix.py",
+      "verificationGate": "tools/check-protocol.sh",
+      "releaseScope": "capability v1 negotiation and intent/profile v2 for Standard roles",
+      "rolloutOrder": ["macos", "harmonyos", "android", "windows", "ipados"]
+    },
+    {
+      "id": "SC-CONNECTION-RECOVERY-v1",
+      "changeClass": "portable-core-or-wire",
+      "ownerLane": "core-protocol-abi",
+      "authority": "architecture/portable-contracts-v1.json",
+      "platformMatrixPointer": "/contracts/SC-CONNECTION-RECOVERY-v1/platformAdoption",
+      "generator": "tools/generate_platform_capability_matrix.py",
+      "verificationGate": "tools/check-lifecycle.sh",
+      "releaseScope": "formal Standard source reconnection roles only",
+      "rolloutOrder": ["macos", "android", "harmonyos", "windows", "ipados"]
+    },
+    {
+      "id": "SC-MEDIA-RECOVERY-v1",
+      "changeClass": "portable-core-or-wire",
+      "ownerLane": "core-protocol-abi",
+      "authority": "architecture/portable-contracts-v1.json",
+      "platformMatrixPointer": "/contracts/SC-MEDIA-RECOVERY-v1/platformAdoption",
+      "generator": "tools/generate_platform_capability_matrix.py",
+      "verificationGate": "tools/check-lifecycle.sh",
+      "releaseScope": "negotiated v1 anchor senders and receiver decoder feedback; unadvertised TCP receivers retain ordinary reliable-keyframe recovery",
+      "rolloutOrder": ["macos", "harmonyos", "android", "windows", "ipados"]
+    },
+    {
+      "id": "SC-RECEIVER-PROGRESS-v1",
+      "changeClass": "portable-core-or-wire",
+      "ownerLane": "core-protocol-abi",
+      "authority": "architecture/portable-contracts-v1.json",
+      "platformMatrixPointer": "/contracts/SC-RECEIVER-PROGRESS-v1/platformAdoption",
+      "generator": "tools/generate_platform_capability_matrix.py",
+      "verificationGate": "tools/check-lifecycle.sh",
+      "releaseScope": "receiver presentation and reliable progress feedback",
+      "rolloutOrder": ["harmonyos", "android", "windows", "ipados", "macos"]
+    },
+    {
+      "id": "SC-INPUT-OWNERSHIP-v1",
+      "changeClass": "portable-core-or-wire",
+      "ownerLane": "core-protocol-abi",
+      "authority": "architecture/portable-contracts-v1.json",
+      "platformMatrixPointer": "/contracts/SC-INPUT-OWNERSHIP-v1/platformAdoption",
+      "generator": "tools/generate_platform_capability_matrix.py",
+      "verificationGate": "tools/check-lifecycle.sh",
+      "releaseScope": "platforms that advertise remote input capture or injection",
+      "rolloutOrder": ["macos", "harmonyos", "android", "windows", "ipados"]
+    },
+    {
+      "id": "SC-COMMERCIAL-OFFERINGS-v1",
+      "changeClass": "commercial-authorization",
+      "ownerLane": "commercial-licensing",
+      "authority": "architecture/commercial-offerings-v1.json",
+      "platformMatrixPointer": "/platformAdoption",
+      "generator": "tools/check-commercial-offerings.py",
+      "verificationGate": "tools/check-commercial-offerings.py",
+      "releaseScope": "one Standard family; ¥28 Supporter authorizes four desktop-to-mobile directions and ¥68 AllDevice targets twelve cross-platform directions; current Direct adoption is macOS and Android only, all availability remains evidence-gated, and ¥666 remains an external service",
+      "rolloutOrder": ["macos", "harmonyos", "android", "windows", "ipados"]
+    }
+  ]
+}

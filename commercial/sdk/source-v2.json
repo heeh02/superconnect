@@ -1,0 +1,49 @@
+{
+  "contract": "superconnect.commercial-runtime-sdk-source.v2",
+  "sourceGitSha": "86b7705f12707df4830b08c85f523069268a0bd6",
+  "sourceTreeSha": "46b49b95f438c05391f311ce3d0abe04fec88355",
+  "authorityGitSha": "b341ccfd4c0dd2d986936542d0ece0b3da398bd2",
+  "authorityTreeSha": "e741ff5629bab50dafe1078f50478a07298bc74c",
+  "package": "commercial-sdk-ffi",
+  "abiVersion": 1,
+  "headerPath": "crates/commercial-sdk-ffi/include/commercial_sdk.h",
+  "headerSha256": "51f0ddf1217bfcd712f8fe20f198b5cf33f652ce88e73d34318216e0576e4881",
+  "cargoLockSha256": "a1bee101297436b121d9ddfe88ab7dc29ec22029447477dd9cae280e0251ebe9",
+  "directionContractPath": "contracts/superconnect-direction-entitlement-v2.json",
+  "directionContractSha256": "287c7979d7fe5d7e96fe131a27bd4525388c794c19f004b100e175f6a5bf3efe",
+  "packageEvidencePath": "evidence/superconnect-direction-sdk-v2-package-20260914.json",
+  "packageEvidenceSha256": "4fa0c018f99be2d38bbb88d602db170ca9085602c8a368369f3230868792371f",
+  "inspectionReceiptSha256": "d24da76e881843d75b3b7af0584d74a2108161243c0bf9b5aa917744f7028e5e",
+  "packageContract": "COMMERCIAL-NATIVE-SDK-PACKAGE-v1",
+  "runtimeContract": "COMMERCIAL-RUNTIME-v1",
+  "runtimeContractsBySdk": {
+    "1.0.0": "COMMERCIAL-RUNTIME-v1",
+    "1.1.0": "COMMERCIAL-RUNTIME-v2",
+    "1.2.0": "COMMERCIAL-RUNTIME-v3",
+    "1.3.0": "COMMERCIAL-RUNTIME-v3"
+  },
+  "storeContract": "COMMERCIAL-RUNTIME-v3",
+  "directionLicenseContract": "SC-LICENSE-v2",
+  "directionSdkVersion": "1.3.0",
+  "requiredFunctions": [
+    "sc_commercial_client_perform_v1",
+    "sc_commercial_client_accept_store_submission_v1",
+    "sc_commercial_client_accept_store_finish_report_v1",
+    "sc_commercial_device_proof_signing_message_v1",
+    "sc_commercial_client_verify_cached_license_v2"
+  ],
+  "publicFunctions": [
+    "sc_commercial_sdk_abi_version_v1",
+    "sc_commercial_client_create_v1",
+    "sc_commercial_client_perform_v1",
+    "sc_commercial_client_accept_runtime_resume_v1",
+    "sc_commercial_client_accept_device_proof_v1",
+    "sc_commercial_client_accept_store_submission_v1",
+    "sc_commercial_client_accept_store_finish_report_v1",
+    "sc_commercial_device_proof_signing_message_v1",
+    "sc_commercial_client_verify_cached_license_v2",
+    "sc_commercial_bytes_free_v1",
+    "sc_commercial_client_destroy_v1"
+  ],
+  "operatorConfigContract": "COMMERCIAL-SDK-C-v1"
+}

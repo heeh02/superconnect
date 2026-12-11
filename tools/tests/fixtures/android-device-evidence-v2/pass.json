@@ -1,0 +1,126 @@
+{
+  "contract": { "name": "superconnect.android-device-evidence", "version": 2 },
+  "releaseSet": {
+    "id": "android-evidence-v2-fixture",
+    "manifestSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "companionCompatibilityId": "sc-core1-frame1-auth1-cap1",
+    "artifact": {
+      "name": "android-standard",
+      "platform": "android",
+      "edition": "standard",
+      "bundleId": "com.superconnect.receiver",
+      "version": "1.0.0",
+      "build": "3",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "roles": ["receiver", "sender"],
+      "capabilities": ["connection-recovery", "media-projection-source", "tcp-receiver", "tcp-source", "view-only-source"],
+      "signerSha256": ["3333333333333333333333333333333333333333333333333333333333333333"]
+    }
+  },
+  "device": {
+    "deviceClass": "physical-unattested",
+    "idSha256": "4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "installed": {
+    "packageName": "com.superconnect.receiver",
+    "versionName": "1.0.0",
+    "versionCode": 3,
+    "apkSha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "baseApkPathSha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "signerSha256": ["3333333333333333333333333333333333333333333333333333333333333333"]
+  },
+  "collection": {
+    "method": "adb-shell-nonexported-service-dump",
+    "provenanceTier": "adb-shell-local",
+    "hardwareAttested": false,
+    "limitation": "Single-device authenticated loopback proves one physical Android capture-decode-present pipeline only; it does not prove cross-device experience, real-network behavior, or latency.",
+    "pidBefore": 4242,
+    "pidAfter": 4242,
+    "processStartTicksBefore": 123456,
+    "processStartTicksAfter": 123456,
+    "runNonceSha256": "6666666666666666666666666666666666666666666666666666666666666666",
+    "transcriptSha256": "7777777777777777777777777777777777777777777777777777777777777777"
+  },
+  "transcript": {
+    "contract": { "name": "superconnect.android-app-transcript", "version": 2 },
+    "binding": {
+      "topology": "single-device-loopback",
+      "sourceLocalPeerIdSha256": "8888888888888888888888888888888888888888888888888888888888888888",
+      "sourceRemotePeerIdSha256": "8888888888888888888888888888888888888888888888888888888888888888",
+      "receiverLocalPeerIdSha256": "8888888888888888888888888888888888888888888888888888888888888888",
+      "receiverRemotePeerIdSha256": "8888888888888888888888888888888888888888888888888888888888888888",
+      "sourceTargetHostSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceTargetPort": 8888,
+      "sourceTransportBindingSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "receiverTransportBindingSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "receiverListener": "wired",
+      "receiverInputPolicy": "view_only",
+      "sourceSessionGeneration": 7,
+      "receiverSessionGeneration": 7,
+      "sourceLifecycleGeneration": 2,
+      "decoderGeneration": 4,
+      "streamEpoch": 9
+    },
+    "process": {
+      "packageName": "com.superconnect.receiver",
+      "pid": 4242,
+      "processInstanceSha256": "8888888888888888888888888888888888888888888888888888888888888888",
+      "startedAtMonotonicMs": 90000
+    },
+    "run": {
+      "nonce": "9999999999999999999999999999999999999999999999999999999999999999",
+      "startedAtMonotonicMs": 100000,
+      "endedAtMonotonicMs": 105000
+    },
+    "samples": [
+      {
+        "atMonotonicMs": 100000,
+        "generations": { "decoder": 4, "receiverSession": 7, "sourceLifecycle": 2, "sourceSession": 7, "streamEpoch": 9 },
+        "input": { "captured": 0, "forwarded": 0, "policy": "view_only", "required": false, "sessionGeneration": 7 },
+        "owner": { "active": 1 },
+        "pipeline": { "receiverComplete": 90, "decoderSubmit": 89, "decoderOutput": 88, "renderCalled": 87, "presented": 86, "presentedSource": "android.media.MediaCodec.OnFrameRenderedListener" },
+        "senderLedger": { "active": true, "faulted": false, "encoded": 100, "reliableSubmitted": 98, "auxiliarySubmitted": 0, "dropped": 1, "pending": 1 }
+      },
+      {
+        "atMonotonicMs": 101000,
+        "generations": { "decoder": 4, "receiverSession": 7, "sourceLifecycle": 2, "sourceSession": 7, "streamEpoch": 9 },
+        "input": { "captured": 0, "forwarded": 0, "policy": "view_only", "required": false, "sessionGeneration": 7 },
+        "owner": { "active": 1 },
+        "pipeline": { "receiverComplete": 94, "decoderSubmit": 93, "decoderOutput": 92, "renderCalled": 91, "presented": 90, "presentedSource": "android.media.MediaCodec.OnFrameRenderedListener" },
+        "senderLedger": { "active": true, "faulted": false, "encoded": 105, "reliableSubmitted": 103, "auxiliarySubmitted": 0, "dropped": 1, "pending": 1 }
+      },
+      {
+        "atMonotonicMs": 102000,
+        "generations": { "decoder": 4, "receiverSession": 7, "sourceLifecycle": 2, "sourceSession": 7, "streamEpoch": 9 },
+        "input": { "captured": 0, "forwarded": 0, "policy": "view_only", "required": false, "sessionGeneration": 7 },
+        "owner": { "active": 1 },
+        "pipeline": { "receiverComplete": 98, "decoderSubmit": 97, "decoderOutput": 96, "renderCalled": 95, "presented": 94, "presentedSource": "android.media.MediaCodec.OnFrameRenderedListener" },
+        "senderLedger": { "active": true, "faulted": false, "encoded": 110, "reliableSubmitted": 108, "auxiliarySubmitted": 0, "dropped": 1, "pending": 1 }
+      },
+      {
+        "atMonotonicMs": 103000,
+        "generations": { "decoder": 4, "receiverSession": 7, "sourceLifecycle": 2, "sourceSession": 7, "streamEpoch": 9 },
+        "input": { "captured": 0, "forwarded": 0, "policy": "view_only", "required": false, "sessionGeneration": 7 },
+        "owner": { "active": 1 },
+        "pipeline": { "receiverComplete": 102, "decoderSubmit": 101, "decoderOutput": 100, "renderCalled": 99, "presented": 98, "presentedSource": "android.media.MediaCodec.OnFrameRenderedListener" },
+        "senderLedger": { "active": true, "faulted": false, "encoded": 115, "reliableSubmitted": 113, "auxiliarySubmitted": 0, "dropped": 1, "pending": 1 }
+      },
+      {
+        "atMonotonicMs": 104000,
+        "generations": { "decoder": 4, "receiverSession": 7, "sourceLifecycle": 2, "sourceSession": 7, "streamEpoch": 9 },
+        "input": { "captured": 0, "forwarded": 0, "policy": "view_only", "required": false, "sessionGeneration": 7 },
+        "owner": { "active": 1 },
+        "pipeline": { "receiverComplete": 106, "decoderSubmit": 105, "decoderOutput": 104, "renderCalled": 103, "presented": 102, "presentedSource": "android.media.MediaCodec.OnFrameRenderedListener" },
+        "senderLedger": { "active": true, "faulted": false, "encoded": 120, "reliableSubmitted": 118, "auxiliarySubmitted": 0, "dropped": 1, "pending": 1 }
+      },
+      {
+        "atMonotonicMs": 105000,
+        "generations": { "decoder": 4, "receiverSession": 7, "sourceLifecycle": 2, "sourceSession": 7, "streamEpoch": 9 },
+        "input": { "captured": 0, "forwarded": 0, "policy": "view_only", "required": false, "sessionGeneration": 7 },
+        "owner": { "active": 1 },
+        "pipeline": { "receiverComplete": 110, "decoderSubmit": 109, "decoderOutput": 108, "renderCalled": 107, "presented": 106, "presentedSource": "android.media.MediaCodec.OnFrameRenderedListener" },
+        "senderLedger": { "active": true, "faulted": false, "encoded": 125, "reliableSubmitted": 123, "auxiliarySubmitted": 0, "dropped": 1, "pending": 1 }
+      }
+    ]
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "contract": {
+    "name": "superconnect.core-abi-behavior-vector",
+    "version": 1
+  },
+  "probeContract": {
+    "name": "superconnect.core-abi-behavior-probe",
+    "version": 1
+  },
+  "observations": {
+    "abiVersion": 1,
+    "abiIdentity": "0000000000000000",
+    "inputSizeQuery": {
+      "status": 5,
+      "needed": 44
+    },
+    "inputEncode": {
+      "status": 0,
+      "needed": 44,
+      "bytesHex": "02020305cb04fb711f0100000000003f0000803e0000403f000020410000a0c1000060400000e8c034127856",
+      "guardPrefixHex": "a5",
+      "guardSuffixHex": "a5"
+    },
+    "inputShortEncode": {
+      "status": 5,
+      "needed": 44,
+      "bufferHex": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"
+    },
+    "inputWrongLengthDecode": {
+      "status": 1,
+      "eventBytesHex": "3800000001000000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"
+    },
+    "inputOutputNeededAlias": {
+      "status": 1,
+      "bufferHex": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"
+    },
+    "inputDecode": {
+      "status": 0,
+      "event": {
+        "structSize": 56,
+        "apiVersion": 1,
+        "type": 2,
+        "tool": 2,
+        "buttons": 3,
+        "flags": 5,
+        "reserved": 0,
+        "timestampMs": 1234567890123,
+        "xBits": "3f000000",
+        "yBits": "3e800000",
+        "pressureBits": "3f400000",
+        "tiltXBits": "41200000",
+        "tiltYBits": "c1a00000",
+        "scrollXBits": "40600000",
+        "scrollYBits": "c0e80000",
+        "keyCode": 4660,
+        "pointerId": 22136
+      }
+    },
+    "sequencedEncode": {
+      "status": 0,
+      "needed": 52,
+      "bytesHex": "02020305cb04fb711f0100000000003f0000803e0000403f000020410000a0c1000060400000e8c0341278560706050403020100",
+      "guardPrefixHex": "a5",
+      "guardSuffixHex": "a5"
+    },
+    "sequencedShortEncode": {
+      "status": 5,
+      "needed": 52,
+      "bufferHex": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"
+    },
+    "sequencedWrongLengthDecode": {
+      "status": 1,
+      "eventBytesHex": "3800000001000000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+      "sequenceHex": "5a5a5a5a5a5a5a5a"
+    },
+    "sequencedOutputNeededAlias": {
+      "status": 1,
+      "bufferHex": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"
+    },
+    "sequencedDecode": {
+      "status": 0,
+      "sequenceHex": "0001020304050607",
+      "event": {
+        "structSize": 56,
+        "apiVersion": 1,
+        "type": 2,
+        "tool": 2,
+        "buttons": 3,
+        "flags": 5,
+        "reserved": 0,
+        "timestampMs": 1234567890123,
+        "xBits": "3f000000",
+        "yBits": "3e800000",
+        "pressureBits": "3f400000",
+        "tiltXBits": "41200000",
+        "tiltYBits": "c1a00000",
+        "scrollXBits": "40600000",
+        "scrollYBits": "c0e80000",
+        "keyCode": 4660,
+        "pointerId": 22136
+      }
+    },
+    "zeroSequenceEncode": {
+      "status": 1,
+      "neededHex": "5a5a5a5a5a5a5a5a",
+      "bufferHex": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5"
+    },
+    "zeroSequenceDecode": {
+      "status": 1,
+      "eventBytesHex": "3800000001000000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+      "sequenceHex": "5a5a5a5a5a5a5a5a"
+    }
+  }
+}

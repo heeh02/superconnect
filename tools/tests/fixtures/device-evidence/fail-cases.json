@@ -1,0 +1,205 @@
+{
+  "cases": [
+    {
+      "name": "connected-stage-zero",
+      "base": "pass-periodic.json",
+      "expectedCode": "stage-timeout",
+      "operations": [
+        { "op": "set", "path": ["observation", "samples", 4, "pipeline", "renderCalled"], "value": 0 },
+        { "op": "set", "path": ["observation", "samples", 5, "pipeline", "renderCalled"], "value": 0 }
+      ]
+    },
+    {
+      "name": "counter-regression",
+      "base": "pass-periodic.json",
+      "expectedCode": "counter-regression",
+      "operations": [
+        { "op": "set", "path": ["observation", "samples", 5, "pipeline", "receiverComplete"], "value": 3 },
+        { "op": "set", "path": ["observation", "samples", 5, "pipeline", "decoderSubmit"], "value": 3 },
+        { "op": "set", "path": ["observation", "samples", 5, "pipeline", "decoderOutput"], "value": 2 },
+        { "op": "set", "path": ["observation", "samples", 5, "pipeline", "renderCalled"], "value": 1 }
+      ]
+    },
+    {
+      "name": "stage-order",
+      "base": "pass-periodic.json",
+      "expectedCode": "stage-order",
+      "operations": [
+        { "op": "set", "path": ["observation", "samples", 5, "pipeline", "decoderSubmit"], "value": 6 }
+      ]
+    },
+    {
+      "name": "tcp-has-udp-submission",
+      "base": "pass-periodic.json",
+      "expectedCode": "tcp-udp-submission",
+      "operations": [
+        { "op": "set", "path": ["observation", "samples", 5, "senderLedger", "tcpSubmitted"], "value": 4 },
+        { "op": "set", "path": ["observation", "samples", 5, "senderLedger", "udpSubmitted"], "value": 1 }
+      ]
+    },
+    {
+      "name": "sender-ledger-not-conserved",
+      "base": "pass-periodic.json",
+      "expectedCode": "ledger-conservation",
+      "operations": [
+        { "op": "set", "path": ["observation", "samples", 5, "senderLedger", "encoded"], "value": 6 }
+      ]
+    },
+    {
+      "name": "multiple-active-owners",
+      "base": "pass-periodic.json",
+      "expectedCode": "active-owner",
+      "operations": [
+        { "op": "set", "path": ["observation", "samples", 3, "activeOwnerCount"], "value": 2 }
+      ]
+    },
+    {
+      "name": "active-owner-disappears",
+      "base": "pass-periodic.json",
+      "expectedCode": "active-owner-missing",
+      "operations": [
+        { "op": "set", "path": ["observation", "samples", 5, "activeOwnerCount"], "value": 0 }
+      ]
+    },
+    {
+      "name": "required-input-not-applied",
+      "base": "pass-periodic.json",
+      "expectedCode": "required-input",
+      "operations": [
+        { "op": "set", "path": ["observation", "samples", 0, "input", "applied"], "value": 0 },
+        { "op": "set", "path": ["observation", "samples", 1, "input", "applied"], "value": 0 },
+        { "op": "set", "path": ["observation", "samples", 2, "input", "applied"], "value": 0 },
+        { "op": "set", "path": ["observation", "samples", 3, "input", "applied"], "value": 0 },
+        { "op": "set", "path": ["observation", "samples", 4, "input", "applied"], "value": 0 },
+        { "op": "set", "path": ["observation", "samples", 5, "input", "applied"], "value": 0 }
+      ]
+    },
+    {
+      "name": "artifact-list-missing",
+      "base": "pass-periodic.json",
+      "expectedCode": "artifact-missing",
+      "operations": [
+        { "op": "set", "path": ["releaseSet", "artifacts"], "value": [] }
+      ]
+    },
+    {
+      "name": "artifact-hash-missing",
+      "base": "pass-periodic.json",
+      "expectedCode": "missing-field",
+      "operations": [
+        { "op": "delete", "path": ["releaseSet", "artifacts", 0, "sha256"] }
+      ]
+    },
+    {
+      "name": "release-set-hash-mismatch",
+      "base": "pass-periodic.json",
+      "expectedCode": "release-set-hash",
+      "operations": [
+        { "op": "set", "path": ["releaseSet", "sha256"], "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" }
+      ]
+    },
+    {
+      "name": "release-manifest-hash-mismatch",
+      "base": "pass-periodic.json",
+      "expectedCode": "release-manifest-hash",
+      "operations": [
+        { "op": "set", "path": ["releaseSet", "manifestSha256"], "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" }
+      ]
+    },
+    {
+      "name": "companion-compatibility-mismatch",
+      "base": "pass-periodic.json",
+      "expectedCode": "companion-compatibility",
+      "operations": [
+        { "op": "set", "path": ["releaseSet", "companionCompatibilityId"], "value": "sc-core2-frame1-auth1-cap1" }
+      ]
+    },
+    {
+      "name": "artifact-bundle-mismatch",
+      "base": "pass-periodic.json",
+      "expectedCode": "artifact-manifest",
+      "operations": [
+        { "op": "set", "path": ["releaseSet", "artifacts", 1, "bundleId"], "value": "com.superconnect.tablet.other" }
+      ]
+    },
+    {
+      "name": "artifact-edition-mix",
+      "base": "pass-periodic.json",
+      "expectedCode": "artifact-edition-mix",
+      "operations": [
+        { "op": "set", "path": ["releaseSet", "artifacts", 0, "name"], "value": "mac-free" },
+        { "op": "set", "path": ["releaseSet", "artifacts", 0, "edition"], "value": "free" },
+        { "op": "set", "path": ["releaseSet", "artifacts", 0, "bundleId"], "value": "com.superconnect.free" },
+        { "op": "set", "path": ["releaseSet", "artifacts", 0, "sha256"], "value": "cb8e612190909ed0a37b9b43e1b093ba6fdc0b80b53bd73ac5bdec1d29dcb376" }
+      ]
+    },
+    {
+      "name": "receiver-artifact-does-not-match-device",
+      "base": "pass-periodic.json",
+      "expectedCode": "android-v2-required",
+      "operations": [
+        { "op": "set", "path": ["device", "platform"], "value": "android" }
+      ]
+    },
+    {
+      "name": "device-hash-missing",
+      "base": "pass-periodic.json",
+      "expectedCode": "missing-field",
+      "operations": [
+        { "op": "delete", "path": ["device", "idSha256"] }
+      ]
+    },
+    {
+      "name": "session-hash-missing",
+      "base": "pass-periodic.json",
+      "expectedCode": "missing-field",
+      "operations": [
+        { "op": "delete", "path": ["session", "idSha256"] }
+      ]
+    },
+    {
+      "name": "sample-generation-mismatch",
+      "base": "pass-periodic.json",
+      "expectedCode": "generation-mismatch",
+      "operations": [
+        { "op": "set", "path": ["observation", "samples", 5, "sessionGeneration"], "value": 8 }
+      ]
+    },
+    {
+      "name": "sample-time-not-monotonic",
+      "base": "pass-periodic.json",
+      "expectedCode": "sample-time",
+      "operations": [
+        { "op": "set", "path": ["observation", "samples", 4, "atMonotonicMs"], "value": 103000 }
+      ]
+    },
+    {
+      "name": "samples-missing",
+      "base": "pass-periodic.json",
+      "expectedCode": "samples-missing",
+      "operations": [
+        { "op": "set", "path": ["observation", "samples"], "value": [] }
+      ]
+    },
+    {
+      "name": "static-heartbeat-not-explicit",
+      "base": "pass-static.json",
+      "expectedCode": "static-heartbeat",
+      "operations": [
+        { "op": "set", "path": ["observation", "heartbeat", "declared"], "value": false }
+      ]
+    },
+    {
+      "name": "render-call-impersonates-presented",
+      "base": "pass-periodic.json",
+      "expectedCode": "presented-source",
+      "operations": [
+        {
+          "op": "set",
+          "path": ["observation", "samples", 0, "pipeline", "presented"],
+          "value": { "status": "measured", "count": 0, "source": "renderCalled" }
+        }
+      ]
+    }
+  ]
+}

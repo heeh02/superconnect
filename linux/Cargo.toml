@@ -1,0 +1,28 @@
+[package]
+name = "superconnect-linux-dev"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+default = ["native-media"]
+native-media = []
+
+[lib]
+name = "superconnect_linux_dev"
+
+[[bin]]
+name = "superconnect-linux-dev"
+path = "src/main.rs"
+required-features = ["native-media"]
+
+[dependencies]
+superconnect-core = { path = "../core" }
+superconnect-transport = { path = "../transport" }
+zeroize = { version = "=1.9.0", features = ["alloc"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+panic = "unwind"

@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "targets": [
+    {
+      "triple": "aarch64-apple-darwin",
+      "clangTarget": "aarch64-apple-darwin",
+      "surface": "apple-lp64",
+      "preprocessorCondition": "defined(__APPLE__) && defined(__MACH__) && defined(__aarch64__) && defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)"
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "clangTarget": "x86_64-apple-darwin",
+      "surface": "apple-lp64",
+      "preprocessorCondition": "defined(__APPLE__) && defined(__MACH__) && defined(__x86_64__) && defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)"
+    },
+    {
+      "triple": "aarch64-apple-ios",
+      "clangTarget": "aarch64-apple-ios",
+      "surface": "apple-lp64",
+      "preprocessorCondition": "defined(__APPLE__) && defined(__MACH__) && defined(__aarch64__) && defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__) && !defined(__APPLE_EMBEDDED_SIMULATOR__)"
+    },
+    {
+      "triple": "aarch64-apple-ios-sim",
+      "clangTarget": "arm64-apple-ios-simulator",
+      "surface": "apple-lp64",
+      "preprocessorCondition": "defined(__APPLE__) && defined(__MACH__) && defined(__aarch64__) && defined(__APPLE_EMBEDDED_SIMULATOR__)"
+    },
+    {
+      "triple": "x86_64-apple-ios",
+      "clangTarget": "x86_64-apple-ios",
+      "surface": "apple-lp64",
+      "preprocessorCondition": "defined(__APPLE__) && defined(__MACH__) && defined(__x86_64__) && defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)"
+    },
+    {
+      "triple": "aarch64-linux-android",
+      "clangTarget": "aarch64-linux-android",
+      "surface": "unix-lp64",
+      "preprocessorCondition": "defined(__ANDROID__) && defined(__aarch64__)"
+    },
+    {
+      "triple": "aarch64-unknown-linux-ohos",
+      "clangTarget": "aarch64-unknown-linux-ohos",
+      "surface": "unix-lp64",
+      "preprocessorCondition": "defined(__OHOS__) && defined(__aarch64__)"
+    },
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "clangTarget": "x86_64-pc-windows-msvc",
+      "surface": "windows-llp64",
+      "preprocessorCondition": "defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))"
+    },
+    {
+      "triple": "aarch64-pc-windows-msvc",
+      "clangTarget": "aarch64-pc-windows-msvc",
+      "surface": "windows-llp64",
+      "preprocessorCondition": "defined(_WIN32) && (defined(_M_ARM64) || defined(__aarch64__))"
+    },
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "clangTarget": "x86_64-unknown-linux-gnu",
+      "surface": "unix-lp64",
+      "preprocessorCondition": "defined(__linux__) && !defined(__ANDROID__) && !defined(__OHOS__) && defined(__x86_64__)"
+    }
+  ],
+  "variants": {
+    "full": {
+      "excludedSymbols": []
+    },
+    "minimal": {
+      "excludedSymbols": [
+        "sc_connection_recovery_apply_v1",
+        "sc_connection_recovery_free_v1",
+        "sc_connection_recovery_new_v1",
+        "sc_connection_recovery_snapshot_v1"
+      ]
+    }
+  }
+}

@@ -1,0 +1,384 @@
+{
+  "matrixId": "superconnect.platform-effect-matrix.v1",
+  "platformFacts": {
+    "android": {
+      "capabilities": [
+        "h264-8bit",
+        "reliable-control",
+        "tcp-video"
+      ],
+      "capture": true,
+      "decode": true,
+      "deviceEvidence": false,
+      "encode": true,
+      "evidencePaths": [],
+      "inputCapture": true,
+      "inputInject": false,
+      "receiver": true,
+      "receiverEvidencePaths": [
+        "android/app/src/main/kotlin/com/superconnect/receiver/ReceiverSessionHost.kt"
+      ],
+      "record": true,
+      "render": true,
+      "securityLevel": "SC-SECURE-CONNECTION-v1",
+      "sessionProfiles": {
+        "receiver": [
+          {
+            "frameMetaVersions": [2],
+            "id": "android-receiver-intent-v2",
+            "inputPolicies": ["remote-control", "view-only"],
+            "negotiatedAxes": ["sourceTopologies", "sinkPresentations", "inputPolicies", "transportPreferences", "topologies"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["extend", "mirror", "primary"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-intent-v2"
+          },
+          {
+            "frameMetaVersions": [2],
+            "id": "android-receiver-legacy-v1",
+            "inputPolicies": ["remote-control"],
+            "negotiatedAxes": ["sourceTopologies", "transportPreferences"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["extend", "mirror", "primary"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-v1"
+          }
+        ],
+        "source": [
+          {
+            "frameMetaVersions": [2],
+            "id": "android-source-intent-v2",
+            "inputPolicies": ["view-only"],
+            "negotiatedAxes": ["sourceTopologies", "sinkPresentations", "inputPolicies", "transportPreferences", "topologies"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["mirror"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-intent-v2"
+          }
+        ]
+      },
+      "source": true,
+      "sourceEvidencePaths": [
+        "android/app/src/standard/kotlin/com/superconnect/receiver/StandardSourceSessionDriver.kt"
+      ],
+      "tcp": true,
+      "udp": false
+    },
+    "harmonyos": {
+      "capabilities": [
+        "h264-8bit",
+        "reliable-control",
+        "tcp-video"
+      ],
+      "capture": true,
+      "decode": true,
+      "deviceEvidence": false,
+      "encode": true,
+      "evidencePaths": [],
+      "inputCapture": true,
+      "inputInject": false,
+      "receiver": true,
+      "receiverEvidencePaths": [
+        "harmony/entry/src/main/ets/services/connection/role/ReceiverConnection.ets"
+      ],
+      "record": true,
+      "render": true,
+      "securityLevel": "SC-SECURE-CONNECTION-v1",
+      "sessionProfiles": {
+        "receiver": [
+          {
+            "frameMetaVersions": [2],
+            "id": "harmonyos-receiver-intent-v2",
+            "inputPolicies": ["remote-control", "view-only"],
+            "negotiatedAxes": ["sourceTopologies", "sinkPresentations", "inputPolicies", "transportPreferences", "topologies"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["extend", "mirror", "primary"],
+            "topologies": ["direct"],
+            "transportPreferences": ["lowest-latency", "reliable"],
+            "wire": "capability-intent-v2"
+          },
+          {
+            "frameMetaVersions": [2],
+            "id": "harmonyos-receiver-legacy-v1",
+            "inputPolicies": ["remote-control"],
+            "negotiatedAxes": ["sourceTopologies", "transportPreferences"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["extend", "mirror", "primary"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-v1"
+          }
+        ],
+        "source": [
+          {
+            "frameMetaVersions": [2],
+            "id": "harmonyos-source-intent-v2",
+            "inputPolicies": ["view-only"],
+            "negotiatedAxes": ["sourceTopologies", "sinkPresentations", "inputPolicies", "transportPreferences", "topologies"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["mirror"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-intent-v2"
+          }
+        ]
+      },
+      "source": true,
+      "sourceEvidencePaths": [
+        "harmony/entry/src/main/ets/services/connection/role/SourceConnectionOwner.ets",
+        "harmony/entry/src/main/cpp/SourceCaptureNapi.cpp"
+      ],
+      "tcp": true,
+      "udp": true
+    },
+    "ipados": {
+      "capabilities": [
+        "h264-8bit",
+        "reliable-control",
+        "tcp-video"
+      ],
+      "capture": true,
+      "decode": true,
+      "deviceEvidence": false,
+      "encode": true,
+      "evidencePaths": [],
+      "inputCapture": false,
+      "inputInject": false,
+      "receiver": true,
+      "receiverEvidencePaths": [
+        "ipados/Sources/SuperconnectIPadAdapter/IPadReceiverListener.swift"
+      ],
+      "record": true,
+      "render": true,
+      "securityLevel": "SC-SECURE-CONNECTION-v1",
+      "sessionProfiles": {
+        "receiver": [
+          {
+            "frameMetaVersions": [2],
+            "id": "ipados-receiver-intent-v2",
+            "inputPolicies": ["view-only"],
+            "negotiatedAxes": ["sourceTopologies", "sinkPresentations", "inputPolicies", "transportPreferences", "topologies"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["extend", "mirror", "primary"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-intent-v2"
+          },
+          {
+            "frameMetaVersions": [2],
+            "id": "ipados-receiver-legacy-v1",
+            "inputPolicies": ["view-only"],
+            "negotiatedAxes": ["sourceTopologies", "transportPreferences"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["extend"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-v1"
+          }
+        ],
+        "source": [
+          {
+            "frameMetaVersions": [2],
+            "id": "ipados-source-intent-v2",
+            "inputPolicies": ["view-only"],
+            "negotiatedAxes": ["sourceTopologies", "sinkPresentations", "inputPolicies", "transportPreferences", "topologies"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["mirror"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-intent-v2"
+          },
+          {
+            "frameMetaVersions": [2],
+            "id": "ipados-source-legacy-v1",
+            "inputPolicies": ["view-only"],
+            "negotiatedAxes": ["sourceTopologies", "transportPreferences"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["extend"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-v1"
+          }
+        ]
+      },
+      "source": true,
+      "sourceEvidencePaths": [
+        "ipados/App/IPadSourceComposition.swift",
+        "ipados/Sources/SuperconnectIPadAdapter/IPadSourceScreenCapture.swift",
+        "ipados/Sources/SuperconnectIPadAdapter/IPadSourceSession.swift"
+      ],
+      "tcp": true,
+      "udp": false
+    },
+    "macos": {
+      "capabilities": [
+        "h264-8bit",
+        "reliable-control",
+        "tcp-video"
+      ],
+      "capture": true,
+      "decode": true,
+      "deviceEvidence": false,
+      "encode": true,
+      "evidencePaths": [],
+      "inputCapture": false,
+      "inputInject": true,
+      "receiver": true,
+      "receiverEvidencePaths": [
+        "mac/Sources/SuperconnectPrivateReverseSink/MacPrivateReceiverConnectionRuntime.swift",
+        "mac/Sources/SuperconnectPrivateReverseSink/MacPrivateReceiverService.swift"
+      ],
+      "record": true,
+      "render": true,
+      "securityLevel": "SC-SECURE-CONNECTION-v1",
+      "sessionProfiles": {
+        "receiver": [
+          {
+            "frameMetaVersions": [2],
+            "id": "macos-receiver-intent-v2",
+            "inputPolicies": ["view-only"],
+            "negotiatedAxes": ["sourceTopologies", "sinkPresentations", "inputPolicies", "transportPreferences", "topologies"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["mirror"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-intent-v2"
+          },
+          {
+            "frameMetaVersions": [2],
+            "id": "macos-receiver-legacy-v1",
+            "inputPolicies": ["view-only"],
+            "negotiatedAxes": ["sourceTopologies", "transportPreferences"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["mirror"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-v1"
+          }
+        ],
+        "source": [
+          {
+            "frameMetaVersions": [2],
+            "id": "macos-source-intent-v2",
+            "inputPolicies": ["remote-control", "view-only"],
+            "negotiatedAxes": ["sourceTopologies", "sinkPresentations", "inputPolicies", "transportPreferences", "topologies"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["extend", "mirror", "primary"],
+            "topologies": ["direct"],
+            "transportPreferences": ["lowest-latency", "reliable"],
+            "wire": "capability-intent-v2"
+          },
+          {
+            "frameMetaVersions": [2],
+            "id": "macos-source-legacy-v1",
+            "inputPolicies": ["remote-control", "view-only"],
+            "negotiatedAxes": ["sourceTopologies", "transportPreferences"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["extend"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-v1"
+          }
+        ]
+      },
+      "source": true,
+      "sourceEvidencePaths": [
+        "mac/Sources/superconnect-app/Services/Connection/Role/HostConnection.swift"
+      ],
+      "tcp": true,
+      "udp": true
+    },
+    "windows": {
+      "capabilities": [
+        "h264-8bit",
+        "reliable-control",
+        "tcp-video"
+      ],
+      "capture": true,
+      "decode": true,
+      "deviceEvidence": false,
+      "encode": true,
+      "evidencePaths": [],
+      "inputCapture": true,
+      "inputInject": false,
+      "receiver": true,
+      "receiverEvidencePaths": [
+        "windows/src/win/receiver_main.cpp"
+      ],
+      "record": true,
+      "render": true,
+      "securityLevel": "SC-SECURE-CONNECTION-v1",
+      "sessionProfiles": {
+        "receiver": [
+          {
+            "frameMetaVersions": [2],
+            "id": "windows-receiver-intent-v2",
+            "inputPolicies": ["remote-control", "view-only"],
+            "negotiatedAxes": ["sourceTopologies", "sinkPresentations", "inputPolicies", "transportPreferences", "topologies"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["extend", "mirror", "primary"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-intent-v2"
+          },
+          {
+            "frameMetaVersions": [2],
+            "id": "windows-receiver-legacy-v1",
+            "inputPolicies": ["remote-control"],
+            "negotiatedAxes": ["sourceTopologies", "transportPreferences"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["extend", "mirror", "primary"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-v1"
+          }
+        ],
+        "source": [
+          {
+            "frameMetaVersions": [2],
+            "id": "windows-source-intent-v2",
+            "inputPolicies": ["view-only"],
+            "negotiatedAxes": ["sourceTopologies", "sinkPresentations", "inputPolicies", "transportPreferences", "topologies"],
+            "recordVersions": [1],
+            "sinkPresentations": ["windowed"],
+            "sourceTopologies": ["mirror"],
+            "topologies": ["direct"],
+            "transportPreferences": ["reliable"],
+            "wire": "capability-intent-v2"
+          }
+        ]
+      },
+      "source": true,
+      "sourceEvidencePaths": [
+        "windows/src/product/standard_source_composition.cpp",
+        "windows/src/core/source_session.cpp",
+        "windows/src/win/windows_source_runtime.cpp",
+        "windows/src/win/windows_source_capture.cpp",
+        "windows/src/win/mf_h264_source_encoder.cpp"
+      ],
+      "tcp": true,
+      "udp": false
+    }
+  },
+  "schemaVersion": 1,
+  "securityLevel": "SC-SECURE-CONNECTION-v1"
+}

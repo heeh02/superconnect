@@ -31,6 +31,12 @@ public final class InputInjector {
     // matching *Dragged and Up releases the correct button.
     private var heldButton: CGMouseButton? = nil
 
+    // Serializes inject() against releaseAll(): inject() runs on the session's TCP-receive queue while
+    // releaseAll() runs on the connection lifeQ at teardown (and from deinit). Both mutate the held
+    // finger/mouse/pen state, so without this they can race on a link that drops mid-drag — stranding a
+    // half-updated button/stroke. Non-recursive is safe: neither re-enters the other.
+    private let injectLock = NSLock()
+
     // Click-count aggregation. The window server does NOT coalesce synthesized CGEvents into
     // double/triple clicks, so without this a double-tap arrives as two single clicks and
     // title-bar double-click-to-zoom, word/line select, etc. never fire. We count clicks
@@ -75,8 +81,22 @@ public final class InputInjector {
     }
 
     deinit {
+        releaseAll()   // backstop: never leave a button/stroke logically held if we're dealloc'd mid-drag
         CGDisplayRemoveReconfigurationCallback(InputInjector.reconfigCallback,
                                                Unmanaged.passUnretained(self).toOpaque())
+    }
+
+    /// Release ANY button/stroke/modifier left held — call on session teardown (and as a deinit backstop)
+    /// so a link that drops MID-DRAG can't strand a logically-pressed button in the window server
+    /// system-wide until the user physically clicks. Posts only the matching *Up (no down), at the
+    /// best-known point; fully idempotent (no-op when nothing is held). Sends nothing on the wire.
+    public func releaseAll() {
+        injectLock.lock(); defer { injectLock.unlock() }
+        let cursor = CGEvent(source: nil)?.location
+        releaseHeldFinger(cursor ?? lastDownPos)            // finger drag in progress (no-op if none)
+        releaseHeldMouse(virtualPos ?? cursor ?? .zero)     // trackpad drag in progress (no-op if none)
+        pen.releaseAll(at: cursor)                          // pen stroke + proximity (no-op if not mid-stroke)
+        keyboard.releaseAll()                               // standalone modifiers held as real keys (no-op if none)
     }
 
     // Non-capturing C callback: recover the injector from userInfo and refresh bounds
@@ -125,6 +145,7 @@ public final class InputInjector {
     // MARK: - Injection
 
     public func inject(_ e: InputEvent) {
+        injectLock.lock(); defer { injectLock.unlock() }
         guard let type = InputType(rawValue: e.type) else { return }
         maybeRefreshBounds()
         let point = globalPoint(e)
@@ -144,6 +165,7 @@ public final class InputInjector {
         let primary   = (e.buttons & InputButtons.primary.rawValue) != 0
         switch type {
         case .touchDown:
+            releaseHeldFinger(point)   // self-heal: a prior up may have been missed — never stack two downs (mirrors trackpad)
             if secondary { heldButton = .right; post(.rightMouseDown, point, .right, clickState: beginClick(.right, at: point)) }
             else if primary { heldButton = .left; post(.leftMouseDown, point, .left, clickState: beginClick(.left, at: point)) }
             else { post(.mouseMoved, point, .left) }       // buttons=0: cursor warp only
@@ -152,14 +174,21 @@ public final class InputInjector {
             else if heldButton == .left { post(.leftMouseDragged, point, .left, clickState: clickState) }
             else { post(.mouseMoved, point, .left) }
         case .hover:
+            if heldButton != nil { releaseHeldFinger(point) }   // self-heal a missed release before tracking
             post(.mouseMoved, point, .left)                 // pending-window cursor tracking
         case .touchUp:
-            if heldButton == .right { post(.rightMouseUp, point, .right, clickState: clickState) }
-            else if heldButton == .left { post(.leftMouseUp, point, .left, clickState: clickState) }
-            else { post(.mouseMoved, point, .left) }        // tracked-only finger lifting
-            heldButton = nil
+            if heldButton != nil { releaseHeldFinger(point) }
+            else { post(.mouseMoved, point, .left) }        // tracked-only finger lifting (no button held)
         default: break
         }
+    }
+
+    /// Release a held finger button (posts the matching *Up, then clears). No-op if nothing held —
+    /// shared by the .touchUp path, the .touchDown/.hover self-heal, and releaseAll() on teardown.
+    private func releaseHeldFinger(_ p: CGPoint) {
+        if heldButton == .right { post(.rightMouseUp, p, .right, clickState: clickState) }
+        else if heldButton == .left { post(.leftMouseUp, p, .left, clickState: clickState) }
+        heldButton = nil
     }
 
     private func globalPoint(_ e: InputEvent) -> CGPoint {

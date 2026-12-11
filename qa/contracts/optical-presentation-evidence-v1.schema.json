@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.local/contracts/optical-presentation-evidence-v1.schema.json",
+  "title": "Superconnect optical presentation evidence v1",
+  "description": "Harmony-only optical proof for a specific Standard HAP, source SHA, session and generation. It supplements but never mutates runtime Presented counters.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract", "sourceSha", "receiverArtifact", "session", "capture", "timeSync",
+    "observer", "observations", "review", "evidenceSha256"
+  ],
+  "properties": {
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "superconnect.optical-presentation-evidence" },
+        "version": { "const": 1 }
+      }
+    },
+    "sourceSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "receiverArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "bundleId", "sha256"],
+      "properties": {
+        "platform": { "const": "harmonyos" },
+        "bundleId": { "$ref": "#/$defs/nonEmptyString" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idSha256", "generation"],
+      "properties": {
+        "idSha256": { "$ref": "#/$defs/sha256" },
+        "generation": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "capture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["videoSha256", "durationUs", "cameraClock"],
+      "properties": {
+        "videoSha256": { "$ref": "#/$defs/sha256" },
+        "durationUs": { "type": "integer", "minimum": 1 },
+        "cameraClock": { "const": "capture-media-time" }
+      }
+    },
+    "timeSync": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "cameraToSenderOffsetUs", "maxErrorUs", "calibrationSha256"],
+      "properties": {
+        "method": { "const": "independent-camera-sender-event-v1" },
+        "cameraToSenderOffsetUs": { "type": "integer" },
+        "maxErrorUs": { "type": "integer", "minimum": 0, "maximum": 50000 },
+        "calibrationSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "observer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["toolId", "toolSha256", "rawOutputSha256"],
+      "properties": {
+        "toolId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{2,127}$" },
+        "toolSha256": { "$ref": "#/$defs/sha256" },
+        "rawOutputSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "observations": {
+      "type": "array",
+      "minItems": 6,
+      "items": { "$ref": "#/$defs/observation" }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewerId", "publicKeySha256", "attestationSha256", "signatureSha256"],
+      "properties": {
+        "reviewerId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{2,127}$" },
+        "publicKeySha256": { "$ref": "#/$defs/sha256" },
+        "attestationSha256": { "$ref": "#/$defs/sha256" },
+        "signatureSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "evidenceSha256": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "nonEmptyString": { "type": "string", "minLength": 1, "pattern": ".*\\S.*" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "cameraTimeUs", "videoFrameSha256", "watermark"],
+      "properties": {
+        "kind": { "enum": ["first", "periodic"] },
+        "cameraTimeUs": { "type": "integer", "minimum": 0 },
+        "videoFrameSha256": { "$ref": "#/$defs/sha256" },
+        "watermark": { "$ref": "#/$defs/watermark" }
+      }
+    },
+    "watermark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract", "sessionIdSha256", "generation", "sourceFrameId", "senderMonotonicUs"
+      ],
+      "properties": {
+        "contract": { "const": "superconnect.frame-watermark.v1" },
+        "sessionIdSha256": { "$ref": "#/$defs/sha256" },
+        "generation": { "type": "integer", "minimum": 1 },
+        "sourceFrameId": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "senderMonotonicUs": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

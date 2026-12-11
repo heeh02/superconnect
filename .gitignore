@@ -5,9 +5,19 @@
 mac/.build/
 mac/.swiftpm/
 *.xcodeproj
+# The iPadOS Standard app is a checked-in release input, not generated SwiftPM state.
+!ipados/SuperconnectIPad.xcodeproj/
+!ipados/SuperconnectIPad.xcodeproj/**
 DerivedData/
 
 # C++ host test artifacts
+build/
+/.build/
+core/target/
+linux/target/
+transport/target/
+commercial/rust/target/
+services/licensing/target/
 shared/cpp/tests/frame_codec_test
 *.o
 *.out
@@ -18,6 +28,7 @@ harmony/**/.cxx/
 harmony/oh_modules/
 harmony/**/oh_modules/
 harmony/.hvigor/
+harmony/.build/
 harmony/.clangd/
 harmony/local.properties
 harmony/**/.preview/
@@ -34,6 +45,11 @@ harmony/**/.preview/
 *.p7b
 *.mobileprovision
 *.key
+*.pem
+*.der
+*.crt
+.env
+.env.*
 
 # IDE / editors
 .idea/
@@ -42,6 +58,20 @@ harmony/**/.preview/
 
 # Logs / scratch
 *.log
+__pycache__/
+*.py[cod]
 
 # Claude Code session / local memory (not for publish)
 .claude/
+
+# Android build artifacts
+android/*.apk
+android/*.apk.idsig
+android/**/build/
+
+# External dependencies and operator-only inputs
+mac/vendor/hdc/x86_64/
+release/provider-evidence/
+release/production-launch-inputs-v1.json
+release/publication/superconnect-geminihe-org-v1.json
+release/submission/mac-harmony/privacy-support/project-private/snapshot-*.json

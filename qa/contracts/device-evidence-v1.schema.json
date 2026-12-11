@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.local/contracts/device-evidence-v1.schema.json",
+  "title": "Superconnect device evidence v1",
+  "description": "Fail-closed acceptance evidence bound to one verified release-manifest v1 or paid Standard v2 set. releaseSet.sha256 covers its manifest hash, companion compatibility ID and selected artifact metadata.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "releaseSet", "device", "session", "observation"],
+  "properties": {
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "superconnect.device-evidence" },
+        "version": { "const": 1 }
+      }
+    },
+    "releaseSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "manifestSha256", "sha256", "companionCompatibilityId", "artifacts"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptyString" },
+        "manifestSha256": { "$ref": "#/$defs/sha256" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "companionCompatibilityId": { "$ref": "#/$defs/nonEmptyString" },
+        "artifacts": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/artifact" }
+        }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "idSha256"],
+      "properties": {
+        "platform": { "$ref": "#/$defs/nonEmptyString" },
+        "idSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idSha256", "generation", "connected", "connectedAtMonotonicMs", "transport"],
+      "properties": {
+        "idSha256": { "$ref": "#/$defs/sha256" },
+        "generation": { "type": "integer", "minimum": 1 },
+        "connected": { "const": true },
+        "connectedAtMonotonicMs": { "$ref": "#/$defs/count" },
+        "transport": { "enum": ["tcp", "udp"] }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["windowMs", "heartbeat", "inputRequired", "samples"],
+      "properties": {
+        "windowMs": { "type": "integer", "minimum": 5000 },
+        "heartbeat": {
+          "oneOf": [
+            { "$ref": "#/$defs/periodicHeartbeat" },
+            { "$ref": "#/$defs/staticHeartbeat" }
+          ]
+        },
+        "inputRequired": { "type": "boolean" },
+        "samples": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/sample" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": ".*\\S.*"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "role", "platform", "edition", "bundleId", "sha256"],
+      "properties": {
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "role": { "enum": ["sender", "receiver"] },
+        "platform": { "$ref": "#/$defs/nonEmptyString" },
+        "edition": { "enum": ["free", "vip", "standard"] },
+        "bundleId": { "$ref": "#/$defs/nonEmptyString" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "periodicHeartbeat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "maxGapMs"],
+      "properties": {
+        "mode": { "const": "periodic" },
+        "maxGapMs": { "type": "integer", "minimum": 1, "maximum": 1000 }
+      }
+    },
+    "staticHeartbeat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "maxGapMs", "declared", "reason"],
+      "properties": {
+        "mode": { "const": "static" },
+        "maxGapMs": { "type": "integer", "minimum": 1 },
+        "declared": { "const": true },
+        "reason": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["atMonotonicMs", "sessionGeneration", "pipeline", "senderLedger", "activeOwnerCount", "input"],
+      "properties": {
+        "atMonotonicMs": { "$ref": "#/$defs/count" },
+        "sessionGeneration": { "type": "integer", "minimum": 1 },
+        "pipeline": { "$ref": "#/$defs/pipeline" },
+        "senderLedger": { "$ref": "#/$defs/senderLedger" },
+        "activeOwnerCount": { "$ref": "#/$defs/count" },
+        "input": { "$ref": "#/$defs/input" }
+      }
+    },
+    "pipeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["receiverComplete", "decoderSubmit", "decoderOutput", "renderCalled", "presented"],
+      "properties": {
+        "receiverComplete": { "$ref": "#/$defs/count" },
+        "decoderSubmit": { "$ref": "#/$defs/count" },
+        "decoderOutput": { "$ref": "#/$defs/count" },
+        "renderCalled": { "$ref": "#/$defs/count" },
+        "presented": {
+          "oneOf": [
+            { "$ref": "#/$defs/presentedUnavailable" },
+            { "$ref": "#/$defs/presentedMeasured" }
+          ]
+        }
+      }
+    },
+    "presentedUnavailable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason"],
+      "properties": {
+        "status": { "const": "unavailable" },
+        "reason": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "presentedMeasured": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "count", "source"],
+      "properties": {
+        "status": { "const": "measured" },
+        "count": { "$ref": "#/$defs/count" },
+        "source": {
+          "enum": ["platformPresentationFeedback", "compositorFeedback", "displayFeedback"]
+        }
+      }
+    },
+    "senderLedger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["encoded", "tcpSubmitted", "udpSubmitted", "dropped"],
+      "properties": {
+        "encoded": { "$ref": "#/$defs/count" },
+        "tcpSubmitted": { "$ref": "#/$defs/count" },
+        "udpSubmitted": { "$ref": "#/$defs/count" },
+        "dropped": { "$ref": "#/$defs/count" }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["received", "applied"],
+      "properties": {
+        "received": { "$ref": "#/$defs/count" },
+        "applied": { "$ref": "#/$defs/count" }
+      }
+    }
+  }
+}

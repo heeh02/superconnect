@@ -1,0 +1,52 @@
+{
+  "_note": "PRIVATE golden vectors for the \u00a56 low-latency UDP video path. PRIVATE branch ONLY \u2014 must never be merged into the public proto/vectors.json. Header: u8 version, u8 flags (bit0=keyframe), u16 fragIndex LE, u16 fragCount LE, u32 frameSeq LE, u32 gopEpoch LE, then payload.",
+  "udpVideoHeaderSize": 14,
+  "udpVideoVectors": [
+    {
+      "name": "single-keyframe",
+      "frameHex": "aabbcc",
+      "frameSeq": 16909060,
+      "gopEpoch": 168496141,
+      "keyframe": true,
+      "maxPayload": 1200,
+      "packetsHex": [
+        "020100000100040302010d0c0b0aaabbcc"
+      ]
+    },
+    {
+      "name": "two-frag-pframe",
+      "frameHex": "0102030405",
+      "frameSeq": 7,
+      "gopEpoch": 9,
+      "keyframe": false,
+      "maxPayload": 3,
+      "packetsHex": [
+        "0200000002000700000009000000010203",
+        "02000100020007000000090000000405"
+      ]
+    },
+    {
+      "name": "empty-frame",
+      "frameHex": "",
+      "frameSeq": 0,
+      "gopEpoch": 0,
+      "keyframe": false,
+      "maxPayload": 1200,
+      "packetsHex": [
+        "0200000001000000000000000000"
+      ]
+    },
+    {
+      "name": "exact-boundary",
+      "frameHex": "01020304",
+      "frameSeq": 2,
+      "gopEpoch": 3,
+      "keyframe": true,
+      "maxPayload": 2,
+      "packetsHex": [
+        "02010000020002000000030000000102",
+        "02010100020002000000030000000304"
+      ]
+    }
+  ]
+}

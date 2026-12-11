@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.invalid/schemas/mac-harmony-mac-companion-submission-v1.json",
+  "title": "Superconnect Mac to Harmony companion submission pack",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "schemaVersion", "kind", "status", "source", "app", "artifact", "distribution"],
+  "properties": {
+    "$schema": { "const": "schema-v1.json" },
+    "schemaVersion": { "const": 1 },
+    "kind": { "const": "superconnect.mac-harmony.mac-companion-submission" },
+    "status": { "enum": ["TEMPLATE", "OFFLINE_READY"] },
+    "source": { "$ref": "#/$defs/source" },
+    "app": { "$ref": "#/$defs/app" },
+    "artifact": { "$ref": "#/$defs/artifact" },
+    "distribution": { "$ref": "#/$defs/distribution" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "TEMPLATE" } } },
+      "then": {
+        "properties": {
+          "source": { "properties": { "gitSha": { "type": "null" } } },
+          "app": { "properties": { "version": { "type": "null" }, "build": { "type": "null" } } },
+          "artifact": { "$ref": "#/$defs/templateArtifact" },
+          "distribution": { "$ref": "#/$defs/templateDistribution" }
+        }
+      },
+      "else": {
+        "properties": {
+          "source": { "properties": { "gitSha": { "$ref": "#/$defs/gitSha" } } },
+          "app": {
+            "properties": {
+              "version": { "$ref": "#/$defs/version" },
+              "build": { "$ref": "#/$defs/build" }
+            }
+          },
+          "artifact": { "$ref": "#/$defs/offlineReadyArtifact" },
+          "distribution": { "$ref": "#/$defs/offlineReadyDistribution" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "gitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$" },
+    "build": { "type": "string", "pattern": "^[1-9][0-9]*$" },
+    "httpsUrl": { "type": "string", "pattern": "^https://[^/?#]+/[^?#]*$" },
+    "nullableString": true,
+    "nullableInteger": true,
+    "nullableBoolean": true,
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gitSha"],
+      "properties": { "gitSha": { "$ref": "#/$defs/nullableString" } }
+    },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bundleId", "version", "build"],
+      "properties": {
+        "bundleId": { "const": "com.superconnect.mac" },
+        "version": { "$ref": "#/$defs/nullableString" },
+        "build": { "$ref": "#/$defs/nullableString" }
+      }
+    },
+    "notary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "submissionId"],
+      "properties": {
+        "status": { "$ref": "#/$defs/nullableString" },
+        "submissionId": { "$ref": "#/$defs/nullableString" }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["zipFile", "sha256", "sizeBytes", "developerIdLeafSha256", "notary", "stapled", "gatekeeperAccepted"],
+      "properties": {
+        "zipFile": { "$ref": "#/$defs/nullableString" },
+        "sha256": { "$ref": "#/$defs/nullableString" },
+        "sizeBytes": { "$ref": "#/$defs/nullableInteger" },
+        "developerIdLeafSha256": { "$ref": "#/$defs/nullableString" },
+        "notary": { "$ref": "#/$defs/notary" },
+        "stapled": { "$ref": "#/$defs/nullableBoolean" },
+        "gatekeeperAccepted": { "$ref": "#/$defs/nullableBoolean" }
+      }
+    },
+    "templateArtifact": {
+      "allOf": [
+        { "$ref": "#/$defs/artifact" },
+        {
+          "properties": {
+            "zipFile": { "type": "null" },
+            "sha256": { "type": "null" },
+            "sizeBytes": { "type": "null" },
+            "developerIdLeafSha256": { "type": "null" },
+            "notary": { "properties": { "status": { "type": "null" }, "submissionId": { "type": "null" } } },
+            "stapled": { "type": "null" },
+            "gatekeeperAccepted": { "type": "null" }
+          }
+        }
+      ]
+    },
+    "offlineReadyArtifact": {
+      "allOf": [
+        { "$ref": "#/$defs/artifact" },
+        {
+          "properties": {
+            "zipFile": { "type": "string", "pattern": "^superconnect-standard-[0-9a-f]{64}\\.zip$" },
+            "sha256": { "$ref": "#/$defs/sha256" },
+            "sizeBytes": { "type": "integer", "minimum": 1 },
+            "developerIdLeafSha256": { "$ref": "#/$defs/sha256" },
+            "notary": {
+              "properties": {
+                "status": { "const": "Accepted" },
+                "submissionId": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" }
+              }
+            },
+            "stapled": { "const": true },
+            "gatekeeperAccepted": { "const": true }
+          }
+        }
+      ]
+    },
+    "publicationPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "objectKey", "replaceExisting", "onConflict"],
+      "properties": {
+        "mode": { "const": "create-only" },
+        "objectKey": { "$ref": "#/$defs/nullableString" },
+        "replaceExisting": { "const": false },
+        "onConflict": { "const": "fail-closed" }
+      }
+    },
+    "update": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["channel", "publicationMode", "replaceExisting", "onConflict", "metadataFile", "metadataSha256", "metadataSizeBytes", "metadataUrl"],
+      "properties": {
+        "channel": { "const": "stable" },
+        "publicationMode": { "const": "create-only" },
+        "replaceExisting": { "const": false },
+        "onConflict": { "const": "fail-closed" },
+        "metadataFile": { "$ref": "#/$defs/nullableString" },
+        "metadataSha256": { "$ref": "#/$defs/nullableString" },
+        "metadataSizeBytes": { "$ref": "#/$defs/nullableInteger" },
+        "metadataUrl": { "$ref": "#/$defs/nullableString" }
+      }
+    },
+    "previous": true,
+    "rollback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strategy", "trigger", "replaceExisting", "retainFailedArtifact", "previous"],
+      "properties": {
+        "strategy": { "enum": ["restore-previous-content-addressed-release", "withdraw-current-release", null] },
+        "trigger": { "enum": ["integrity-signing-or-compatibility-failure", null] },
+        "replaceExisting": { "const": false },
+        "retainFailedArtifact": { "const": true },
+        "previous": { "$ref": "#/$defs/previous" }
+      }
+    },
+    "externalEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "downloadReachability",
+        "privacyReachability",
+        "supportReachability",
+        "updateReachability",
+        "createOnlyProviderReceipt",
+        "rollbackDrill"
+      ],
+      "properties": {
+        "downloadReachability": { "const": "NOT_EXECUTED" },
+        "privacyReachability": { "const": "NOT_EXECUTED" },
+        "supportReachability": { "const": "NOT_EXECUTED" },
+        "updateReachability": { "const": "NOT_EXECUTED" },
+        "createOnlyProviderReceipt": { "const": "NOT_EXECUTED" },
+        "rollbackDrill": { "const": "NOT_EXECUTED" }
+      }
+    },
+    "distribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["downloadUrl", "privacyUrl", "supportUrl", "publicationPolicy", "update", "rollback", "externalEvidence"],
+      "properties": {
+        "downloadUrl": { "$ref": "#/$defs/nullableString" },
+        "privacyUrl": { "$ref": "#/$defs/nullableString" },
+        "supportUrl": { "$ref": "#/$defs/nullableString" },
+        "publicationPolicy": { "$ref": "#/$defs/publicationPolicy" },
+        "update": { "$ref": "#/$defs/update" },
+        "rollback": { "$ref": "#/$defs/rollback" },
+        "externalEvidence": { "$ref": "#/$defs/externalEvidence" }
+      }
+    },
+    "templateDistribution": {
+      "allOf": [
+        { "$ref": "#/$defs/distribution" },
+        {
+          "properties": {
+            "downloadUrl": { "type": "null" },
+            "privacyUrl": { "type": "null" },
+            "supportUrl": { "type": "null" },
+            "publicationPolicy": { "properties": { "objectKey": { "type": "null" } } },
+            "update": {
+              "properties": {
+                "metadataFile": { "type": "null" },
+                "metadataSha256": { "type": "null" },
+                "metadataSizeBytes": { "type": "null" },
+                "metadataUrl": { "type": "null" }
+              }
+            },
+            "rollback": { "properties": { "strategy": { "type": "null" }, "trigger": { "type": "null" }, "previous": { "type": "null" } } }
+          }
+        }
+      ]
+    },
+    "offlineReadyDistribution": {
+      "allOf": [
+        { "$ref": "#/$defs/distribution" },
+        {
+          "properties": {
+            "downloadUrl": { "$ref": "#/$defs/httpsUrl" },
+            "privacyUrl": { "$ref": "#/$defs/httpsUrl" },
+            "supportUrl": { "$ref": "#/$defs/httpsUrl" },
+            "publicationPolicy": { "properties": { "objectKey": { "type": "string", "minLength": 1 } } },
+            "update": {
+              "properties": {
+                "metadataFile": { "type": "string", "pattern": "^superconnect-mac-update-[0-9a-f]{64}\\.json$" },
+                "metadataSha256": { "$ref": "#/$defs/sha256" },
+                "metadataSizeBytes": { "type": "integer", "minimum": 1 },
+                "metadataUrl": { "$ref": "#/$defs/httpsUrl" }
+              }
+            },
+            "rollback": {
+              "properties": {
+                "strategy": { "enum": ["restore-previous-content-addressed-release", "withdraw-current-release"] },
+                "trigger": { "const": "integrity-signing-or-compatibility-failure" }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

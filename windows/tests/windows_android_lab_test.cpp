@@ -1,0 +1,146 @@
+#include "windows_android_lab_support.hpp"
+
+#ifdef _WIN32
+
+#include <charconv>
+#include <cstdint>
+#include <exception>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+
+namespace {
+
+constexpr int kSkipped = 77;
+
+struct ParsedOptions final {
+    bool run = false;
+    bool realWgc = false;
+    std::optional<std::string> host;
+    std::optional<std::string> port;
+    std::optional<std::string> presentedSignal;
+    std::optional<std::string> monitorIndex;
+    std::string error;
+};
+
+bool take_value(
+    int& index,
+    int argc,
+    char** argv,
+    std::optional<std::string>& output,
+    std::string_view name,
+    std::string& error
+) {
+    if (output) {
+        error = "duplicate " + std::string(name);
+        return false;
+    }
+    if (index + 1 >= argc || std::string_view(argv[index + 1]).starts_with("--")) return false;
+    output = argv[++index];
+    return true;
+}
+
+ParsedOptions parse(int argc, char** argv) {
+    ParsedOptions parsed;
+    for (int index = 1; index < argc && parsed.error.empty(); ++index) {
+        const std::string_view argument(argv[index]);
+        if (argument == "--run") {
+            if (parsed.run) parsed.error = "duplicate --run";
+            parsed.run = true;
+        } else if (argument == "--real-wgc") {
+            if (parsed.realWgc) parsed.error = "duplicate --real-wgc";
+            parsed.realWgc = true;
+        } else if (argument == "--host") {
+            static_cast<void>(take_value(
+                index, argc, argv, parsed.host, argument, parsed.error));
+        } else if (argument == "--port") {
+            static_cast<void>(take_value(
+                index, argc, argv, parsed.port, argument, parsed.error));
+        } else if (argument == "--presented-signal") {
+            static_cast<void>(take_value(
+                index, argc, argv, parsed.presentedSignal, argument, parsed.error));
+        } else if (argument == "--monitor-index") {
+            static_cast<void>(take_value(
+                index, argc, argv, parsed.monitorIndex, argument, parsed.error));
+        } else {
+            parsed.error = "unknown argument: " + std::string(argument);
+        }
+    }
+    return parsed;
+}
+
+bool complete(const ParsedOptions& parsed) {
+    return parsed.run && parsed.host && !parsed.host->empty()
+        && parsed.port && !parsed.port->empty()
+        && parsed.presentedSignal && !parsed.presentedSignal->empty()
+        && (!parsed.realWgc || (parsed.monitorIndex && !parsed.monitorIndex->empty()));
+}
+
+std::optional<std::uint16_t> parse_port(std::string_view value) {
+    unsigned int parsed = 0;
+    const auto result = std::from_chars(value.data(), value.data() + value.size(), parsed);
+    if (result.ec != std::errc{} || result.ptr != value.data() + value.size()
+        || parsed == 0 || parsed > 65'535) return std::nullopt;
+    return static_cast<std::uint16_t>(parsed);
+}
+
+std::optional<std::uint32_t> parse_monitor_index(std::string_view value) {
+    std::uint32_t parsed = 0;
+    const auto result = std::from_chars(value.data(), value.data() + value.size(), parsed);
+    if (result.ec != std::errc{} || result.ptr != value.data() + value.size()) {
+        return std::nullopt;
+    }
+    return parsed;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const auto parsed = parse(argc, argv);
+    if (!parsed.error.empty()) {
+        std::cerr << "FAIL: " << parsed.error << '\n';
+        return 1;
+    }
+    if (!complete(parsed)) {
+        std::cout << "SKIP: requires --run --host HOST --port PORT "
+                     "--presented-signal PATH; real WGC additionally requires "
+                     "--real-wgc --monitor-index INDEX\n";
+        return kSkipped;
+    }
+    if (!parsed.realWgc && parsed.monitorIndex) {
+        std::cerr << "FAIL: --monitor-index requires --real-wgc\n";
+        return 1;
+    }
+    const auto port = parse_port(*parsed.port);
+    if (!port) {
+        std::cerr << "FAIL: invalid --port\n";
+        return 1;
+    }
+    std::optional<std::uint32_t> monitorIndex;
+    if (parsed.realWgc) {
+        monitorIndex = parse_monitor_index(*parsed.monitorIndex);
+        if (!monitorIndex) {
+            std::cerr << "FAIL: invalid --monitor-index\n";
+            return 1;
+        }
+    }
+    try {
+        return superconnect::windows_android_lab::run({
+            .host = *parsed.host,
+            .port = *port,
+            .presentedSignal = *parsed.presentedSignal,
+            .realWgcMonitorIndex = monitorIndex,
+        });
+    } catch (const std::exception& error) {
+        std::cerr << "FAIL: " << error.what() << '\n';
+        return 1;
+    }
+}
+
+#else
+
+int main() { return 77; }
+
+#endif

@@ -1,0 +1,256 @@
+{
+  "contract": "superconnect.commercial-runtime-sdk-package-set.v1",
+  "source": {
+    "gitSha": "e68265406e7598a0538956ab6b5d934e10b9a33c",
+    "cargoLockSha256": "f4957d8a744ecd299a4c0e923ba92b80e8f964032e040fdf3de2e6fbc5646bee",
+    "headerSha256": "6803950772443a2bca2ecd9f682eeec724d7a091e4428a139fe26697789c8b6d",
+    "clean": true
+  },
+  "abi": {
+    "version": 1,
+    "runtimeContract": "COMMERCIAL-RUNTIME-v1",
+    "storeContract": "COMMERCIAL-RUNTIME-v3",
+    "requiredFunctions": [
+      "sc_commercial_client_perform_v1",
+      "sc_commercial_client_accept_store_submission_v1",
+      "sc_commercial_client_accept_store_finish_report_v1",
+      "sc_commercial_device_proof_signing_message_v1"
+    ]
+  },
+  "operatorConfig": {
+    "contract": "COMMERCIAL-SDK-C-v1",
+    "requiredFields": [
+      "contract",
+      "serviceOrigin",
+      "applicationId",
+      "clientTargetId",
+      "environment",
+      "sdk",
+      "trustedHostedFlowOrigins"
+    ],
+    "forbiddenFields": [
+      "device"
+    ],
+    "missingOrInvalid": "fail-locked"
+  },
+  "packages": [
+    {
+      "id": "apple-universal",
+      "platform": "macos",
+      "adoption": "IMPLEMENT",
+      "target": "apple-universal",
+      "buildJson": {
+        "sha256": "02735f5e99d171159914bb3191aa6285e64f17ae7043e7da7a5474eab5202841",
+        "size": 2150
+      },
+      "archive": {
+        "path": "lib/libcommercial_sdk_ffi.a",
+        "sha256": "a247bdea27e8c20536d32fec44338f90a583af0d54cb7c7eee62bcca8f811c3b",
+        "size": 65566608
+      },
+      "header": {
+        "path": "include/commercial_sdk.h",
+        "sha256": "6803950772443a2bca2ecd9f682eeec724d7a091e4428a139fe26697789c8b6d",
+        "size": 3144
+      },
+      "macosMinimum": "14.0",
+      "iosMinimum": null,
+      "components": [
+        {
+          "target": "aarch64-apple-darwin",
+          "archive": {
+            "path": "libcommercial_sdk_ffi.a",
+            "sha256": "5d0a59682691cf7a54c4ba3bffd357cf26dfb93f6b98a1cdae9f9855b604516e",
+            "size": 32576688
+          }
+        },
+        {
+          "target": "x86_64-apple-darwin",
+          "archive": {
+            "path": "libcommercial_sdk_ffi.a",
+            "sha256": "b50d5f537d0d3b5bf6f63b39611d7e30991a7897b8b6f7a92bdbcb7d20c433fe",
+            "size": 32989872
+          }
+        }
+      ],
+      "requiredNativeToolFields": [],
+      "nativeToolValues": {}
+    },
+    {
+      "id": "android-arm64",
+      "platform": "android",
+      "adoption": "IMPLEMENT",
+      "target": "aarch64-linux-android",
+      "buildJson": {
+        "sha256": "59bcf33f34a41630960889caa4552895f5f35f49fd8343171f54a8b7bf996aae",
+        "size": 2565
+      },
+      "archive": {
+        "path": "lib/libcommercial_sdk_ffi.a",
+        "sha256": "902681b087156e9da7e3cb9ad60d8952e03f65e93a7ed3e0bda4374864dc3474",
+        "size": 44662272
+      },
+      "header": {
+        "path": "include/commercial_sdk.h",
+        "sha256": "6803950772443a2bca2ecd9f682eeec724d7a091e4428a139fe26697789c8b6d",
+        "size": 3144
+      },
+      "macosMinimum": null,
+      "iosMinimum": null,
+      "components": [
+        {
+          "target": "aarch64-linux-android",
+          "archive": {
+            "path": "libcommercial_sdk_ffi.a",
+            "sha256": "902681b087156e9da7e3cb9ad60d8952e03f65e93a7ed3e0bda4374864dc3474",
+            "size": 44662272
+          }
+        }
+      ],
+      "requiredNativeToolFields": [
+        "androidMinSdk",
+        "ndkVersion",
+        "ndkSourcePropertiesSha256",
+        "compiler",
+        "archiver"
+      ],
+      "nativeToolValues": {
+        "androidMinSdk": 24,
+        "ndkVersion": "27.2.12479018"
+      }
+    },
+    {
+      "id": "windows-x64",
+      "platform": "windows",
+      "adoption": "IMPLEMENT",
+      "target": "x86_64-pc-windows-msvc",
+      "buildJson": {
+        "sha256": "ad62675b0c41b7b8188d68630bb9af52e4c5eda8c0695178dbd7d8e4f0ad074c",
+        "size": 2757
+      },
+      "archive": {
+        "path": "lib/commercial_sdk_ffi.lib",
+        "sha256": "379ee3c4f684c406a7e1d6de1b8dacf66714f0016d2e078d6fbc1f375f76053e",
+        "size": 37855408
+      },
+      "header": {
+        "path": "include/commercial_sdk.h",
+        "sha256": "6803950772443a2bca2ecd9f682eeec724d7a091e4428a139fe26697789c8b6d",
+        "size": 3144
+      },
+      "macosMinimum": null,
+      "iosMinimum": null,
+      "components": [
+        {
+          "target": "x86_64-pc-windows-msvc",
+          "archive": {
+            "path": "commercial_sdk_ffi.lib",
+            "sha256": "379ee3c4f684c406a7e1d6de1b8dacf66714f0016d2e078d6fbc1f375f76053e",
+            "size": 37855408
+          }
+        }
+      ],
+      "requiredNativeToolFields": [
+        "visualStudioVersion",
+        "vcToolsVersion",
+        "windowsSdkVersion",
+        "cl.exe",
+        "link.exe",
+        "lib.exe",
+        "vendor"
+      ],
+      "nativeToolValues": {
+        "visualStudioVersion": "17.0",
+        "vcToolsVersion": "14.44.35207",
+        "windowsSdkVersion": "10.0.26100.0\\"
+      }
+    },
+    {
+      "id": "harmonyos-arm64",
+      "platform": "harmonyos",
+      "adoption": "IMPLEMENT",
+      "target": "aarch64-unknown-linux-ohos",
+      "buildJson": {
+        "sha256": "308e78d7a096fc8fc2c1de5ff468656757e26f94ea414f8982836e7254431bcc",
+        "size": 2545
+      },
+      "archive": {
+        "path": "lib/libcommercial_sdk_ffi.a",
+        "sha256": "731fc87bd3fd548ae857366ecb6b832d648883732bb31038edd190d39c53c2bb",
+        "size": 43641862
+      },
+      "header": {
+        "path": "include/commercial_sdk.h",
+        "sha256": "6803950772443a2bca2ecd9f682eeec724d7a091e4428a139fe26697789c8b6d",
+        "size": 3144
+      },
+      "macosMinimum": null,
+      "iosMinimum": null,
+      "components": [
+        {
+          "target": "aarch64-unknown-linux-ohos",
+          "archive": {
+            "path": "libcommercial_sdk_ffi.a",
+            "sha256": "731fc87bd3fd548ae857366ecb6b832d648883732bb31038edd190d39c53c2bb",
+            "size": 43641862
+          }
+        }
+      ],
+      "requiredNativeToolFields": [
+        "ohosApiVersion",
+        "ohosNativeVersion",
+        "ohosManifestSha256",
+        "compiler",
+        "archiver"
+      ],
+      "nativeToolValues": {
+        "ohosApiVersion": "24",
+        "ohosNativeVersion": "6.1.1.125"
+      }
+    },
+    {
+      "id": "ipados-arm64",
+      "platform": "ipados",
+      "adoption": "DEFERRED",
+      "target": "aarch64-apple-ios",
+      "buildJson": {
+        "sha256": "4e65a068358629cd1364a33c2c5b5c9cce055153f4af0b9f1ff77dc25168d46e",
+        "size": 2667
+      },
+      "archive": {
+        "path": "lib/libcommercial_sdk_ffi.a",
+        "sha256": "fb53d75a986a8dc01ecee5b551bda7c3a3515e099c8e5da5be9d4f504bbff6d1",
+        "size": 32331544
+      },
+      "header": {
+        "path": "include/commercial_sdk.h",
+        "sha256": "6803950772443a2bca2ecd9f682eeec724d7a091e4428a139fe26697789c8b6d",
+        "size": 3144
+      },
+      "macosMinimum": null,
+      "iosMinimum": "17.0",
+      "components": [
+        {
+          "target": "aarch64-apple-ios",
+          "archive": {
+            "path": "libcommercial_sdk_ffi.a",
+            "sha256": "fb53d75a986a8dc01ecee5b551bda7c3a3515e099c8e5da5be9d4f504bbff6d1",
+            "size": 32331544
+          }
+        }
+      ],
+      "requiredNativeToolFields": [
+        "xcode",
+        "iphoneosSdk",
+        "iphoneosSdkSettingsSha256",
+        "compiler",
+        "archiver",
+        "iosMinimum"
+      ],
+      "nativeToolValues": {
+        "xcode": "Xcode 27.0\nBuild version 27A5228h",
+        "iosMinimum": "17.0"
+      }
+    }
+  ]
+}

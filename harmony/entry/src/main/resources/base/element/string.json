@@ -10,7 +10,99 @@
     },
     {
       "name": "EntryAbility_label",
-      "value": "label"
+      "value": "Superconnect"
+    },
+    {
+      "name": "bluetooth_reason",
+      "value": "通过蓝牙发现并安全配对同一 Wi‑Fi 下的 Mac（仅交换连接信息，不传输音视频）"
+    },
+    {
+      "name": "screen_capture_reason",
+      "value": "在用户确认后捕获屏幕视频，以便后续建立安全投屏连接"
+    },
+    {
+      "name": "devices",
+      "value": "设备"
+    },
+    {
+      "name": "settings",
+      "value": "设置"
+    },
+    {
+      "name": "sendThisDevice",
+      "value": "投出本机"
+    },
+    {
+      "name": "receiveScreen",
+      "value": "接收画面"
+    },
+    {
+      "name": "connect",
+      "value": "连接并共享屏幕"
+    },
+    {
+      "name": "cancel",
+      "value": "取消"
+    },
+    {
+      "name": "stop",
+      "value": "停止投屏"
+    },
+    {
+      "name": "disconnect",
+      "value": "断开连接"
+    },
+    {
+      "name": "fullscreen",
+      "value": "进入全屏"
+    },
+    {
+      "name": "exitFullscreen",
+      "value": "退出全屏"
+    },
+    {
+      "name": "restoreControls",
+      "value": "显示控制面板"
+    },
+    {
+      "name": "viewOnly",
+      "value": "仅查看"
+    },
+    {
+      "name": "available",
+      "value": "可以开启控制"
+    },
+    {
+      "name": "active",
+      "value": "输入协作中"
+    },
+    {
+      "name": "paused",
+      "value": "控制已暂停"
+    },
+    {
+      "name": "peerNotReady",
+      "value": "对端暂未开启控制"
+    },
+    {
+      "name": "invalidAddress",
+      "value": "请输入有效的设备地址（使用英文句点）"
+    },
+    {
+      "name": "invalidPort",
+      "value": "请输入 1–65535 的整数端口"
+    },
+    {
+      "name": "cancelled",
+      "value": "本次共享未开始"
+    },
+    {
+      "name": "againStart",
+      "value": "再次开始"
+    },
+    {
+      "name": "internalTesting",
+      "value": "内部测试"
     }
   ]
 }

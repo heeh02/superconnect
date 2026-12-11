@@ -1,0 +1,29 @@
+{
+  "$schema": "schema-v1.json",
+  "schemaVersion": 1,
+  "kind": "superconnect.mac-harmony.harmony-listing-submission",
+  "status": "TEMPLATE",
+  "source": {
+    "gitSha": null,
+    "evidenceStatus": "NOT_EXECUTED"
+  },
+  "artifact": {
+    "sha256": null,
+    "evidenceStatus": "NOT_EXECUTED"
+  },
+  "files": {
+    "mediaAuthority": "media-spec-authority-v1.json",
+    "mediaAuthorityReceipt": "media-spec-authority-receipt-v1.json",
+    "mediaManifest": "media-manifest-v1.template.json",
+    "permissionsPrivacyWorksheet": "permissions-privacy-worksheet-v1.json",
+    "reviewNotesBinding": "review-notes-binding-v1.template.json",
+    "reviewNotes": "harmony/store/review-notes-zh-Hans.md"
+  },
+  "readiness": {
+    "scope": "offline-listing-materials",
+    "mediaFiles": "NOT_EXECUTED",
+    "captureProvenance": "NOT_EXECUTED",
+    "signedDeviceEvidence": "NOT_EXECUTED",
+    "storeSubmission": "NOT_EXECUTED"
+  }
+}

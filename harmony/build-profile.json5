@@ -1,12 +1,14 @@
 {
   "app": {
-    // Signing is intentionally empty for open source. In DevEco Studio:
-    //   File > Project Structure > Signing Configs > "Automatically generate signature"
-    // signs with your own Huawei developer identity. Never commit certs/keys/passwords.
+    // Formal release signing is injected by the private release environment. Never commit
+    // certificates, keys or passwords; a missing release signing config must fail closed.
     "signingConfigs": [],
     "products": [
       {
+        // Hvigor requires the sole product to be named "default". The distributable edition is
+        // identified as standard by its source root, artifact name and inspected product marker.
         "name": "default",
+        "bundleName": "com.superconnect.pad",
         "targetSdkVersion": "6.1.1(24)",
         "compatibleSdkVersion": "6.1.0(23)",
         "runtimeOS": "HarmonyOS",

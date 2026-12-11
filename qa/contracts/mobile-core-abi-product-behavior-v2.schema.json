@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.local/contracts/mobile-core-abi-product-behavior-v2.schema.json",
+  "$comment": "structural-only interchange schema; acceptance requires tools/mobile_core_abi_product_behavior.py semantic validation",
+  "title": "Superconnect Standard mobile final-product Core ABI behavior evidence v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "bindingScope",
+    "platform",
+    "releaseId",
+    "releaseManifestSha256",
+    "targetSha256",
+    "runner",
+    "artifacts"
+  ],
+  "properties": {
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "superconnect.mobile-core-abi-product-behavior" },
+        "version": { "const": 2 }
+      }
+    },
+    "bindingScope": {
+      "const": "final-content-addressed-mobile-package-exact-native-member-device-observer"
+    },
+    "platform": { "enum": ["android", "harmonyos"] },
+    "releaseId": { "$ref": "#/$defs/identifier" },
+    "releaseManifestSha256": { "$ref": "#/$defs/sha256" },
+    "targetSha256": { "$ref": "#/$defs/sha256" },
+    "runner": { "$ref": "#/$defs/runner" },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "prefixItems": [{ "$ref": "#/$defs/artifact" }],
+      "items": false
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "platform": { "const": "android" } },
+        "required": ["platform"]
+      },
+      "then": {
+        "properties": {
+          "artifacts": {
+            "prefixItems": [{ "$ref": "#/$defs/androidStandardArtifact" }]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "platform": { "const": "harmonyos" } },
+        "required": ["platform"]
+      },
+      "then": {
+        "properties": {
+          "artifacts": {
+            "prefixItems": [{ "$ref": "#/$defs/harmonyStandardArtifact" }]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:+-]*$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "runner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "architecture"],
+      "properties": {
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "architecture": { "const": "arm64" }
+      }
+    },
+    "manifestArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "file", "kind", "sha256", "edition"],
+      "properties": {
+        "name": { "$ref": "#/$defs/identifier" },
+        "file": {
+          "type": "string",
+          "pattern": "^artifacts/(android|harmonyos)/superconnect-standard-[0-9a-f]{64}\\.(apk|hap|app)$"
+        },
+        "kind": { "const": "file" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "edition": { "const": "standard" }
+      }
+    },
+    "membership": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "memberPath", "outerSha256", "memberSha256"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "android-apk-zip-member",
+            "harmony-hap-native-library",
+            "harmony-app-hap-native-library"
+          ]
+        },
+        "memberPath": { "type": "string", "minLength": 1 },
+        "outerSha256": { "$ref": "#/$defs/sha256" },
+        "memberSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "observer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "platform", "architecture", "observations"],
+      "properties": {
+        "contract": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version"],
+          "properties": {
+            "name": { "const": "superconnect.core-abi-behavior-probe" },
+            "version": { "const": 1 }
+          }
+        },
+        "platform": { "enum": ["android", "harmonyos"] },
+        "architecture": { "const": "arm64" },
+        "observations": {
+          "$ref": "core-abi-behavior-v1.schema.json#/$defs/observations"
+        }
+      }
+    },
+    "runEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "nonce", "startedMonotonicNs", "finishedMonotonicNs", "observer"],
+      "properties": {
+        "contract": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version"],
+          "properties": {
+            "name": { "const": "superconnect.mobile-core-abi-run-envelope" },
+            "version": { "const": 1 }
+          }
+        },
+        "nonce": { "$ref": "#/$defs/sha256" },
+        "startedMonotonicNs": { "type": "integer", "minimum": 1, "maximum": 18446744073709551615 },
+        "finishedMonotonicNs": { "type": "integer", "minimum": 1, "maximum": 18446744073709551615 },
+        "observer": { "$ref": "#/$defs/observer" }
+      }
+    },
+    "deviceRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runEnvelope",
+        "deviceLibrarySha256Before",
+        "deviceLibrarySha256After",
+        "deviceRunnerSha256Before",
+        "deviceRunnerSha256After"
+      ],
+      "properties": {
+        "runEnvelope": { "$ref": "#/$defs/runEnvelope" },
+        "deviceLibrarySha256Before": { "$ref": "#/$defs/sha256" },
+        "deviceLibrarySha256After": { "$ref": "#/$defs/sha256" },
+        "deviceRunnerSha256Before": { "$ref": "#/$defs/sha256" },
+        "deviceRunnerSha256After": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manifestArtifact", "membership", "deviceRun"],
+      "properties": {
+        "manifestArtifact": { "$ref": "#/$defs/manifestArtifact" },
+        "membership": { "$ref": "#/$defs/membership" },
+        "deviceRun": { "$ref": "#/$defs/deviceRun" }
+      }
+    },
+    "androidStandardArtifact": {
+      "properties": {
+        "manifestArtifact": {
+          "properties": {
+            "name": { "const": "android-standard" },
+            "file": { "pattern": "^artifacts/android/superconnect-standard-[0-9a-f]{64}\\.apk$" }
+          }
+        },
+        "membership": {
+          "properties": {
+            "kind": { "const": "android-apk-zip-member" },
+            "memberPath": { "const": "lib/arm64-v8a/libsuperconnect_wire.so" }
+          }
+        }
+      }
+    },
+    "harmonyStandardArtifact": {
+      "properties": {
+        "manifestArtifact": {
+          "properties": {
+            "name": { "const": "harmony-standard" },
+            "file": { "pattern": "^artifacts/harmonyos/superconnect-standard-[0-9a-f]{64}\\.(hap|app)$" }
+          }
+        },
+        "membership": {
+          "properties": {
+            "kind": { "enum": ["harmony-hap-native-library", "harmony-app-hap-native-library"] },
+            "memberPath": { "pattern": "^(libs/arm64-v8a/libsuperconnect\\.so|[A-Za-z0-9._+/-]+\\.hap!/libs/arm64-v8a/libsuperconnect\\.so)$" }
+          }
+        }
+      }
+    }
+  }
+}

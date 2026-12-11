@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "streamGenerationHi": 4275878552,
+    "streamGenerationLo": 1985229328,
+    "recoveryIdHi": 4294967295,
+    "recoveryIdLo": 1,
+    "sourceFrameId": 2309737967
+  },
+  "controls": [
+    {
+      "type": "recovery_anchor",
+      "schemaVersion": 1,
+      "streamGenerationHi": 4275878552,
+      "streamGenerationLo": 1985229328,
+      "recoveryIdHi": 4294967295,
+      "recoveryIdLo": 1,
+      "sourceFrameId": 2309737967
+    },
+    {
+      "type": "anchor_accepted",
+      "schemaVersion": 1,
+      "streamGenerationHi": 4275878552,
+      "streamGenerationLo": 1985229328,
+      "recoveryIdHi": 4294967295,
+      "recoveryIdLo": 1,
+      "sourceFrameId": 2309737967
+    },
+    {
+      "type": "anchor_output",
+      "schemaVersion": 1,
+      "streamGenerationHi": 4275878552,
+      "streamGenerationLo": 1985229328,
+      "recoveryIdHi": 4294967295,
+      "recoveryIdLo": 1,
+      "sourceFrameId": 2309737967
+    }
+  ]
+}

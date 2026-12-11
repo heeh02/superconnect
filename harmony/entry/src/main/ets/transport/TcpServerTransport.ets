@@ -1,80 +1,114 @@
-/**
- * L0/L1 — TCP server transport for the tablet (server) side.
- *
- * Wired (Phase 1):   listens on 127.0.0.1:<port>; the Mac reaches it through
- *                    `hdc fport tcp:<port> tcp:<port>` over the USB cable.
- * Wireless (Phase 4): listen on '0.0.0.0' and advertise via mDNS — same code.
- *
- * Only this file knows about sockets; Session and above are transport-agnostic.
- */
+/** Public receiver transport facade; socket, listener, and admission ownership live in atomic modules. */
 import socket from '@ohos.net.socket';
-import { Session } from '../session/Session';
+import { AuthGate } from '../session/Session';
+import type { ClientReleaseEvent } from '../services/connection/ClientReleaseLifecycle';
+import { ListenerRoute } from '../services/connection/ListenerLifecycleContract';
+import { TcpClientSocketOwner } from './TcpClientSocketOwner';
+import {
+  ListenerBindFailure, ListenerBindSuccess, ListenerOrigin, TcpServerListenerOwner,
+} from './TcpServerListenerOwner';
+import type { ReceiverPresentationFact } from '../presentation/ReceiverPresentationTypes';
+import type { RecoveryAnchorIdentity } from '../services/connection/RecoveryAnchorTransaction';
+import type { ProductCapabilityProfileV2 } from '../session/CapabilityIntentProfileV2WireCodec';
+import type { OpenedRecord } from '../session/CoreSecureConnectionContract';
+
+export enum ServerStatus {
+  Listening,
+  Connected,
+  ListenFailed,
+}
 
 export class TcpServerTransport {
-  private server: socket.TCPSocketServer = socket.constructTCPSocketServerInstance();
-  private log: (s: string) => void;
-  private onStatus: (s: string) => void;
-  private onVideo: ((payload: Uint8Array, isKeyframe: boolean) => void) | null;
-  private onVideoConfig: ((width: number, height: number, codec: string, hdr: string) => void) | null;
-  private currentSend: ((bytes: Uint8Array) => void) | null = null;
-  private currentClientId: number = -1;
+  private clients: TcpClientSocketOwner;
+  private listeners: TcpServerListenerOwner;
+  onListenerBound: ((result: ListenerBindSuccess) => void) | null = null;
+  onListenerBindFailed: ((result: ListenerBindFailure) => void) | null = null;
+  onClientReleased: ((event: ClientReleaseEvent) => void) | null = null;
+  onClientAddress: ((address: string) => void) | null = null;
 
-  constructor(log: (s: string) => void,
-              onStatus: (s: string) => void,
+  constructor(log: (message: string) => void,
+              onStatus: (status: ServerStatus) => void,
               onVideo: ((payload: Uint8Array, isKeyframe: boolean) => void) | null = null,
-              onVideoConfig: ((width: number, height: number, codec: string, hdr: string) => void) | null = null) {
-    this.log = log;
-    this.onStatus = onStatus;
-    this.onVideo = onVideo;
-    this.onVideoConfig = onVideoConfig;
+              onVideoConfig: ((width: number, height: number, codec: string, hdr: string,
+                               lowLatency: boolean, refreshRate: number) => void) | null = null,
+              onVideoEpoch: ((epoch: number, firstFrameSeq: number) => void) | null = null,
+              onRecoveryAnchor: ((identity: RecoveryAnchorIdentity) => void) | null = null,
+              authGate: AuthGate | null = null,
+              sessionCapabilities: number = 0,
+              sessionCapabilityIntentProfile: ProductCapabilityProfileV2 | null = null,
+              onPresentation: ((fact: ReceiverPresentationFact) => void) | null = null) {
+    this.clients = new TcpClientSocketOwner(
+      log,
+      (): void => { onStatus(ServerStatus.Connected); },
+      onVideo,
+      onVideoConfig,
+      onVideoEpoch,
+      onRecoveryAnchor,
+      authGate,
+      sessionCapabilities,
+      sessionCapabilityIntentProfile,
+      (event: ClientReleaseEvent): void => {
+        if (this.onClientReleased !== null) { this.onClientReleased(event); }
+      },
+      (address: string): void => {
+        if (this.onClientAddress !== null) { this.onClientAddress(address); }
+      },
+      (fact: ReceiverPresentationFact): void => { onPresentation?.(fact); },
+    );
+    this.listeners = new TcpServerListenerOwner(
+      log,
+      (client: socket.TCPSocketConnection, origin: ListenerOrigin): void => {
+        this.clients.accept(client, origin);
+      },
+      (origin: ListenerOrigin | null): void => { this.clients.closeOwners(origin); },
+      (result: ListenerBindSuccess): void => {
+        if (this.onListenerBound !== null) { this.onListenerBound(result); }
+      },
+      (result: ListenerBindFailure): void => {
+        if (this.onListenerBindFailed !== null) { this.onListenerBindFailed(result); }
+      },
+    );
   }
 
-  /** Send a pre-framed message to the connected client (e.g. INPUT frames). */
-  sendFrame(bytes: Uint8Array): void {
-    if (this.currentSend !== null) {
-      this.currentSend(bytes);
-    }
+  sendFrame(bytes: Uint8Array): void { this.clients.sendFrame(bytes); }
+
+  /** The product's compiled optional-media capability. */
+  setUdpVideoCapability(version: number, port: number): void {
+    this.clients.setUdpVideoCapability(version, port);
   }
 
-  start(port: number): void {
-    const addr: socket.NetAddress = { address: '127.0.0.1', port: port, family: 1 };
-    this.server.listen(addr).then(() => {
-      this.onStatus('listening 127.0.0.1:' + port);
-      this.log('TCP server listening on 127.0.0.1:' + port);
-    }).catch((err: Object) => {
-      this.onStatus('listen failed');
-      this.log('listen error: ' + JSON.stringify(err));
-    });
+  /** Send canonical CONTROL bytes without a platform JSON re-encode. */
+  sendControlBytes(payload: Uint8Array): void { this.clients.sendControlBytes(payload); }
 
-    this.server.on('connect', (client: socket.TCPSocketConnection) => {
-      this.onStatus('client connected');
-      this.log('client connected (id=' + client.clientId + ')');
+  trySendControlBytes(payload: Uint8Array): boolean {
+    return this.clients.trySendControlBytes(payload);
+  }
 
-      const sendFn = (bytes: Uint8Array): void => {
-        // Send the exact frame bytes. encodeFrame returns a fresh, offset-0 array.
-        const opt: socket.TCPSendOptions = { data: bytes.buffer as ArrayBuffer };
-        client.send(opt).catch((e: Object) => this.log('send error: ' + JSON.stringify(e)));
-      };
-      this.currentSend = sendFn;
-      this.currentClientId = client.clientId;
+  openActiveVideoRecord(record: Uint8Array): OpenedRecord | null {
+    return this.clients.openActiveVideoRecord(record);
+  }
 
-      const session: Session = new Session(sendFn, this.log);
-      session.onVideo = this.onVideo;
-      session.onVideoConfig = this.onVideoConfig;
+  /** Close only the active session so its next hello can renegotiate auxiliary-channel metadata. */
+  disconnectActiveForRenegotiation(): void { this.clients.disconnectActiveForRenegotiation(); }
 
-      client.on('message', (value: socket.SocketMessageInfo): void => {
-        session.onBytes(new Uint8Array(value.message));
-      });
-      client.on('close', (): void => {
-        this.onStatus('client disconnected');
-        session.dispose();   // remove the rotation listener for this session
-        // Only clear the sender if it's still the active client.
-        if (client.clientId === this.currentClientId) {
-          this.currentSend = null;
-          this.currentClientId = -1;
-        }
-        this.log('client closed');
-      });
-    });
+  hasActiveOwner(): boolean { return this.clients.hasActiveOwner(); }
+
+  activeOwnerId(): number { return this.clients.activeOwnerId(); }
+
+  startListener(route: ListenerRoute, attemptId: number, endpointGeneration: number,
+                address: string, preferredPort: number, portAttempts: number): Promise<void> {
+    return this.listeners.start(
+      route, attemptId, endpointGeneration, address, preferredPort, portAttempts,
+    );
+  }
+
+  stopListener(route: ListenerRoute, attemptId: number): Promise<void> {
+    return this.listeners.stop(route, attemptId);
+  }
+
+  async stop(): Promise<void> {
+    const listenersStopped: Promise<void> = this.listeners.stopAll();
+    this.clients.dispose();
+    await listenersStopped;
   }
 }

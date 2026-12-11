@@ -1,341 +1,500 @@
-import Foundation
-import CoreGraphics
 import Combine
+import Foundation
 import SuperconnectCore
+import SuperconnectMacPlatform
 import SuperconnectProducer
-
-/// The HOST role: capture this Mac's screen and stream it to the connected device, and
-/// inject the device's returned input. This is the old `HostController` pipeline relocated
-/// behind `ConnectionEngine` — the tunnel + permission preflight now live one layer up, so
-/// this just dials the resolved host:port. All technical detail (fps/codec/bitrate) stays
-/// internal and is surfaced only through the optional telemetry publisher.
-final class HostConnection: ConnectionEngine {
-    private let stateSubject = CurrentValueSubject<ConnectionState, Never>(.idle)
-    private let telemetrySubject = CurrentValueSubject<SessionTelemetry, Never>(SessionTelemetry())
+final class HostConnection: ConnectionEngine, @unchecked Sendable {
+    let stateSubject = CurrentValueSubject<ConnectionState, Never>(.idle)
+    let primaryDisplaySubject = CurrentValueSubject<PrimaryDisplayActivationState, Never>(.inactive)
+    private let projectionSessionSubject = PassthroughSubject<ProjectionSessionCommit, Never>()
+    let displayGraph: DisplayGraphMutationCoordinator
+    let displayGraphParticipant: DisplayGraphMutationCoordinator.Participant
+    let resourceDrainBarrier: HostResourceDrainBarrier
     var statePublisher: AnyPublisher<ConnectionState, Never> { stateSubject.eraseToAnyPublisher() }
-    var telemetryPublisher: AnyPublisher<SessionTelemetry, Never>? { telemetrySubject.eraseToAnyPublisher() }
-
+    var telemetryPublisher: AnyPublisher<SessionTelemetry, Never>? { telemetryRuntime.publisher }
+    var primaryDisplayPublisher: AnyPublisher<PrimaryDisplayActivationState, Never>? {
+        primaryDisplaySubject.eraseToAnyPublisher()
+    }
+    var projectionSessionPublisher: AnyPublisher<ProjectionSessionCommit, Never>? {
+        projectionSessionSubject.eraseToAnyPublisher()
+    }
+    var hasPendingPrimaryDisplayRestore: Bool { lifeQ.sync { sourcePipeline.hasPendingPrimaryDisplayRestore } }
+    let lifeQ: DispatchQueue
+    let sessionRuntime: HostSessionRuntime
+    let sourcePipeline: HostSourcePipeline
+    let telemetryRuntime: HostTelemetryRuntime
+    let recoveryRuntime: HostConnectionRecoveryRuntime
+    private let retryClock: RetryClock
+    private let sessionOpenProbe: ((String, UInt16, ProjectionIntent) -> Void)?
+    let opticalEvidenceSessionLease: MacOpticalEvidenceSessionLease?
     private var bitrateMbps = 50
-    private let maxFps = 120
-
+    private var pairingToken: String?
+    private var avoidVirtualInterfaces = false
+    var lowLatencyEnabled = false
+    var projectionIntent = ProjectionIntent()
+    var projectionRequestRevision: UInt64 = 0
+    let projectionRevisionLock = NSLock()
+    var lastIssuedProjectionRevision: UInt64 = 0
+    var primaryDisplayEnabled = false
+    private var reopenTunnel: (() async -> TunnelReopenResult)?
     private var host = "127.0.0.1"
     private var port: UInt16 = 8888
-
-    private var transport: TcpTransport?
-    private var session: Session?
-    private var virtualDisplay: VirtualDisplay?
-    private var producer: Producer?
-    private var injector: InputInjector?
-    // Shared, refcounted guard: with multiple simultaneous connections (#51) every HostConnection
-    // shares ONE guard so the real-display snapshot is taken once, before any virtual display (#58).
-
-    private var fpsTimer: DispatchSourceTimer?
-    private let frameLock = NSLock()
-    private var frames = 0
-    private var lastFrames = 0
-    private var bytes = 0           // encoded bytes since the last telemetry tick (→ measured Mbps)
-
-    private var running = false
-    private var generation = 0
-    private var guardRetained = false   // did THIS connection retain the shared DisplayModeGuard? (balance release, #51)
-    private var tele = SessionTelemetry()
-
-    /// Serializes the ENTIRE session lifecycle (connect / openSession / retry / teardown / build /
-    /// reconfigure). Before this, a connection that kept failing fired onError AND onClosed → two
-    /// retries (neither bumping the generation), and those ran on arbitrary threads → a storm of
-    /// concurrent openSession() racing on transport/session → crash (SIGSEGV in Session.start).
-    private let lifeQ = DispatchQueue(label: "superconnect.host.life")
-
-    /// `injector` is written on lifeQ (buildPipeline / teardown) but read on the transport's callback
-    /// thread (onInput/onText), so guard it — an unlocked read while it's being replaced races the
-    /// ARC refcount. Reuses frameLock (always tiny critical sections, no nesting).
-    private func currentInjector() -> InputInjector? { frameLock.lock(); defer { frameLock.unlock() }; return injector }
-    private func setInjector(_ inj: InputInjector?) { frameLock.lock(); injector = inj; frameLock.unlock() }
-
-    // MARK: - ConnectionEngine
-
-    func connect(host: String, port: UInt16) {
+    var running = false
+    var currentProjectionSessionCommit: ProjectionSessionCommit?
+    var generation = 0 {
+        didSet { currentProjectionSessionCommit = nil }
+    }
+    var guardRetained = false
+    private var triedDefaultRoute = false
+    private var consecutiveTimeouts = 0
+    private let maxConsecutiveTimeouts = 3
+    init(
+        pairingRuntime: MacPairingRuntimeContext,
+        retryClock: RetryClock = SystemRetryClock(),
+        connectionPathObserverFactory: @escaping ConnectionPathObserverFactory = { NWConnectionPathObserver() },
+        sessionOpenProbe: ((String, UInt16, ProjectionIntent) -> Void)? = nil,
+        opticalEvidenceSessionLease: MacOpticalEvidenceSessionLease? = nil,
+        primaryDisplayDriver: OptionalPrimaryDisplayDriver = OptionalPrimaryDisplayDriver(),
+        displayGraph: DisplayGraphMutationCoordinator = DisplayGraphMutationCoordinator(),
+        commercialDirectionAdmission: MacCommercialDirectionAdmission = .legacyAllDevice
+    ) {
+        let queue = DispatchQueue(label: "superconnect.host.life")
+        let displayGraphParticipant = displayGraph.makeParticipant {
+            work in queue.async(execute: work)
+        }
+        let resourceDrainBarrier = HostResourceDrainBarrier()
+        let lock = NSLock()
+        let configuration = MacSourceConfigurationResolver(maxFps: 120)
+        let telemetry = HostTelemetryRuntime(frameLock: lock)
+        self.lifeQ = queue
+        self.displayGraph = displayGraph
+        self.displayGraphParticipant = displayGraphParticipant
+        self.resourceDrainBarrier = resourceDrainBarrier
+        self.retryClock = retryClock
+        self.sessionOpenProbe = sessionOpenProbe
+        self.opticalEvidenceSessionLease = opticalEvidenceSessionLease
+        self.telemetryRuntime = telemetry
+        self.sessionRuntime = HostSessionRuntime(lifeQ: queue, pairingRuntime: pairingRuntime,
+                                                 commercialDirectionAdmission: commercialDirectionAdmission)
+        self.sourcePipeline = HostSourcePipeline(
+            lifeQ: queue, frameLock: lock, sourceConfiguration: configuration,
+            telemetry: telemetry, primaryDisplayDriver: primaryDisplayDriver,
+            displayGraphParticipant: displayGraphParticipant,
+            resourceDrainBarrier: resourceDrainBarrier)
+        self.recoveryRuntime = HostConnectionRecoveryRuntime(
+            retryClock: retryClock, pathObserverFactory: connectionPathObserverFactory)
+        sourcePipeline.configure(hooks: HostSourcePipeline.Hooks(
+            isCurrentGeneration: { [weak self] in self?.isCurrent($0) == true },
+            retry: { [weak self] in self?.retry(generation: $0) },
+            connected: { [weak self] in self?.markConnected() },
+            state: { [weak self] in self?.stateSubject.send($0) },
+            primaryDisplay: { [weak self] in self?.primaryDisplaySubject.send($0) },
+            diag: { HostConnectionDiagnostics.write($0) },
+            opticalEvidenceTerminal: { [weak self] reason in
+                self?.failOpticalEvidenceSession(reason)
+            }))
+        recoveryRuntime.configure(hooks: HostConnectionRecoveryRuntime.Hooks(
+            dispatchLife: { [weak self] work in self?.lifeQ.async(execute: work) },
+            openSession: { [weak self] in self?.openRecoveredSession($0, attempt: $1, route: $2) },
+            cancelAttempt: { [weak self] in self?.cancelRecoveredAttempt($0) },
+            closeSession: { [weak self] in self?.closeRecoveredSession() },
+            recovering: { [weak self] in self?.showRecovering($0) },
+            connected: { [weak self] in self?.completeRecoveredConnection() },
+            terminal: { [weak self] in self?.finishRecovery($0, override: $1) },
+            diag: { HostConnectionDiagnostics.write($0) }))
+    }
+    func start(over target: TunnelTarget) {
+        guard case let .dial(host, port) = target else {
+            diag("HostConnection got non-dial target \(target) — refusing (host can only dial)")
+            stateSubject.send(.failed(.tunnelFailed))
+            return
+        }
         lifeQ.async {
             self.host = host
             self.port = port
-            self.running = true
-            self.generation += 1
-            let gen = self.generation
-            self.tele = SessionTelemetry(); self.tele.bitrateMbps = self.bitrateMbps
-            self.stateSubject.send(.connecting)
-            if !self.guardRetained { DisplayModeGuard.shared.retain(); self.guardRetained = true }   // pin real-display resolution before adding the virtual one
-            self.startFpsTimer()
-            self.openSession(generation: gen)
+            let current = self.beginConnection()
+            self.openSession(generation: current)
         }
     }
-
+    func startRecovering(with source: ConnectionRecoverySource) -> Bool {
+        if let lease = opticalEvidenceSessionLease,
+           lease.snapshot() != .awaitingHandshake {
+            lifeQ.async { self.terminateOpticalEvidenceForTransition(.recovery) }
+            return true
+        }
+        lifeQ.async { [weak self] in
+            guard let self else { return }
+            _ = self.beginConnection()
+            do { try self.recoveryRuntime.start(source: source) }
+            catch {
+                self.diag("connection recovery initialization failed: \(error)")
+                self.running = false
+                self.stateSubject.send(.failed(.connectionFailed))
+            }
+        }
+        return true
+    }
+    private func beginConnection() -> Int {
+        running = true
+        generation += 1
+        consecutiveTimeouts = 0
+        triedDefaultRoute = false
+        telemetryRuntime.begin(bitrateMbps: bitrateMbps)
+        stateSubject.send(.connecting)
+        armOpticalEvidenceExpirationIfNeeded()
+        if sessionOpenProbe == nil {
+            if !guardRetained {
+                DisplayModeGuard.shared.retain()
+                guardRetained = true
+            }
+            startTelemetryTimer()
+        }
+        return generation
+    }
     func disconnect() {
-        // sync (not async): runs serialized with the lifecycle AND completes before returning, so the
-        // app-quit path (applicationWillTerminate → disconnectAll) tears the session down before the
-        // process exits — as the original synchronous disconnect did. Safe: no lifeQ block waits on
-        // main, and disconnect is only called from main.
-        lifeQ.sync {
-            self.running = false
-            self.generation += 1   // neuter all in-flight callbacks / scheduled retries
-            self.fpsTimer?.cancel(); self.fpsTimer = nil
-            // Only release if we actually retained — disconnect() may run on an engine whose connect()
-            // never started, and the guard's refcount is shared (#51).
-            if self.guardRetained { DisplayModeGuard.shared.release(); self.guardRetained = false }
-            self.frameLock.lock(); let prod = self.producer; self.producer = nil; self.frameLock.unlock()
-            let t = self.transport; self.transport = nil
-            self.session = nil; self.virtualDisplay = nil; self.setInjector(nil)
-            // Heavy teardown (producer.stop awaits VTCompressionSession invalidate) OFF the serial
-            // queue so it never blocks a subsequent connect; generation bump already neutered callbacks.
-            DispatchQueue.global().async {
-                if let prod {
-                    let sem = DispatchSemaphore(value: 0)
-                    Task { await prod.stop(); sem.signal() }
-                    _ = sem.wait(timeout: .now() + 2)
-                }
-                t?.stop()
-            }
-            self.stateSubject.send(.idle)
-        }
+        let done = DispatchSemaphore(value: 0)
+        disconnectAsync { _ in done.signal() }
+        _ = done.wait(timeout: .now() + 5)
     }
-
-    /// Live bitrate change (clamped 10–100 Mbps). Retunes the running encoder immediately AND is read
-    /// by the next buildProducer, so a reconnect/rotation re-applies it. Satisfies `ConnectionEngine`.
-    func setBitrate(_ mbps: Int) {
-        let m = max(10, min(100, mbps))
+    func setPairingToken(_ token: String?) { lifeQ.async { self.pairingToken = token } }
+    func setAvoidVirtualInterfaces(_ avoid: Bool) { lifeQ.async { self.avoidVirtualInterfaces = avoid } }
+    func setLowLatencyEnabled(_ enabled: Bool) {
         lifeQ.async {
-            self.bitrateMbps = m
-            self.tele.bitrateMbps = m
-            self.telemetrySubject.send(self.tele)
-            self.producer?.setBitrate(m * 1_000_000)
-            self.diag("setBitrate \(m)Mbps applied (producer=\(self.producer != nil))")
+            self.lowLatencyEnabled = enabled
         }
     }
-
-    // MARK: - Session lifecycle — ALL on lifeQ (serial). Exactly one session is ever live; retry
-    // bumps the generation so a failure's onError+onClosed (and any stale callback) collapse into one.
-
-    /// MUST run on lifeQ.
-    private func openSession(generation gen: Int) {
-        guard running, gen == generation else { return }
-        let transport = TcpTransport(host: host, port: port)
-        let session = Session(transport: transport, role: "mac")
-        self.transport = transport
-        self.session = session
-
-        // Transport/Session callbacks fire on the network thread → hop onto lifeQ before touching
-        // lifecycle state (so they serialize with connect/retry/teardown).
-        // weak session: Session holds onConnected, and onConnected referencing `session` would form a
-        // Session→closure→Session cycle that leaks the Session/Transport/NWConnection on every retry. (review P2)
-        session.onConnected = { [weak self, weak session] in
-            guard let self, let session else { return }
-            self.lifeQ.async {
-                guard self.running, gen == self.generation else { return }
-                self.buildPipeline(caps: session.peerCaps, gen: gen)
-            }
+    func setTunnelReopen(_ reopen: (() async -> TunnelReopenResult)?) {
+        lifeQ.async { self.reopenTunnel = reopen }
+    }
+    func setBitrate(_ mbps: Int) {
+        let value = max(10, min(100, mbps))
+        lifeQ.async {
+            self.bitrateMbps = value
+            self.telemetryRuntime.setBitrate(value)
+            self.sourcePipeline.setBitrate(value)
+            self.diag("setBitrate \(value)Mbps applied")
         }
-        session.onCapsUpdate = { [weak self] caps in
-            guard let self else { return }
-            self.lifeQ.async {
-                self.diag("onCapsUpdate fired: \(caps["screenWidth"] ?? "?")x\(caps["screenHeight"] ?? "?")")
-                self.reconfigure(caps: caps, gen: gen)
-            }
+    }
+    func wakeReconnect() {
+        lifeQ.async {
+            guard self.running else { return }
+            if self.terminateOpticalEvidenceForTransition(.wakeReconnect) { return }
+            self.diag("system wake → forcing reconnect (rebuild display + capture)")
+            self.consecutiveTimeouts = 0
+            if self.recoveryRuntime.heartbeatExpired() { return }
+            self.retry(generation: self.generation)
         }
-        session.onInput = { [weak self] data in
-            if let e = InputCodec.decode(data) { self?.currentInjector()?.inject(e) }   // injector read is locked
+    }
+    private func openSession(generation expected: Int) {
+        guard isCurrent(expected) else { return }
+        if !registerOpticalEvidenceSessionOpen(generation: expected) { return }
+        if let sessionOpenProbe {
+            sessionOpenProbe(host, port, projectionIntent)
+            return
         }
-        session.onText = { [weak self] t in self?.currentInjector()?.injectText(t) }
-        session.onError = { [weak self] _ in self?.lifeQ.async { self?.retry(gen: gen) } }
-        session.onClosed = { [weak self] in self?.lifeQ.async { self?.retry(gen: gen) } }
-        session.start()
+        sourcePipeline.beginSession()
+        telemetryRuntime.markSessionAttemptStarted()
+        let config = HostSessionConfiguration(
+            generation: expected, projectionRequestRevision: projectionRequestRevision,
+            host: host, port: port,
+            avoidVirtualInterfaces: avoidVirtualInterfaces,
+            lowLatencyEnabled: lowLatencyEnabled, pairingToken: pairingToken,
+            projectionIntent: projectionIntent)
+        sessionRuntime.open(config, hooks: sessionHooks)
+    }
+    private var sessionHooks: HostSessionRuntime.Hooks {
+        HostSessionRuntime.Hooks(
+            isCurrent: { [weak self] generation, session in
+                self?.isCurrent(generation, session: session) == true
+            },
+            connected: { [weak self] in
+                self?.sessionConnected(
+                    $0, generation: $1, requestRevision: $2, committedIntent: $3
+                )
+            },
+            capsUpdated: { [weak self] in self?.capsUpdated($0, generation: $1) },
+            input: { [weak self] data, policy, generation in
+                self?.telemetryRuntime.recordInput()
+                self?.sourcePipeline.handleInput(data, policy: policy, generation: generation)
+            },
+            inputReset: { [weak self] in self?.sourcePipeline.releaseInput(reason: $0, generation: $1) },
+            text: { [weak self] in self?.sourcePipeline.handleText($0, policy: $1, generation: $2) },
+            keyframeRequested: { [weak self] in self?.sourcePipeline.requestKeyframe(reason: $0) },
+            probeAcknowledged: { [weak self] in self?.sourcePipeline.handleProbeAck($0) },
+            optionalVideoUnavailable: { [weak self] in self?.sourcePipeline.handleOptionalVideoUnavailable() },
+            anchorAccepted: { [weak self] in self?.sourcePipeline.handleAnchorAccepted(epoch: $0, sourceFrameID: $1) },
+            recoveryAccepted: { [weak self] in self?.sourcePipeline.handleRecoveryAccepted($0) },
+            recoveryOutput: { [weak self] in self?.sourcePipeline.handleRecoveryOutput($0) },
+            rtt: { [weak self] rtt, generation, session in
+                guard self?.isCurrent(generation, session: session) == true else { return }
+                self?.telemetryRuntime.setRTT(rtt)
+            },
+            receiverProgress: { [weak self] progress, now, generation, session in
+                guard self?.isCurrent(generation, session: session) == true else { return }
+                self?.telemetryRuntime.consumeReceiverProgress(progress, now: now)
+                self?.diag("receiver progress session=\(progress.sessionGeneration) decoder=\(progress.decoderGeneration) complete/submit/output/render=\(progress.receiverComplete)/\(progress.decoderSubmitted)/\(progress.decoderOutput)/\(progress.renderCalled)")
+            },
+            failed: { [weak self] in self?.sessionFailed($0, generation: $1) },
+            closed: { [weak self] in self?.sessionClosed(generation: $0) })
+    }
+    private func sessionConnected(
+        _ session: Session,
+        generation expected: Int,
+        requestRevision: UInt64,
+        committedIntent: ProjectionIntent
+    ) {
+        guard isCurrent(expected, session: session) else { return }
+        guard authorizeOpticalEvidenceIfRequested(session: session, generation: expected) else { return }
+        let commit = ProjectionSessionCommit(
+            requestRevision: requestRevision,
+            sessionGeneration: expected,
+            intent: committedIntent,
+            displayGraphEpoch: displayGraph.currentEpoch
+        )
+        currentProjectionSessionCommit = commit
+        projectionSessionSubject.send(commit)
+        consecutiveTimeouts = 0
+        telemetryRuntime.markAuthenticated()
+        telemetryRuntime.setPeer(name: session.peerDeviceName, peerID: session.peerId)
+        if opticalEvidenceSessionLease == nil {
+            diag("handshake done host=\(host) peerId=\(session.peerId ?? "<nil>") name=\(session.peerDeviceName ?? "<nil>")")
+        } else {
+            diag("optical evidence handshake done generation=\(expected)")
+        }
+        if recoveryRuntime.dialSucceeded() { return }
+        buildPipeline(caps: session.peerCaps, generation: expected)
+    }
+    private func capsUpdated(_ caps: [String: Any]?, generation expected: Int) {
+        guard isCurrent(expected) else { return }
+        diag("onCapsUpdate fired: \(caps?["screenWidth"] ?? "?")x\(caps?["screenHeight"] ?? "?")")
+        sourcePipeline.reconfigure(pipelineContext(generation: expected), caps: caps)
+    }
+    private func buildPipeline(caps: [String: Any]?, generation expected: Int) {
+        guard isCurrent(expected), sessionRuntime.session != nil,
+              sessionRuntime.transport != nil else { return }
+        sourcePipeline.build(pipelineContext(generation: expected), caps: caps)
+    }
+    private func pipelineContext(generation expected: Int) -> HostSourcePipelineContext {
+        let media = HostMediaSessionContext(
+            generation: expected, host: host,
+            avoidVirtualInterfaces: avoidVirtualInterfaces,
+            lowLatencyEnabled: lowLatencyEnabled, bitrateMbps: bitrateMbps,
+            session: sessionRuntime.session!, transport: sessionRuntime.transport!,
+            opticalEvidenceSessionLease: opticalEvidenceSessionLease)
+        return HostSourcePipelineContext(
+            media: media, projectionIntent: projectionIntent)
     }
 
-    /// MUST run on lifeQ. Bumps the generation (dedup) and schedules the next openSession on lifeQ.
-    private func retry(gen: Int) {
-        guard running, gen == generation else { return }
-        generation += 1                       // stale callbacks for `gen` now guard out → one retry only
+    private func sessionFailed(_ message: String, generation expected: Int) {
+        guard isCurrent(expected) else { return }
+        if terminateOpticalEvidenceForTransition(.recovery) { return }
+        if recoveryRuntime.connectionFailed(message: message) { return }
+        if message.contains("pairing_rejected") {
+            finishLegacySession(.pairingRejected, state: .failed(.pairingRejected)); return
+        }
+        if message.contains("session_busy") {
+            finishLegacySession(.alreadyConnectedElsewhere,
+                                state: .blocked(.alreadyConnectedElsewhere)); return
+        }
+        if message.contains("auth_failed") || message.contains("auth_required") {
+            finishLegacySession(.authFailed, state: .failed(.authFailed)); return
+        }
+        if message.contains("commercial_direction_unauthorized") {
+            finishLegacySession(.commercialDirectionUnavailable, state: .failed(.commercialDirectionUnavailable)); return
+        }
+        if message.contains("connect timeout") {
+            consecutiveTimeouts += 1
+            if consecutiveTimeouts >= maxConsecutiveTimeouts {
+                if avoidVirtualInterfaces && !triedDefaultRoute {
+                    triedDefaultRoute = true
+                    avoidVirtualInterfaces = false
+                    consecutiveTimeouts = 0
+                    diag("wireless physical route unreachable — retrying over default route; optional video remains off")
+                    retry(generation: expected)
+                    return
+                }
+                let error: AppError = (avoidVirtualInterfaces || triedDefaultRoute)
+                    ? .wirelessUnreachable : .tunnelFailed
+                finishLegacySession(error, state: .failed(error))
+                return
+            }
+        }
+        retry(generation: expected)
+    }
+
+    private func finishLegacySession(_ error: AppError, state: ConnectionState) {
+        diag("session terminal: \(error)")
+        generation += 1
+        running = false
+        destroyTerminalPipeline { [weak self] _ in self?.stateSubject.send(state) }
+    }
+
+    private func sessionClosed(generation expected: Int) {
+        guard isCurrent(expected) else { return }
+        if terminateOpticalEvidenceForTransition(.recovery) { return }
+        if recoveryRuntime.connectionClosed() { return }
+        retry(generation: expected)
+    }
+
+    func retry(generation expected: Int) {
+        guard isCurrent(expected) else { return }
+        if terminateOpticalEvidenceForTransition(.retry) { return }
+        if recoveryRuntime.connectionClosed() { return }
+        generation += 1
         let next = generation
-        teardownSession()
+        let resources = detachSessionPreservingDisplay()
         stateSubject.send(.connecting)
-        lifeQ.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            self?.openSession(generation: next)
+        stopOffQueue(producer: resources.producer, transport: resources.transport) {
+            guard self.isCurrent(next) else { return }
+            self.attemptTunnelReopen(generation: next, attempt: 0)
         }
     }
 
-    /// MUST run on lifeQ. Nils the refs synchronously; stops the producer/transport off-queue so the
-    /// serial lifecycle never blocks on the 2s VTCompressionSession invalidate.
-    private func teardownSession() {
-        frameLock.lock(); let prod = producer; producer = nil; frameLock.unlock()
-        let t = transport; transport = nil
-        session = nil; virtualDisplay = nil; setInjector(nil)
-        DispatchQueue.global().async {
-            if let prod {
-                let sem = DispatchSemaphore(value: 0)
-                Task { await prod.stop(); sem.signal() }
-                _ = sem.wait(timeout: .now() + 2)
+    private func attemptTunnelReopen(generation expected: Int, attempt: Int) {
+        let delay = TunnelRetrySchedule.delay(attempt: attempt)
+        let clock = retryClock
+        let reopen = reopenTunnel
+        Task { [weak self] in
+            await clock.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            guard let reopen else {
+                self.lifeQ.async {
+                    guard self.isCurrent(expected) else { return }
+                    self.openSession(generation: expected)
+                }
+                return
             }
-            t?.stop()
+            let result = await reopen()
+            self.lifeQ.async { self.handleTunnelReopen(result, generation: expected, attempt: attempt) }
         }
     }
 
-    // MARK: - Pipeline (built on connect, rebuilt on caps_update)
-
-    /// Build the full pipeline on connect: a virtual display matching the panel, an injector bound
-    /// to it, and the producer.
-    private func buildPipeline(caps: [String: Any]?, gen: Int) {
-        guard running, gen == generation else { return }
-        var cfg = displayConfig(from: caps)
-        cfg.hdr = hdrEnabled(from: caps)   // HDR reference display → macOS keeps EDR headroom
-        cfg.serial = DisplaySerial.allocate()   // process-globally unique identity ⇒ always extends, never restores a mirror, never collides across simultaneous connections (#51/#58)
-        let vd = VirtualDisplay(cfg)
-        self.virtualDisplay = vd
-        self.setInjector(InputInjector(displayID: vd.displayID))
-        diag("buildPipeline \(cfg.pointWidth)x\(cfg.pointHeight) serial=\(cfg.serial) id=\(vd.displayID)")
-        buildProducer(vd: vd, caps: caps, gen: gen)
+    private func handleTunnelReopen(
+        _ result: TunnelReopenResult, generation expected: Int, attempt: Int
+    ) {
+        guard isCurrent(expected) else { return }
+        switch result {
+        case .ready(.dial(let newHost, let newPort)):
+            host = newHost; port = newPort
+            stateSubject.send(.connecting)
+            openSession(generation: expected)
+        case .ready(.listen):
+            running = false; generation += 1
+            destroyTerminalPipeline { [weak self] _ in
+                self?.stateSubject.send(.failed(.tunnelFailed))
+            }
+        case .unavailable(let error) where error == .tunnelFailed:
+            stateSubject.send(.waitingForDevice)
+            attemptTunnelReopen(generation: expected, attempt: attempt + 1)
+        case .unavailable(let error):
+            running = false; generation += 1
+            destroyTerminalPipeline { [weak self] _ in
+                self?.stateSubject.send(.failed(error))
+            }
+        }
     }
 
-    /// Create + start the capture→encode→stream producer for an existing virtual display (sends
-    /// video_config + a keyframe). Reused on connect and on rotation, where the display + injector
-    /// are kept and only the producer is rebuilt at the new size.
-    private func buildProducer(vd: VirtualDisplay, caps: [String: Any]?, gen: Int) {
-        guard running, gen == generation, let session = self.session, let transport = self.transport else { return }
-        let negCodec = codec(from: caps)
-        let negHdr = hdrEnabled(from: caps)
-        let negFps = Int(displayConfig(from: caps).refreshRate)
-        let mi = vd.modeInfo()
-        self.tele.resolution = "\(mi.pointW)×\(mi.pointH)"
-        self.tele.codec = negCodec.rawValue.uppercased() + (negHdr ? " · HDR10" : "")
-        self.telemetrySubject.send(self.tele)
-
-        let prod = Producer(virtualDisplay: vd, fps: negFps,
-                            bitrate: self.bitrateMbps * 1_000_000, codec: negCodec, hdr: negHdr)
-        prod.onResolution = { [weak session] w, h in
-            session?.sendVideoConfig(width: w, height: h, codec: negCodec.rawValue, hdr: negHdr ? "pq" : "off")
+    private func openRecoveredSession(
+        _ target: TunnelTarget, attempt: UInt64, route: PortableConnectionRoute
+    ) {
+        guard running, recoveryRuntime.accepts(attempt) else { return }
+        if let lease = opticalEvidenceSessionLease,
+           lease.snapshot() != .awaitingHandshake {
+            _ = terminateOpticalEvidenceForTransition(.recovery)
+            return
         }
-        prod.onEncoded = { [weak self, weak prod] data, isKeyframe in
-            guard let self, let prod else { return }
-            // Drop frames from a STALE producer. teardown/reconfigure stop the old producer
-            // ASYNCHRONOUSLY, so its last in-flight frames must NOT be sent on the (old) transport
-            // nor flip the UI back to .connected after a disconnect/retry. (review P1)
-            self.frameLock.lock()
-            let isCurrent = (self.producer === prod)
-            if isCurrent { self.frames += 1; self.bytes += data.count }
-            self.frameLock.unlock()
-            guard isCurrent else { return }
-            transport.send(FrameCodec.encode(channel: .video, flags: isKeyframe ? .keyframe : [], payload: data))
-            if self.stateSubject.value != .connected { self.stateSubject.send(.connected) }
+        guard case let .dial(newHost, newPort) = target else {
+            recoveryRuntime.rejectInvalidTarget()
+            return
         }
-        frameLock.lock(); self.producer = prod; frameLock.unlock()   // under lock so onEncoded's ===prod check is race-free
-        Task { try? await prod.start() }
-    }
-
-    /// MUST run on lifeQ. Follow tablet rotation by recreating the virtual display at the new
-    /// orientation (an in-place 90° switch is rejected by CoreGraphics, #58).
-    private func reconfigure(caps: [String: Any]?, gen: Int) {
-        guard running, gen == generation, let vd = virtualDisplay else {
-            diag("reconfigure skipped (running=\(running) gen=\(gen)/\(generation) hasVD=\(virtualDisplay != nil))"); return
-        }
-        let newCfg = displayConfig(from: caps)
-        let mi = vd.modeInfo()
-        diag("reconfigure new=\(newCfg.pointWidth)x\(newCfg.pointHeight) cur=\(mi.pointW)x\(mi.pointH)")
-        if mi.pointW == newCfg.pointWidth && mi.pointH == newCfg.pointHeight { diag("reconfigure no-change"); return }
+        generation += 1
+        let resources = detachSessionPreservingDisplay()
+        let next = generation
         stateSubject.send(.connecting)
-        frameLock.lock(); let prod = producer; producer = nil; frameLock.unlock()
-        let oldVD = virtualDisplay; virtualDisplay = nil; setInjector(nil)
-        // Heavy stop + CG settle OFF the serial queue, in order (stop capture → hold old display →
-        // settle), THEN hop back onto lifeQ to rebuild — so the rebuild never races other lifecycle
-        // steps and the new display is only created after the old one is fully gone.
-        DispatchQueue.global().async { [weak self] in
-            if let prod {
-                let sem = DispatchSemaphore(value: 0)
-                Task { await prod.stop(); sem.signal() }
-                _ = sem.wait(timeout: .now() + 2)
-            }
-            withExtendedLifetime(oldVD) {}         // keep the old display alive until capture has stopped
-            Thread.sleep(forTimeInterval: 0.4)     // let CoreGraphics settle before recreating
-            self?.lifeQ.async {
-                guard let self, self.running, gen == self.generation else { return }
-                self.buildPipeline(caps: caps, gen: gen)   // fresh display + injector + producer at the new orientation
-            }
+        stopOffQueue(producer: resources.producer, transport: resources.transport) {
+            guard self.isCurrent(next) else { return }
+            self.host = newHost; self.port = newPort
+            self.avoidVirtualInterfaces = self.recoveryRuntime.usesWirelessPath
+                && route == .preferred
+            self.openSession(generation: next)
         }
     }
 
-    /// Append a diagnostic line to /tmp/sc-mac-diag.log (NSLog isn't captured for this app).
-    /// Self-bounding: resets the file once it passes ~256 KB so it can never eat disk; /tmp is also
-    /// cleared by macOS on reboot.
-    private func diag(_ s: String) {
-        let path = "/tmp/sc-mac-diag.log"
-        if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
-           let size = attrs[.size] as? Int, size > 256 * 1024 {
-            try? FileManager.default.removeItem(atPath: path)
+    private func cancelRecoveredAttempt(_ attempt: UInt64) {
+        guard recoveryRuntime.attemptID == attempt else { return }
+        if terminateOpticalEvidenceForTransition(.recovery) { return }
+        generation += 1
+        let resources = detachSessionPreservingDisplay()
+        stopOffQueue(producer: resources.producer, transport: resources.transport)
+    }
+
+    private func closeRecoveredSession() {
+        if terminateOpticalEvidenceForTransition(.recovery) { return }
+        generation += 1
+        let resources = detachSessionPreservingDisplay()
+        stopOffQueue(producer: resources.producer, transport: resources.transport)
+    }
+
+    private func completeRecoveredConnection() {
+        guard running, sessionRuntime.session != nil else { return }
+        if let lease = opticalEvidenceSessionLease,
+           lease.snapshot() != .authorized(hostConnectionGeneration: generation) {
+            _ = terminateOpticalEvidenceForTransition(.recovery)
+            return
         }
-        let line = s + "\n"
-        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
-        if let h = FileHandle(forWritingAtPath: path) {
-            h.seekToEndOfFile()
-            if let d = line.data(using: .utf8) { h.write(d) }
-            try? h.close()
+        buildPipeline(caps: sessionRuntime.session?.peerCaps, generation: generation)
+    }
+
+    private func showRecovering(_ reason: PortableConnectionRecoveryReason) {
+        stateSubject.send(reason == .pathUnavailable ? .waitingForDevice : .connecting)
+    }
+
+    private func finishRecovery(_ reason: PortableConnectionTerminalReason, override: AppError?) {
+        opticalEvidenceSessionLease?.terminateForDisallowedTransition(.recovery)
+        running = false
+        generation += 1
+        let error = override ?? recoveryError(for: reason)
+        destroyTerminalPipeline { [weak self] _ in
+            self?.stateSubject.send(
+                error == .alreadyConnectedElsewhere ? .blocked(error) : .failed(error)
+            )
         }
     }
 
-    // MARK: - Telemetry
-
-    private func startFpsTimer() {
-        guard fpsTimer == nil else { return }
-        let t = DispatchSource.makeTimerSource(queue: .global())
-        t.schedule(deadline: .now() + 2, repeating: 2)
-        t.setEventHandler { [weak self] in
-            guard let self else { return }
-            self.frameLock.lock(); let now = self.frames; let b = self.bytes; self.bytes = 0; self.frameLock.unlock()
-            // Update + publish telemetry on lifeQ so `tele` (incl. its String fields) is touched on
-            // exactly one queue — never raced against buildProducer/connect/setBitrate.
-            self.lifeQ.async {
-                let delta = now - self.lastFrames
-                self.lastFrames = now
-                self.tele.fps = max(0, delta / 2)
-                self.tele.actualMbps = Int((Double(b) * 8.0 / 2.0 / 1_000_000.0).rounded())   // measured output over the 2s window
-                self.telemetrySubject.send(self.tele)
-            }
+    private func recoveryError(for reason: PortableConnectionTerminalReason) -> AppError {
+        switch reason {
+        case .authenticationRejected: return .authFailed
+        case .recoveryWindowExpired:
+            return recoveryRuntime.usesWirelessPath ? .wirelessUnreachable : .tunnelFailed
+        case .protocolIncompatible, .identifierSpaceExhausted, .userCancelled:
+            return .connectionFailed
         }
-        t.resume()
-        fpsTimer = t
     }
 
-    // MARK: - Caps → config
-
-    /// Build a virtual display matching ANY tablet's panel from its reported caps. Adapts to
-    /// arbitrary resolution + refresh; clamps the long edge to an encoder-safe size (preserving
-    /// aspect) and forces even pixels so the H.264/HEVC encoder is happy on any device.
-    private func displayConfig(from caps: [String: Any]?) -> VirtualDisplayConfig {
-        guard let caps,
-              let rawW = (caps["screenWidth"] as? NSNumber)?.intValue,
-              let rawH = (caps["screenHeight"] as? NSNumber)?.intValue,
-              rawW >= 640, rawH >= 400 else { return VirtualDisplayConfig() }
-        let scale = 2
-        var pw = rawW, ph = rawH
-        // Cap the long edge (codec level limits) preserving aspect — a no-op for current tablets.
-        let maxEdge = 4096
-        if max(pw, ph) > maxEdge {
-            let f = Double(maxEdge) / Double(max(pw, ph))
-            pw = Int((Double(pw) * f).rounded()); ph = Int((Double(ph) * f).rounded())
-        }
-        // Backing pixels divisible by 2×scale ⇒ whole point dims and even pixels (encoder-safe).
-        let step = 2 * scale
-        pw -= pw % step; ph -= ph % step
-        let reported = (caps["refreshRate"] as? NSNumber)?.doubleValue ?? 60
-        let refresh = max(30, min(Double(maxFps), reported))
-        return VirtualDisplayConfig(pointWidth: pw / scale, pointHeight: ph / scale, scale: scale, refreshRate: refresh)
+    private func startTelemetryTimer() {
+        telemetryRuntime.startTimer(hooks: HostTelemetryRuntime.TimerHooks(
+            dispatchLife: { [weak self] work in self?.lifeQ.async(execute: work) },
+            mediaSnapshot: { [weak sourcePipeline] in
+                sourcePipeline?.consumeMediaTelemetry() ?? HostMediaTelemetrySnapshot()
+            },
+            adaptiveTick: { [weak sourcePipeline] in sourcePipeline?.adaptiveTick() },
+            isHandshaked: { [weak sessionRuntime] in sessionRuntime?.handshaked == true },
+            sendPing: { [weak sessionRuntime] in sessionRuntime?.sendPingIfHandshaked() },
+            diag: { HostConnectionDiagnostics.write($0) }))
     }
 
-    private func codec(from caps: [String: Any]?) -> VideoCodec {
-        if let arr = caps?["codecs"] as? [Any], arr.compactMap({ $0 as? String }).contains("hevc") { return .hevc }
-        return .h264
+    private func isCurrent(_ expected: Int) -> Bool {
+        running && generation == expected
     }
 
-    /// HDR10/PQ negotiation. GATED OFF (2026-05-31): a private CGVirtualDisplay cannot report
-    /// EDR>1.0, so macOS tone-maps HDR→SDR before capture (no real benefit). The HDR transport
-    /// is intact — flip this back on when the source can be HDR (e.g. a DriverKit HDR display).
-    private func hdrEnabled(from caps: [String: Any]?) -> Bool {
-        _ = caps
-        return false
+    private func isCurrent(_ expected: Int, session: Session) -> Bool {
+        isCurrent(expected) && sessionRuntime.session === session
     }
+
+    private func markConnected() {
+        telemetryRuntime.markSenderProducing()
+        if stateSubject.value != .connected { stateSubject.send(.connected) }
+    }
+
+    private func diag(_ message: String) { HostConnectionDiagnostics.write(message) }
 }

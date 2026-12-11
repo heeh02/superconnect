@@ -1,0 +1,18 @@
+{
+  "contract": "superconnect.ipados-commercial-license-config.v1",
+  "environment": "PRODUCTION",
+  "issuer": "https://license-superconnect.geminihe.org",
+  "audience": "com.superconnect.ipad",
+  "grantExchangeUrl": "https://license-superconnect.geminihe.org/v1/grants/refresh",
+  "storeVerificationUrl": "https://license-superconnect.geminihe.org/v1/store/verify",
+  "emailCodeUrl": "https://license-superconnect.geminihe.org/v1/account/email/code",
+  "emailSessionUrl": "https://license-superconnect.geminihe.org/v1/account/email/session",
+  "supporterProductId": "com.superconnect.commercial.supporter6.v1",
+  "allDeviceProductId": "com.superconnect.commercial.all-device66.v1",
+  "verificationKeys": [
+    {
+      "kid": "license-key-v1",
+      "publicKeySEC1Base64URL": "BKi7lXkWEqjWnqhkkN4b8xmrTOXIEgbjlNcClcghnvd2AXPj7HWak8e2BLavCtncqd0-EAPoDQJUxrpxxnCpGWY"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+import SuperconnectAppStandardComposition
+
+print(macStandardCompositionMarker())

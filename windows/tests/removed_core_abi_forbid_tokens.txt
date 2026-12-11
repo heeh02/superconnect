@@ -1,0 +1,15 @@
+sc_capture_arm
+sc_capture_hooks_ready
+sc_capture_on_key
+sc_capture_on_pointer
+sc_capture_release_complete
+sc_capture_request_release
+sc_frame_decoder_free
+sc_frame_decoder_new
+sc_frame_decoder_push
+sc_frame_decoder_reset
+sc_frame_encode
+sc_input_decode
+sc_input_encode
+sc_input_is_replaceable
+sc_rust_core_abi_version

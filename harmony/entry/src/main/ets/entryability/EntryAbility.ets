@@ -1,6 +1,8 @@
-import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { AbilityConstant, UIAbility, Want, Configuration, ConfigurationConstant } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { AppEnvironment } from '../app/AppEnvironment';
+import { bindExperienceResources } from '../ui/ExperienceCopy';
 
 const DOMAIN: number = 0x0001;
 const TAG: string = 'Superconnect';
@@ -11,10 +13,13 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    AppEnvironment.current?.dispose().catch((): void => {});
     hilog.info(DOMAIN, TAG, 'EntryAbility onDestroy');
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
+    bindExperienceResources(this.context.resourceManager);
+    this.onConfigurationUpdate(this.context.config);
     windowStage.loadContent('pages/Index', (err) => {
       if (err.code) {
         hilog.error(DOMAIN, TAG, 'loadContent failed: %{public}s', JSON.stringify(err));
@@ -55,7 +60,14 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
-  onForeground(): void {}
+  onForeground(): void { AppStorage.setOrCreate('pxUpdateForeground', Date.now()); }
 
-  onBackground(): void {}
+  onConfigurationUpdate(configuration: Configuration): void {
+    AppStorage.setOrCreate('pxDark', configuration.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+  }
+
+  onBackground(): void {
+    // Active Source capture owns an OS-visible audioRecording continuous task. Its cancellation
+    // callback, capture terminal state, or explicit user stop owns teardown instead of this edge.
+  }
 }

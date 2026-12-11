@@ -1,0 +1,251 @@
+{
+  "maxPending": 4,
+  "cases": [
+    {
+      "name": "accepted-starts-auth-deadline",
+      "events": [
+        { "type": "accepted", "id": 1 }
+      ],
+      "expectedActions": ["startAuthTimer:1:10000"],
+      "expectedPending": [1],
+      "expectedActive": null
+    },
+    {
+      "name": "active-session-rejects-new-peer-immediately",
+      "events": [
+        { "type": "accepted", "id": 1 },
+        { "type": "authenticated", "id": 1 },
+        { "type": "accepted", "id": 2 }
+      ],
+      "expectedActions": ["startAuthTimer:1:10000", "claim:1", "rejectBusy:2"],
+      "expectedPending": [],
+      "expectedActive": 1
+    },
+    {
+      "name": "pending-capacity-rejects-fifth-peer",
+      "events": [
+        { "type": "accepted", "id": 1 },
+        { "type": "accepted", "id": 2 },
+        { "type": "accepted", "id": 3 },
+        { "type": "accepted", "id": 4 },
+        { "type": "accepted", "id": 5 }
+      ],
+      "expectedActions": [
+        "startAuthTimer:1:10000",
+        "startAuthTimer:2:10000",
+        "startAuthTimer:3:10000",
+        "startAuthTimer:4:10000",
+        "rejectCapacity:5"
+      ],
+      "expectedPending": [1, 2, 3, 4],
+      "expectedActive": null
+    },
+    {
+      "name": "silent-peer-times-out",
+      "events": [
+        { "type": "accepted", "id": 7 },
+        { "type": "timedOut", "id": 7 }
+      ],
+      "expectedActions": ["startAuthTimer:7:10000", "close:7"],
+      "expectedPending": [],
+      "expectedActive": null
+    },
+    {
+      "name": "pairing-prompt-extends-only-its-owner",
+      "events": [
+        { "type": "accepted", "id": 1 },
+        { "type": "accepted", "id": 2 },
+        { "type": "pairingPrompt", "id": 2 },
+        { "type": "pairingPrompt", "id": 99 }
+      ],
+      "expectedActions": [
+        "startAuthTimer:1:10000",
+        "startAuthTimer:2:10000",
+        "startPairingTimer:2:75000"
+      ],
+      "expectedPending": [1, 2],
+      "expectedActive": null
+    },
+    {
+      "name": "auth-race-keeps-first-winner",
+      "events": [
+        { "type": "accepted", "id": 1 },
+        { "type": "accepted", "id": 2 },
+        { "type": "authenticated", "id": 2 },
+        { "type": "authenticated", "id": 1 }
+      ],
+      "expectedActions": ["startAuthTimer:1:10000", "startAuthTimer:2:10000", "claim:2", "rejectBusy:1"],
+      "expectedPending": [],
+      "expectedActive": 2
+    },
+    {
+      "name": "pending-close-does-not-release-active",
+      "events": [
+        { "type": "accepted", "id": 1 },
+        { "type": "accepted", "id": 2 },
+        { "type": "authenticated", "id": 1 },
+        { "type": "closed", "id": 2 }
+      ],
+      "expectedActions": ["startAuthTimer:1:10000", "startAuthTimer:2:10000", "claim:1"],
+      "expectedPending": [],
+      "expectedActive": 1
+    },
+    {
+      "name": "active-close-releases-slot",
+      "events": [
+        { "type": "accepted", "id": 1 },
+        { "type": "authenticated", "id": 1 },
+        { "type": "closed", "id": 1 },
+        { "type": "accepted", "id": 2 }
+      ],
+      "expectedActions": ["startAuthTimer:1:10000", "claim:1", "startAuthTimer:2:10000"],
+      "expectedPending": [2],
+      "expectedActive": null
+    },
+    {
+      "name": "claimed-peer-ignores-old-timeout",
+      "events": [
+        { "type": "accepted", "id": 4 },
+        { "type": "authenticated", "id": 4 },
+        { "type": "timedOut", "id": 4 }
+      ],
+      "expectedActions": ["startAuthTimer:4:10000", "claim:4"],
+      "expectedPending": [],
+      "expectedActive": 4
+    }
+  ],
+  "listenerCases": [
+    {
+      "name": "app-starts-fixed-wired-listener",
+      "events": [
+        { "type": "appStarted" }
+      ],
+      "expectedActions": ["startWired:127.0.0.1:8888"],
+      "expectedRunning": true,
+      "expectedLanAddress": null
+    },
+    {
+      "name": "wireless-enable-starts-only-lan",
+      "events": [
+        { "type": "appStarted" },
+        { "type": "wirelessEnabled", "address": "192.168.1.20" }
+      ],
+      "expectedActions": ["startWired:127.0.0.1:8888", "startLan:192.168.1.20:8888"],
+      "expectedRunning": true,
+      "expectedLanAddress": "192.168.1.20"
+    },
+    {
+      "name": "wifi-address-change-restarts-only-lan",
+      "events": [
+        { "type": "appStarted" },
+        { "type": "wirelessEnabled", "address": "192.168.1.20" },
+        { "type": "wifiAddressChanged", "address": "192.168.1.21" }
+      ],
+      "expectedActions": [
+        "startWired:127.0.0.1:8888",
+        "startLan:192.168.1.20:8888",
+        "stopLan",
+        "startLan:192.168.1.21:8888"
+      ],
+      "expectedRunning": true,
+      "expectedLanAddress": "192.168.1.21"
+    },
+    {
+      "name": "wireless-disable-stops-only-lan",
+      "events": [
+        { "type": "appStarted" },
+        { "type": "wirelessEnabled", "address": "10.0.0.8" },
+        { "type": "wirelessDisabled" }
+      ],
+      "expectedActions": ["startWired:127.0.0.1:8888", "startLan:10.0.0.8:8888", "stopLan"],
+      "expectedRunning": true,
+      "expectedLanAddress": null
+    },
+    {
+      "name": "app-stop-closes-lan-then-wired",
+      "events": [
+        { "type": "appStarted" },
+        { "type": "wirelessEnabled", "address": "172.16.0.9" },
+        { "type": "appStopped" }
+      ],
+      "expectedActions": [
+        "startWired:127.0.0.1:8888",
+        "startLan:172.16.0.9:8888",
+        "stopLan",
+        "stopWired"
+      ],
+      "expectedRunning": false,
+      "expectedLanAddress": null
+    }
+  ],
+  "listenerCoreCases": [
+    {
+      "name": "wireless-endpoint-a-to-b",
+      "wiredEnabled": false,
+      "firstOperationId": 100,
+      "retryDelaysMs": [10, 20],
+      "events": [
+        { "type": "appStarted" },
+        { "type": "wirelessEndpointAvailable", "generation": 10 },
+        { "type": "wirelessEndpointChanged", "generation": 11 }
+      ],
+      "expectedEffects": [
+        "status:none:appStarted:0:0:0:0:0",
+        "status:wireless:endpointUnavailable:0:0:0:0:0",
+        "start:wireless:10:100",
+        "status:wireless:binding:10:100:0:0:0",
+        "stop:wireless:100",
+        "start:wireless:11:101",
+        "status:wireless:binding:11:101:0:0:0"
+      ]
+    },
+    {
+      "name": "stale-bind-callbacks-do-not-own-new-endpoint",
+      "wiredEnabled": false,
+      "firstOperationId": 100,
+      "retryDelaysMs": [10, 20],
+      "events": [
+        { "type": "appStarted" },
+        { "type": "wirelessEndpointAvailable", "generation": 10 },
+        { "type": "wirelessEndpointChanged", "generation": 11 },
+        { "type": "bindSucceeded", "route": "wireless", "attempt": 100 },
+        { "type": "bindFailed", "route": "wireless", "attempt": 100 },
+        { "type": "bindSucceeded", "route": "wireless", "attempt": 101 }
+      ],
+      "expectedEffects": [
+        "status:none:appStarted:0:0:0:0:0",
+        "status:wireless:endpointUnavailable:0:0:0:0:0",
+        "start:wireless:10:100",
+        "status:wireless:binding:10:100:0:0:0",
+        "stop:wireless:100",
+        "start:wireless:11:101",
+        "status:wireless:binding:11:101:0:0:0",
+        "status:wireless:listening:11:101:0:0:0"
+      ]
+    },
+    {
+      "name": "app-stop-cancels-retry",
+      "wiredEnabled": false,
+      "firstOperationId": 100,
+      "retryDelaysMs": [10, 20],
+      "events": [
+        { "type": "appStarted" },
+        { "type": "wirelessEndpointAvailable", "generation": 10 },
+        { "type": "bindFailed", "route": "wireless", "attempt": 100 },
+        { "type": "appStopped" },
+        { "type": "timerFired", "route": "wireless", "token": 101 }
+      ],
+      "expectedEffects": [
+        "status:none:appStarted:0:0:0:0:0",
+        "status:wireless:endpointUnavailable:0:0:0:0:0",
+        "start:wireless:10:100",
+        "status:wireless:binding:10:100:0:0:0",
+        "arm:wireless:101:10",
+        "status:wireless:retryScheduled:10:0:101:10:1",
+        "cancel:wireless:101",
+        "status:wireless:routeStopped:0:0:0:0:0",
+        "status:none:appStopped:0:0:0:0:0"
+      ]
+    }
+  ]
+}

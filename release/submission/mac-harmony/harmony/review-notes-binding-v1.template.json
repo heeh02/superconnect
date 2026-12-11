@@ -1,0 +1,31 @@
+{
+  "contract": "superconnect.harmony-review-notes-binding.v1",
+  "schemaVersion": 1,
+  "status": "TEMPLATE",
+  "notesPath": "harmony/store/review-notes-zh-Hans.md",
+  "sourceSha": null,
+  "artifactSha256": null,
+  "companion": {
+    "downloadUrl": null,
+    "version": null,
+    "sha256": null
+  },
+  "publicUrls": {
+    "privacy": null,
+    "support": null
+  },
+  "requiredProcedures": [
+    {
+      "id": "permissions",
+      "heading": "## 权限说明"
+    },
+    {
+      "id": "wifi-pairing",
+      "heading": "## Wi-Fi 配对步骤"
+    },
+    {
+      "id": "disconnect-local-exit",
+      "heading": "## 断开与本地退出"
+    }
+  ]
+}

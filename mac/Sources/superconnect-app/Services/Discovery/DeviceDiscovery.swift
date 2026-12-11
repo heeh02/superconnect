@@ -9,3 +9,15 @@ protocol DeviceDiscovery: AnyObject {
     func start()
     func stop()
 }
+
+/// Discovery sources whose endpoint observations can be invalidated and reacquired after a
+/// network-path generation change. Manual entries and wired bridge scans intentionally do not conform.
+protocol RefreshableDeviceDiscovery: DeviceDiscovery {
+    func refresh()
+}
+
+/// Discovery that may trigger the macOS Bluetooth authorization prompt. It remains inert during
+/// normal app startup and may be activated only by an explicit user action.
+protocol BluetoothDeviceDiscovery: DeviceDiscovery {
+    func enableBluetoothDiscovery()
+}

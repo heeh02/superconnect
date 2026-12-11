@@ -1,0 +1,34 @@
+{
+  "audience": "com.superconnect.mac",
+  "contract": "superconnect.license-service-exchange-vector.v1",
+  "deviceKeyThumbprintHex": "c8f193e678e762f9c4b28fc9e11a6e43d5cd792d2e1e376e56b80a76f22744ac",
+  "devicePublicKeySEC1Hex": "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a3",
+  "enrollmentResponse": {
+    "authenticatedServerTimeUnixSeconds": 2000000002,
+    "changed": true,
+    "contract": "SC-LICENSE-HTTP-v1",
+    "deviceKeyThumbprintBase64URL": "yPGT5njnYvnEso_J4RpuQ9XNeS0uHjduVrgKdvInRKw"
+  },
+  "expected": {
+    "grant": "supporter",
+    "grantVersion": 1
+  },
+  "generator": "cargo run --locked --manifest-path services/licensing/Cargo.toml --example generate_exchange_vector",
+  "grantResponse": {
+    "authenticatedServerTimeUnixSeconds": 2000000005,
+    "contract": "SC-LICENSE-HTTP-v1",
+    "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6IlNDLUxJQ0VOU0UtdjEiLCJraWQiOiJ0ZXN0LWtleS0xIn0.eyJpc3MiOiJodHRwczovL2xpY2Vuc2Uuc3VwZXJjb25uZWN0LnRlc3QiLCJzdWIiOiJhY2NvdW50LWV4Y2hhbmdlLTEiLCJhdWQiOiJjb20uc3VwZXJjb25uZWN0Lm1hYyIsImNuZiI6InlQR1Q1bmpuWXZuRXNvX0o0UnB1UTlYTmVTMHVIamR1VnJnS2R2SW5SS3ciLCJncmFudCI6InN1cHBvcnRlciIsImlhdCI6MjAwMDAwMDAwNSwiZXhwIjoyMDAwMjU5MjA1LCJncmFjZV91bnRpbCI6MjAwMTQ2ODgwNSwidmVyIjoxLCJqdGkiOiJleGNoYW5nZS1ncmFudC0xIn0.SmiAfDzCt7SN24JlWumTCINr2Vlv-0fi27NusBJfXTinNtsx_yfXpy-t9Oq4rFRDurijNnRTcABMfQca8MVXiQ"
+  },
+  "issuer": "https://license.superconnect.test",
+  "licensePublicKeySEC1Hex": "043adab15d66256bf15cd716035b3f041444e512fed1dd64d4ba75597d20e366f1546d2c90a83ebaba01595099e5f3ffbbd3384c7494de6759fdd5e65efae9cc67",
+  "refreshChallenge": {
+    "audience": "com.superconnect.mac",
+    "authenticatedServerTimeUnixSeconds": 2000000002,
+    "challengeId": "refresh-vector-1",
+    "contract": "SC-LICENSE-HTTP-v1",
+    "expiresAtUnixSeconds": 2000000122,
+    "nonceBase64URL": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI",
+    "operation": "refresh"
+  },
+  "signatureDERHex": "30450221008743e29fb882c472bcb991bdd5d59fa3ac5e533ecdc7a21089c31f49657273be02203ab3331b86dcbb9cdac4040b35f9f563064405f3b5214175650c894bfa1a461e"
+}

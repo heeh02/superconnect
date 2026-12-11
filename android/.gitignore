@@ -1,0 +1,19 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+captures/
+.cxx/
+
+# manual-build output
+app-debug.apk
+app-release.apk
+superconnect-*-debug.apk
+
+# release signing secrets — NEVER commit (each maintainer holds their own; see sign-release.md)
+keystore.properties
+*.keystore
+*.jks

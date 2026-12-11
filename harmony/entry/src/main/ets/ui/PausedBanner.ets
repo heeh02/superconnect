@@ -13,7 +13,7 @@ export struct PausedBanner {
       Text('输入已暂停 · 点此恢复').fontSize(14).fontColor(Color.White)
     }
     .padding({ left: 16, right: 16, top: 9, bottom: 9 })
-    .backgroundColor('#E60A84FF').borderRadius(20)
+    .backgroundColor(Theme.accent).borderRadius(20)
     .shadow({ radius: 10, color: '#40000000', offsetX: 0, offsetY: 2 })
     .position({ x: this.surfaceW / 2 - 92, y: 16 })
     .zIndex(15)

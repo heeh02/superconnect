@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Superconnect signed Windows host reinspection attestation v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "hostId", "publicKeySha256", "sourceSha", "releaseManifestSha256", "artifactSha256", "signerSha256", "inspectionReceiptSha256", "inspectorDigest", "inspector", "status"],
+  "properties": {
+    "contract": {"const": {"name": "superconnect.windows-host-reinspection", "version": 1}},
+    "hostId": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "publicKeySha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "sourceSha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "releaseManifestSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "artifactSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "signerSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "inspectionReceiptSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "inspectorDigest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "inspector": {"type": "object"},
+    "status": {"const": "PASS"}
+  }
+}

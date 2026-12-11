@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 2,
+  "contractId": "SC-UI-THEME-v1",
+  "authority": "ui/theme-tokens.json",
+  "colors": {
+    "accentLight": "#A65332",
+    "accentDark": "#F0A47A",
+    "canvasLight": "#F7F4EF",
+    "canvasDark": "#181512",
+    "sidebarLight": "#F1ECE5",
+    "sidebarDark": "#211C18",
+    "surfaceLight": "#FFFCF8",
+    "surfaceDark": "#2A2420",
+    "outlineLight": "#DDD3C9",
+    "outlineDark": "#584A42",
+    "textPrimaryLight": "#28231F",
+    "textSecondaryLight": "#6D635D",
+    "textTertiaryLight": "#938780",
+    "textSupportLight": "#625750",
+    "textPrimaryDark": "#F5EEE8",
+    "textSecondaryDark": "#D5C8BF",
+    "textSupportDark": "#B8A9A0",
+    "success": "#2F8F5B",
+    "waiting": "#C47A2C",
+    "busy": "#A65332",
+    "neutral": "#7D756F",
+    "videoBackdrop": "#101217",
+    "scrim": "#B0000000",
+    "floatingIdle": "#CC756C65"
+  },
+  "geometry": {
+    "radius": 16,
+    "radiusLarge": 22,
+    "gap": 12,
+    "padding": 16,
+    "sectionGap": 24,
+    "controlMinHeight": 48,
+    "touchTargetMin": 44
+  },
+  "typeScale": {
+    "title": 30,
+    "heading": 20,
+    "body": 15,
+    "bodyMobile": 16,
+    "small": 13,
+    "caption": 12
+  },
+  "platformAdoption": {
+    "macos": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED",
+      "implementationPaths": [
+        "mac/Sources/SuperconnectDesignSystem/SuperconnectThemeTokens.generated.swift",
+        "mac/Sources/superconnect-app/Views/DashboardView.swift"
+      ],
+      "hostGate": "tools/check-ui-theme.sh"
+    },
+    "harmonyos": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED",
+      "implementationPaths": [
+        "harmony/entry/src/main/ets/ui/Theme.ets",
+        "harmony/entry/src/main/ets/ui/IdleView.ets"
+      ],
+      "hostGate": "tools/check-ui-theme.sh"
+    },
+    "android": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED",
+      "implementationPaths": [
+        "android/app/src/main/kotlin/com/superconnect/receiver/SuperconnectTheme.kt",
+        "android/app/src/main/kotlin/com/superconnect/receiver/MainActivity.kt"
+      ],
+      "hostGate": "tools/check-ui-theme.sh"
+    },
+    "windows": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED",
+      "implementationPaths": [
+        "windows/src/win/windows_theme_tokens.generated.hpp",
+        "windows/src/win/receiver_main.cpp"
+      ],
+      "hostGate": "tools/check-ui-theme.sh"
+    },
+    "ipados": {
+      "implementationStatus": "PENDING",
+      "verificationStatus": "NOT_EXECUTED",
+      "implementationPaths": ["ui/generated/ipados/SuperconnectThemeTokens.generated.swift"],
+      "missing": ["move the staged theme output into the iPadOS product graph and consume it from the receiver UI"]
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.local/gates/contracts/independent-reviewer-trust-v1.schema.json",
+  "title": "Superconnect independent formal bundle reviewer trust v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "reviewers"],
+  "properties": {
+    "contract": {
+      "const": {
+        "name": "superconnect.gate-bundle-reviewer-trust",
+        "version": 1
+      }
+    },
+    "reviewers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id", "algorithm", "publicKey", "publicKeySha256", "independent", "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(?!fixture)[a-z0-9][a-z0-9-]*$"
+          },
+          "algorithm": { "const": "ssh-ed25519" },
+          "publicKey": {
+            "type": "string",
+            "pattern": "^ssh-ed25519 [A-Za-z0-9+/]+={0,2}$"
+          },
+          "publicKeySha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "independent": { "type": "boolean" },
+          "status": { "enum": ["active", "revoked"] }
+        }
+      }
+    }
+  }
+}

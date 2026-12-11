@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "traces": [
+    {
+      "name": "listener_auth_media_and_input",
+      "events": [
+        { "kind": "listener_starting" },
+        { "kind": "listener_listening" },
+        { "kind": "admission_accepted", "generation": 7 },
+        { "kind": "admission_awaiting_approval", "generation": 7 },
+        { "kind": "admission_authenticated", "generation": 7 },
+        { "kind": "session_ready", "generation": 7 },
+        { "kind": "media_configured", "generation": 7, "first": 2880, "second": 1920 },
+        { "kind": "media_anchor_decoded", "generation": 7 },
+        { "kind": "input_remote", "generation": 7 }
+      ],
+      "accepted": [true, true, true, true, true, true, true, true, true],
+      "expected": {
+        "phase": "streaming",
+        "control": "remote",
+        "tone": "success",
+        "reason": "none",
+        "action": "none",
+        "generation": 7,
+        "videoWidth": 2880,
+        "videoHeight": 1920,
+        "listenerReady": true,
+        "anchorDecoded": true,
+        "anchorPresented": false,
+        "showsVideo": true
+      }
+    },
+    {
+      "name": "stale_generation_cannot_repaint_replacement",
+      "events": [
+        { "kind": "listener_listening" },
+        { "kind": "admission_accepted", "generation": 8 },
+        { "kind": "session_ready", "generation": 8 },
+        { "kind": "media_configured", "generation": 8, "first": 1920, "second": 1080 },
+        { "kind": "media_anchor_decoded", "generation": 8 },
+        { "kind": "session_closed", "generation": 8 },
+        { "kind": "admission_accepted", "generation": 9 },
+        { "kind": "media_anchor_decoded", "generation": 8 }
+      ],
+      "accepted": [true, true, true, true, true, true, true, false],
+      "expected": {
+        "phase": "authenticating",
+        "control": "unavailable",
+        "tone": "busy",
+        "reason": "none",
+        "action": "none",
+        "generation": 9,
+        "videoWidth": 0,
+        "videoHeight": 0,
+        "listenerReady": true,
+        "anchorDecoded": false,
+        "anchorPresented": false,
+        "showsVideo": false
+      }
+    },
+    {
+      "name": "recovery_fallback_and_listener_notice",
+      "events": [
+        { "kind": "listener_listening" },
+        { "kind": "admission_accepted", "generation": 11 },
+        { "kind": "session_ready", "generation": 11 },
+        { "kind": "media_configured", "generation": 11, "first": 2560, "second": 1600 },
+        { "kind": "media_anchor_decoded", "generation": 11 },
+        { "kind": "media_recovery_started", "generation": 11, "reason": "decoder_fatal" },
+        { "kind": "media_degraded", "generation": 11, "reason": "udp_fallback" },
+        { "kind": "listener_rebinding", "reason": "wireless_endpoint_changed", "first": 1 }
+      ],
+      "accepted": [true, true, true, true, true, true, true, true],
+      "expected": {
+        "phase": "degraded",
+        "control": "unavailable",
+        "tone": "busy",
+        "reason": "udp_fallback",
+        "action": "fall_back_to_reliable_transport",
+        "noticeReason": "wireless_endpoint_changed",
+        "noticeAction": "rebind_wireless_listener",
+        "generation": 11,
+        "videoWidth": 2560,
+        "videoHeight": 1600,
+        "listenerReady": true,
+        "anchorDecoded": true,
+        "anchorPresented": false,
+        "showsVideo": true
+      }
+    },
+    {
+      "name": "active_anchor_rejects_new_admission_owner",
+      "events": [
+        { "kind": "listener_listening" },
+        { "kind": "admission_accepted", "generation": 20 },
+        { "kind": "session_ready", "generation": 20 },
+        { "kind": "media_configured", "generation": 20, "first": 1280, "second": 720 },
+        { "kind": "media_anchor_decoded", "generation": 20 },
+        { "kind": "admission_accepted", "generation": 21 }
+      ],
+      "accepted": [true, true, true, true, true, false],
+      "expected": {
+        "phase": "streaming",
+        "control": "unavailable",
+        "tone": "success",
+        "reason": "none",
+        "action": "none",
+        "generation": 20,
+        "videoWidth": 1280,
+        "videoHeight": 720,
+        "listenerReady": true,
+        "anchorDecoded": true,
+        "anchorPresented": false,
+        "showsVideo": true
+      }
+    }
+  ]
+}

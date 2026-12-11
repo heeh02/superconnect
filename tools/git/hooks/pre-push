@@ -1,0 +1,43 @@
+#!/bin/sh
+# Fail closed when a paid Superconnect worktree targets anything except the private review remote.
+set -eu
+
+remote_name="${1-}"
+remote_url="${2-}"
+
+reject() {
+  printf 'superconnect-private-push: %s\n' "$1" >&2
+  exit 1
+}
+
+test "$remote_name" = private || reject "private remote required: name=$remote_name"
+case "$remote_url" in
+  https://github.com/heeh02/superconnect-private.git|\
+  git@github.com:heeh02/superconnect-private.git|\
+  ssh://git@github.com/heeh02/superconnect-private.git)
+    ;;
+  *) reject "private remote required: url=$remote_url" ;;
+esac
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  test -n "${local_ref:-}" || continue
+  case "$local_ref" in
+    refs/heads/codex/*) ;;
+    *) reject "codex review branch required: local-ref=$local_ref" ;;
+  esac
+  test "$remote_ref" = "$local_ref" ||
+    reject "same-name review branch required: local=$local_ref remote=$remote_ref"
+  case "$local_sha" in
+    0000000000000000000000000000000000000000|\
+    0000000000000000000000000000000000000000000000000000000000000000)
+      reject "branch deletion is not allowed by the paid-worktree hook"
+      ;;
+    *[!0-9a-f]*) reject "invalid local object id" ;;
+  esac
+  case "${#local_sha}" in
+    40|64) ;;
+    *) reject "invalid local object id length" ;;
+  esac
+done
+
+exit 0

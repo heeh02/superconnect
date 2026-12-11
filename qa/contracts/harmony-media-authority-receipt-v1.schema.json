@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.local/contracts/harmony-media-authority-receipt-v1.schema.json",
+  "title": "Superconnect Harmony media authority receipt v1",
+  "description": "Detached immutable Huawei official-source snapshots and independent human review for exact AppGallery HarmonyOS listing-media rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract", "schemaVersion", "status", "authoritySha256", "reasonCode",
+    "snapshots", "review"
+  ],
+  "properties": {
+    "contract": { "const": "superconnect.harmony-media-authority-receipt.v1" },
+    "schemaVersion": { "const": 1 },
+    "status": { "enum": ["BLOCKED", "VERIFIED"] },
+    "authoritySha256": { "$ref": "#/$defs/sha256" },
+    "reasonCode": {
+      "oneOf": [{ "$ref": "#/$defs/text" }, { "type": "null" }]
+    },
+    "snapshots": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/snapshot" }
+    },
+    "review": {
+      "oneOf": [{ "$ref": "#/$defs/review" }, { "type": "null" }]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "BLOCKED" } } },
+      "then": {
+        "properties": {
+          "reasonCode": { "$ref": "#/$defs/text" },
+          "snapshots": { "maxItems": 0 },
+          "review": { "type": "null" }
+        }
+      },
+      "else": {
+        "properties": {
+          "reasonCode": { "type": "null" },
+          "snapshots": { "minItems": 2 },
+          "review": { "$ref": "#/$defs/review" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:+-]*$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:.*\\S)?$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "file", "sha256", "observedAtUtc"],
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https://developer\\.huawei\\.com/[^?#]*$"
+        },
+        "file": { "type": "string", "pattern": "^[^/\\s]+$" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "observedAtUtc": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type", "name", "organization", "attestationId", "attestationSha256"
+      ],
+      "properties": {
+        "type": { "const": "independent-reviewer" },
+        "name": { "$ref": "#/$defs/text" },
+        "organization": { "$ref": "#/$defs/text" },
+        "attestationId": { "$ref": "#/$defs/identifier" },
+        "attestationSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "rawAttestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "sha256"],
+      "properties": {
+        "file": { "type": "string", "pattern": "^[^/\\s]+$" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewedAtUtc", "producer", "rawAttestation"],
+      "properties": {
+        "reviewedAtUtc": { "$ref": "#/$defs/timestamp" },
+        "producer": { "$ref": "#/$defs/producer" },
+        "rawAttestation": { "$ref": "#/$defs/rawAttestation" }
+      }
+    }
+  }
+}

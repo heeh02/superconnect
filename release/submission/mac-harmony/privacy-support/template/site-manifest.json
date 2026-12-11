@@ -1,0 +1,156 @@
+{
+  "contentSetSha256": "c1e3443da8c7c282457a54b1244dfb892d2628aa073fa90dd5e0041dce6a51d7",
+  "contract": "superconnect.privacy-support-pack.v3",
+  "files": [
+    {
+      "bytes": 2128,
+      "mediaType": "text/html; charset=utf-8",
+      "path": "account/delete/index.html",
+      "sha256": "bde193af9402250414792ce4234722b0d585f577789dbb64e91889b18b76b37e"
+    },
+    {
+      "bytes": 373,
+      "mediaType": "image/svg+xml",
+      "path": "assets/favicon.svg",
+      "sha256": "7049225e83dec315804c7abcd0d72f428e7fda931b44a10d0706891942ba1d9a"
+    },
+    {
+      "bytes": 26833,
+      "mediaType": "text/css; charset=utf-8",
+      "path": "assets/site-v4.css",
+      "sha256": "229efb9171dbc7c73112bfad23d667d37ccde1d4548b8afbdfa01527f990a128"
+    },
+    {
+      "bytes": 24235,
+      "mediaType": "text/html; charset=utf-8",
+      "path": "index.html",
+      "sha256": "7075fad2e4a67485a400589f541ea8c977792f3700c93de6e5a2b2bea0f0ad49"
+    },
+    {
+      "bytes": 5617,
+      "mediaType": "text/html; charset=utf-8",
+      "path": "privacy/index.html",
+      "sha256": "befeb15968b60cbcdf1746c3fa8233af6ab4bec179e41da00ce2b4bb6d3746f9"
+    },
+    {
+      "bytes": 3366,
+      "mediaType": "text/html; charset=utf-8",
+      "path": "refunds/index.html",
+      "sha256": "1512def8920dd14380c1d55d2fc87019a54a33c0e8e16d1d268fa26f72728c15"
+    },
+    {
+      "bytes": 66,
+      "mediaType": "text/plain; charset=utf-8",
+      "path": "robots.txt",
+      "sha256": "2279b9a4a1e836dbadd0ee2a2ed4307811484a115468c09c8ffd5fa7d11b0b96"
+    },
+    {
+      "bytes": 437,
+      "mediaType": "application/xml; charset=utf-8",
+      "path": "sitemap.xml",
+      "sha256": "cd633cab6af5e2a9aeab8aabf476814d883c68486afed9174a4a45490ae94b33"
+    },
+    {
+      "bytes": 8280,
+      "mediaType": "text/html; charset=utf-8",
+      "path": "support/index.html",
+      "sha256": "c59df72411a6cda8556da851bc86280336804d6d026d2b0db3a34d15e6eeff70"
+    },
+    {
+      "bytes": 4592,
+      "mediaType": "text/html; charset=utf-8",
+      "path": "terms/index.html",
+      "sha256": "08a5ab8026fa8e0d24d9982e8277d1158a49c1d64791e8585c2a576532750294"
+    }
+  ],
+  "generator": {
+    "name": "superconnect-privacy-support-pack",
+    "version": 3
+  },
+  "publication": {
+    "accountDeletionUrl": "__SC_PUBLIC_BASE_URL__account/delete/",
+    "baseUrl": "__SC_PUBLIC_BASE_URL__",
+    "licenseServiceOrigin": "__SC_LICENSE_SERVICE_ORIGIN__",
+    "privacyUrl": "__SC_PUBLIC_BASE_URL__privacy/",
+    "productUrl": "__SC_PUBLIC_BASE_URL__",
+    "refundPolicyUrl": "__SC_PUBLIC_BASE_URL__refunds/",
+    "supportEmail": "__SC_SUPPORT_EMAIL__",
+    "supportUrl": "__SC_PUBLIC_BASE_URL__support/",
+    "termsUrl": "__SC_PUBLIC_BASE_URL__terms/"
+  },
+  "readiness": {
+    "emailResponse": "NOT_EXECUTED",
+    "publicReachability": "NOT_EXECUTED",
+    "scope": "offline-static-content"
+  },
+  "scope": {
+    "acquisitionModel": "zero-capability-acquisition-shell",
+    "companionPlatform": "macos",
+    "companionSalesModel": "licensed-companion",
+    "currency": "CNY",
+    "externalService": {
+      "id": "custom-request-666",
+      "priceMinor": 66600
+    },
+    "offerPrices": [
+      {
+        "id": "supporter-6",
+        "priceMinor": 2800
+      },
+      {
+        "id": "all-device-66",
+        "priceMinor": 6800
+      }
+    ],
+    "productEdition": "standard",
+    "releasePath": "macos-source-to-harmonyos-sink",
+    "runtimeGrants": [
+      "supporter",
+      "all-device"
+    ],
+    "storefrontPlatform": "harmonyos"
+  },
+  "sources": [
+    {
+      "bytes": 55277,
+      "path": "architecture/commercial-offerings-v1.json",
+      "sha256": "b7998e85ccd19ed8e9a32a96448000d4955f9dd7e2789332885fe48de444ad80"
+    },
+    {
+      "bytes": 13805,
+      "path": "architecture/platform-effect-matrix-v1.json",
+      "sha256": "f510b33ad3154a8ff8e24f0c3d111062d8703a8590f170b382ea514a1040d0dc"
+    },
+    {
+      "bytes": 8517,
+      "path": "commercial/REQUIREMENT-REVIEW-INTAKE.md",
+      "sha256": "19a1559153e46d01f40ddc5ab16f692b006dcbb9b0540fc22acb0e41c2ddd58e"
+    },
+    {
+      "bytes": 8859,
+      "path": "commercial/REQUIREMENT-REVIEW-SERVICE-TERMS.md",
+      "sha256": "f8e14724d5ab2d3073317383dc424f3f5a06168f1aad35cd94a20f0efa441b36"
+    },
+    {
+      "bytes": 12277,
+      "path": "docs/MONETIZATION.md",
+      "sha256": "66bad47fd8270ddd6b9c05cd90c5562bfe9771c558a5cde401d425e14c79a7ea"
+    },
+    {
+      "bytes": 5902,
+      "path": "docs/PRIVACY.md",
+      "sha256": "1ec7ad6f55027377e70002dd4413271a0f6a02a6913551c4bc68f226ddf5b69e"
+    },
+    {
+      "bytes": 3884,
+      "path": "docs/SUPPORT.md",
+      "sha256": "631d193582767218d5dab7ea638cd0d4e0e18c67aa807c53a40c5e737239f67c"
+    },
+    {
+      "bytes": 11208,
+      "path": "tools/generate_platform_capability_matrix.py",
+      "sha256": "d97affccf3e5adef666151cc6587f0fb59eee6fa6922a76ed7ab6620aae9395e"
+    }
+  ],
+  "status": "TEMPLATE"
+}

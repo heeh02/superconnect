@@ -1,0 +1,23 @@
+[Unit]
+Description=Superconnect commercial licence service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=superconnect
+Group=superconnect
+ExecStartPre=/opt/superconnect/bin/superconnect-license-service --check /etc/superconnect/direct-service.json
+ExecStart=/opt/superconnect/bin/superconnect-license-service /etc/superconnect/direct-service.json
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/etc/superconnect
+ReadWritePaths=/var/lib/superconnect
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

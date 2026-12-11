@@ -2,7 +2,6 @@ import Foundation
 import CoreGraphics
 import AppKit
 import SuperconnectProducer
-import SuperconnectCore
 import CGVirtualDisplayPrivate
 
 // Phase 1 probe.
@@ -10,7 +9,6 @@ import CGVirtualDisplayPrivate
 //   swift run superconnect-probe                       # step A only (no TCC)
 //   swift run superconnect-probe --capture             # + capture & encode 5s
 //   swift run superconnect-probe --capture --seconds 8 --fps 60 --bitrate 30000000
-//   swift run superconnect-probe --capture --stream 127.0.0.1:8888   # also push VIDEO frames
 //
 // Step A validates the private virtual-display API via CoreGraphics (no TCC).
 // Step B validates ScreenCaptureKit enumeration + capture + VideoToolbox encode
@@ -21,6 +19,29 @@ func hasFlag(_ name: String) -> Bool { argv.contains(name) }
 func value(_ name: String) -> String? {
     guard let i = argv.firstIndex(of: name), i + 1 < argv.count else { return nil }
     return argv[i + 1]
+}
+
+// `--stream` used to write unauthenticated FrameCodec bytes directly to a TCP socket. That is not
+// a valid Superconnect peer and must fail before creating a display, asking for TCC, or opening a
+// network connection. Secure media diagnostics belong to the authenticated Session test consumer.
+if argv.dropFirst().contains(where: { $0 == "--stream" || $0.hasPrefix("--stream=") }) {
+    print("[probe] --stream is unsupported; it sent unauthenticated bytes. Use the Superconnect app's authenticated Session path.")
+    exit(2)
+}
+
+if hasFlag("--help") || hasFlag("-h") {
+    print("""
+    Usage: superconnect-probe [options]
+      --capture                 capture and H.264-encode the virtual display
+      --seconds N               capture duration (default: 5)
+      --fps N                   encoder frame rate (default: 60)
+      --bitrate BPS             encoder bitrate (default: 20000000)
+      --hdrdump                 characterize virtual-display EDR
+      --rottest                 test in-place virtual-display rotation
+      --recreatetest            test rotation by recreating the display
+      --stream TARGET           unsupported; use the app's authenticated Session path
+    """)
+    exit(0)
 }
 
 // ─────────────── HDR diagnostic: can a CGVirtualDisplay report EDR > 1.0? ───────────
@@ -147,7 +168,6 @@ let doCapture = hasFlag("--capture")
 let seconds = Double(value("--seconds") ?? "5") ?? 5
 let fps = Int(value("--fps") ?? "60") ?? 60
 let bitrate = Int(value("--bitrate") ?? "20000000") ?? 20_000_000
-let streamTarget = value("--stream")
 
 // ─────────────── HiDPI characterization (no TCC needed) ────────────────────
 //   swift run superconnect-probe --modew 1280 --modeh 800 --maxw 2560 --maxh 1600 --hidpi 1
@@ -169,8 +189,14 @@ if let mwS = value("--modew") {
 
 // ───────────────────────── Step A: virtual display ─────────────────────────
 print("[probe] === step A: virtual display (risk #1, no TCC) ===")
-print("[probe] creating CGVirtualDisplay 2560×1600@60 HiDPI …")
-let vd = VirtualDisplay()
+// Custom backing/refresh: --vw 2880 --vh 1920 --vfps 120 (backing pixels; HiDPI 2×)
+var vdCfg = VirtualDisplayConfig()
+if let vw = Int(value("--vw") ?? "0"), let vh = Int(value("--vh") ?? "0"), vw > 0, vh > 0 {
+    vdCfg.pointWidth = vw / 2; vdCfg.pointHeight = vh / 2
+    vdCfg.refreshRate = Double(value("--vfps") ?? "60") ?? 60
+}
+print("[probe] creating CGVirtualDisplay \(vdCfg.pointWidth * vdCfg.scale)×\(vdCfg.pointHeight * vdCfg.scale)@\(Int(vdCfg.refreshRate)) HiDPI …")
+let vd = VirtualDisplay(vdCfg)
 Thread.sleep(forTimeInterval: 0.7)
 
 let active = vd.isActiveInCoreGraphics()
@@ -206,52 +232,23 @@ if !ScreenCapture.hasScreenRecordingPermission() {
 
 final class Stats {
     private let lock = NSLock()
-    private(set) var frames = 0, bytes = 0, keyframes = 0, sentBytes = 0
+    private(set) var frames = 0, bytes = 0, keyframes = 0
     func add(bytes n: Int, keyframe: Bool) {
         lock.lock(); frames += 1; bytes += n; if keyframe { keyframes += 1 }; lock.unlock()
     }
-    func addSent(_ n: Int) { lock.lock(); sentBytes += n; lock.unlock() }
-    func snapshot() -> (Int, Int, Int, Int) {
-        lock.lock(); defer { lock.unlock() }; return (frames, bytes, keyframes, sentBytes)
+    func snapshot() -> (Int, Int, Int) {
+        lock.lock(); defer { lock.unlock() }; return (frames, bytes, keyframes)
     }
 }
 let stats = Stats()
 
-// Optional: push encoded frames onto the VIDEO channel of a Transport.
-var transport: TcpTransport?
-let connected = NSLock()
-var isConnected = false
-if let target = streamTarget {
-    let parts = target.split(separator: ":")
-    if parts.count == 2, let port = UInt16(parts[1]) {
-        let t = TcpTransport(host: String(parts[0]), port: port)
-        t.onStateChange = { state in
-            connected.lock(); isConnected = (state == .ready); connected.unlock()
-            print("[probe] stream transport: \(state)")
-        }
-        t.start()
-        transport = t
-        print("[probe] streaming VIDEO frames to \(target)")
-    } else {
-        print("[probe] bad --stream target '\(target)', expected host:port")
-    }
-}
-
 let producer = Producer(virtualDisplay: vd, fps: fps, bitrate: bitrate)
 producer.onError = { print("[probe] producer error: \($0)") }
-producer.onEncoded = { data, isKeyframe in
-    stats.add(bytes: data.count, keyframe: isKeyframe)
-    connected.lock(); let up = isConnected; connected.unlock()
-    if up, let t = transport {
-        let frame = FrameCodec.encode(channel: .video,
-                                      flags: isKeyframe ? .keyframe : [],
-                                      payload: data)
-        t.send(frame)
-        stats.addSent(frame.count)
-    }
+producer.onEncoded = { au in
+    stats.add(bytes: au.data.count, keyframe: au.isKeyframe)
 }
 
-print("[probe] capturing display \(vd.displayID) for \(Int(seconds))s @ \(fps)fps, target \(bitrate / 1_000_000) Mbps …")
+print("[probe] capturing display \(vd.displayID) for \(Int(seconds))s @ \(fps)fps, bitrate \(bitrate / 1_000_000) Mbps …")
 let sem = DispatchSemaphore(value: 0)
 Task {
     do {
@@ -267,15 +264,13 @@ Task {
 }
 sem.wait()
 
-let (frames, bytes, keyframes, sentBytes) = stats.snapshot()
+let (frames, bytes, keyframes) = stats.snapshot()
 let avgFps = Double(frames) / seconds
 let mbps = Double(bytes * 8) / seconds / 1_000_000
 print("[probe] ── results ──")
 print("[probe] frames encoded   = \(frames)  (~\(String(format: "%.1f", avgFps)) fps)")
 print("[probe] keyframes        = \(keyframes)")
 print("[probe] encoded bytes    = \(bytes)  (~\(String(format: "%.1f", mbps)) Mbps)")
-if transport != nil { print("[probe] streamed bytes   = \(sentBytes)") }
-
 if frames > 0 {
     print("[probe] ✅ step B PASS — ScreenCaptureKit enumerated & captured the virtual display; VideoToolbox produced an H.264 stream.")
     exit(0)

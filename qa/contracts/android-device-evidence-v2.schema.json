@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.local/contracts/android-device-evidence-v2.schema.json",
+  "title": "Superconnect Android device evidence v2",
+  "description": "Collector-only, release-bound evidence from one unchanged Android Standard process and its nonexported Binder dump seam. This is explicitly local adb-shell provenance, not hardware attestation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "releaseSet", "device", "installed", "collection", "transcript"],
+  "properties": {
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "superconnect.android-device-evidence" },
+        "version": { "const": 2 }
+      }
+    },
+    "releaseSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "manifestSha256", "companionCompatibilityId", "artifact"],
+      "properties": {
+        "id": { "$ref": "#/$defs/text" },
+        "manifestSha256": { "$ref": "#/$defs/sha256" },
+        "companionCompatibilityId": { "$ref": "#/$defs/text" },
+        "artifact": { "$ref": "#/$defs/artifact" }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idSha256", "deviceClass"],
+      "properties": {
+        "idSha256": { "$ref": "#/$defs/sha256" },
+        "deviceClass": { "const": "physical-unattested" }
+      }
+    },
+    "installed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["packageName", "versionName", "versionCode", "apkSha256", "baseApkPathSha256", "signerSha256"],
+      "properties": {
+        "packageName": { "$ref": "#/$defs/text" },
+        "versionName": { "$ref": "#/$defs/text" },
+        "versionCode": { "type": "integer", "minimum": 1 },
+        "apkSha256": { "$ref": "#/$defs/sha256" },
+        "baseApkPathSha256": { "$ref": "#/$defs/sha256" },
+        "signerSha256": { "$ref": "#/$defs/digestList" }
+      }
+    },
+    "collection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "provenanceTier", "hardwareAttested", "limitation", "pidBefore", "pidAfter", "processStartTicksBefore", "processStartTicksAfter", "runNonceSha256", "transcriptSha256"],
+      "properties": {
+        "method": { "const": "adb-shell-nonexported-service-dump" },
+        "provenanceTier": { "const": "adb-shell-local" },
+        "hardwareAttested": { "const": false },
+        "limitation": { "$ref": "#/$defs/text" },
+        "pidBefore": { "type": "integer", "minimum": 1 },
+        "pidAfter": { "type": "integer", "minimum": 1 },
+        "processStartTicksBefore": { "type": "integer", "minimum": 1 },
+        "processStartTicksAfter": { "type": "integer", "minimum": 1 },
+        "runNonceSha256": { "$ref": "#/$defs/sha256" },
+        "transcriptSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "transcript": { "$ref": "#/$defs/transcript" }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1, "pattern": ".*\\S.*" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "count": { "type": "integer", "minimum": 0 },
+    "positive": { "type": "integer", "minimum": 1 },
+    "digestList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/sha256" }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "platform", "edition", "bundleId", "version", "build", "sha256", "roles", "capabilities", "signerSha256"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "platform": { "const": "android" },
+        "edition": { "const": "standard" },
+        "bundleId": { "$ref": "#/$defs/text" },
+        "version": { "$ref": "#/$defs/text" },
+        "build": { "$ref": "#/$defs/text" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "roles": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": { "enum": ["receiver", "sender"] }
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 4,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/text" }
+        },
+        "signerSha256": { "$ref": "#/$defs/digestList" }
+      }
+    },
+    "transcript": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "binding", "process", "run", "samples"],
+      "properties": {
+        "contract": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version"],
+          "properties": {
+            "name": { "const": "superconnect.android-app-transcript" },
+            "version": { "const": 2 }
+          }
+        },
+        "binding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["topology", "sourceLocalPeerIdSha256", "sourceRemotePeerIdSha256", "receiverLocalPeerIdSha256", "receiverRemotePeerIdSha256", "sourceTargetHostSha256", "sourceTargetPort", "sourceTransportBindingSha256", "receiverTransportBindingSha256", "receiverListener", "receiverInputPolicy", "sourceSessionGeneration", "receiverSessionGeneration", "sourceLifecycleGeneration", "decoderGeneration", "streamEpoch"],
+          "properties": {
+            "topology": { "const": "single-device-loopback" },
+            "sourceLocalPeerIdSha256": { "$ref": "#/$defs/sha256" },
+            "sourceRemotePeerIdSha256": { "$ref": "#/$defs/sha256" },
+            "receiverLocalPeerIdSha256": { "$ref": "#/$defs/sha256" },
+            "receiverRemotePeerIdSha256": { "$ref": "#/$defs/sha256" },
+            "sourceTargetHostSha256": { "$ref": "#/$defs/sha256" },
+            "sourceTargetPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "sourceTransportBindingSha256": { "$ref": "#/$defs/sha256" },
+            "receiverTransportBindingSha256": { "$ref": "#/$defs/sha256" },
+            "receiverListener": { "enum": ["wired", "wireless"] },
+            "receiverInputPolicy": { "const": "view_only" },
+            "sourceSessionGeneration": { "$ref": "#/$defs/positive" },
+            "receiverSessionGeneration": { "$ref": "#/$defs/positive" },
+            "sourceLifecycleGeneration": { "$ref": "#/$defs/positive" },
+            "decoderGeneration": { "$ref": "#/$defs/positive" },
+            "streamEpoch": { "$ref": "#/$defs/positive" }
+          }
+        },
+        "process": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["packageName", "pid", "processInstanceSha256", "startedAtMonotonicMs"],
+          "properties": {
+            "packageName": { "$ref": "#/$defs/text" },
+            "pid": { "$ref": "#/$defs/positive" },
+            "processInstanceSha256": { "$ref": "#/$defs/sha256" },
+            "startedAtMonotonicMs": { "$ref": "#/$defs/positive" }
+          }
+        },
+        "run": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["nonce", "startedAtMonotonicMs", "endedAtMonotonicMs"],
+          "properties": {
+            "nonce": { "$ref": "#/$defs/sha256" },
+            "startedAtMonotonicMs": { "$ref": "#/$defs/positive" },
+            "endedAtMonotonicMs": { "$ref": "#/$defs/positive" }
+          }
+        },
+        "samples": {
+          "type": "array",
+          "minItems": 6,
+          "items": { "$ref": "#/$defs/sample" }
+        }
+      }
+    },
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["atMonotonicMs", "generations", "input", "owner", "pipeline", "senderLedger"],
+      "properties": {
+        "atMonotonicMs": { "$ref": "#/$defs/positive" },
+        "generations": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["decoder", "receiverSession", "sourceLifecycle", "sourceSession", "streamEpoch"],
+          "properties": {
+            "decoder": { "$ref": "#/$defs/positive" },
+            "receiverSession": { "$ref": "#/$defs/positive" },
+            "sourceLifecycle": { "$ref": "#/$defs/positive" },
+            "sourceSession": { "$ref": "#/$defs/positive" },
+            "streamEpoch": { "$ref": "#/$defs/positive" }
+          }
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["captured", "forwarded", "policy", "required", "sessionGeneration"],
+          "properties": {
+            "captured": { "const": 0 },
+            "forwarded": { "const": 0 },
+            "policy": { "const": "view_only" },
+            "required": { "const": false },
+            "sessionGeneration": { "$ref": "#/$defs/positive" }
+          }
+        },
+        "owner": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["active"],
+          "properties": { "active": { "const": 1 } }
+        },
+        "pipeline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["receiverComplete", "decoderSubmit", "decoderOutput", "renderCalled", "presented", "presentedSource"],
+          "properties": {
+            "receiverComplete": { "$ref": "#/$defs/count" },
+            "decoderSubmit": { "$ref": "#/$defs/count" },
+            "decoderOutput": { "$ref": "#/$defs/count" },
+            "renderCalled": { "$ref": "#/$defs/count" },
+            "presented": { "$ref": "#/$defs/positive" },
+            "presentedSource": { "const": "android.media.MediaCodec.OnFrameRenderedListener" }
+          }
+        },
+        "senderLedger": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["active", "faulted", "encoded", "reliableSubmitted", "auxiliarySubmitted", "dropped", "pending"],
+          "properties": {
+            "active": { "const": true },
+            "faulted": { "const": false },
+            "encoded": { "$ref": "#/$defs/positive" },
+            "reliableSubmitted": { "$ref": "#/$defs/count" },
+            "auxiliarySubmitted": { "$ref": "#/$defs/count" },
+            "dropped": { "$ref": "#/$defs/count" },
+            "pending": { "$ref": "#/$defs/count" }
+          }
+        }
+      }
+    }
+  }
+}

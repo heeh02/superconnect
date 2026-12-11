@@ -1,0 +1,136 @@
+{
+  "contract": "superconnect.commercial-runtime-sdk-package-set.v2",
+  "source": {
+    "gitSha": "86b7705f12707df4830b08c85f523069268a0bd6",
+    "cargoLockSha256": "a1bee101297436b121d9ddfe88ab7dc29ec22029447477dd9cae280e0251ebe9",
+    "headerSha256": "51f0ddf1217bfcd712f8fe20f198b5cf33f652ce88e73d34318216e0576e4881",
+    "clean": true
+  },
+  "abi": {
+    "version": 1,
+    "runtimeContract": "COMMERCIAL-RUNTIME-v1",
+    "runtimeContractsBySdk": {
+      "1.0.0": "COMMERCIAL-RUNTIME-v1",
+      "1.1.0": "COMMERCIAL-RUNTIME-v2",
+      "1.2.0": "COMMERCIAL-RUNTIME-v3",
+      "1.3.0": "COMMERCIAL-RUNTIME-v3"
+    },
+    "storeContract": "COMMERCIAL-RUNTIME-v3",
+    "directionLicenseContract": "SC-LICENSE-v2",
+    "directionSdkVersion": "1.3.0",
+    "requiredFunctions": [
+      "sc_commercial_client_perform_v1",
+      "sc_commercial_client_accept_store_submission_v1",
+      "sc_commercial_client_accept_store_finish_report_v1",
+      "sc_commercial_device_proof_signing_message_v1",
+      "sc_commercial_client_verify_cached_license_v2"
+    ]
+  },
+  "operatorConfig": {
+    "contract": "COMMERCIAL-SDK-C-v1",
+    "requiredFields": [
+      "contract",
+      "serviceOrigin",
+      "applicationId",
+      "clientTargetId",
+      "environment",
+      "sdk",
+      "trustedHostedFlowOrigins",
+      "licenseV2Trust"
+    ],
+    "injectedFields": [
+      "device"
+    ],
+    "forbiddenStaticFields": [
+      "device"
+    ],
+    "missingOrInvalid": "fail-locked"
+  },
+  "packages": [
+    {
+      "id": "apple-universal",
+      "platform": "macos",
+      "adoption": "IMPLEMENT",
+      "target": "apple-universal",
+      "buildJson": {
+        "sha256": "9595b1609e60d500d8219389eac9d81eadf0d99e6bb982f93e4fdec49c1161c3",
+        "size": 2487
+      },
+      "archive": {
+        "path": "lib/libcommercial_sdk_ffi.a",
+        "sha256": "fbe4c1373510d647778b9647445d8c78a29e278b867802e88d1326fd423ff0c7",
+        "size": 67211168
+      },
+      "header": {
+        "path": "include/commercial_sdk.h",
+        "sha256": "51f0ddf1217bfcd712f8fe20f198b5cf33f652ce88e73d34318216e0576e4881",
+        "size": 3636
+      },
+      "macosMinimum": "14.0",
+      "iosMinimum": null,
+      "components": [
+        {
+          "target": "aarch64-apple-darwin",
+          "archive": {
+            "path": "libcommercial_sdk_ffi.a",
+            "sha256": "2f0752d87b39fa382e832783b48d0045ebd2ac33fdfe411527c42722d6e4d9ac",
+            "size": 33383464
+          }
+        },
+        {
+          "target": "x86_64-apple-darwin",
+          "archive": {
+            "path": "libcommercial_sdk_ffi.a",
+            "sha256": "bd1aa9fa099d7441f9de9a4c2f12f0bda0db0462373ae551f0e1b0fa0c5400f0",
+            "size": 33827656
+          }
+        }
+      ],
+      "requiredNativeToolFields": [],
+      "nativeToolValues": {}
+    },
+    {
+      "id": "android-arm64",
+      "platform": "android",
+      "adoption": "IMPLEMENT",
+      "target": "aarch64-linux-android",
+      "buildJson": {
+        "sha256": "4f6bfb94bfe0f20617fa4ac69c16ce3b872663c166b989af31596c5a3b49b668",
+        "size": 2902
+      },
+      "archive": {
+        "path": "lib/libcommercial_sdk_ffi.a",
+        "sha256": "0b66fe9bb4036ec717e90d49c5abb05c5645fdf8f1215bde763e39b82eb472a4",
+        "size": 45760790
+      },
+      "header": {
+        "path": "include/commercial_sdk.h",
+        "sha256": "51f0ddf1217bfcd712f8fe20f198b5cf33f652ce88e73d34318216e0576e4881",
+        "size": 3636
+      },
+      "macosMinimum": null,
+      "iosMinimum": null,
+      "components": [
+        {
+          "target": "aarch64-linux-android",
+          "archive": {
+            "path": "libcommercial_sdk_ffi.a",
+            "sha256": "0b66fe9bb4036ec717e90d49c5abb05c5645fdf8f1215bde763e39b82eb472a4",
+            "size": 45760790
+          }
+        }
+      ],
+      "requiredNativeToolFields": [
+        "androidMinSdk",
+        "ndkVersion",
+        "ndkSourcePropertiesSha256",
+        "compiler",
+        "archiver"
+      ],
+      "nativeToolValues": {
+        "androidMinSdk": 24,
+        "ndkVersion": "27.2.12479018"
+      }
+    }
+  ]
+}

@@ -1,17 +1,26 @@
 import { ConnectionStatus } from '../../models/ConnectionStatus';
 import { StreamInfo } from '../../models/StreamInfo';
+import type { ReceiverPresentationFact } from '../../presentation/ReceiverPresentationTypes';
+import type { ReceiverProgressSnapshot } from './ReceiverProgress';
+import type { InputSender } from '../../input/Sender';
 
-// ConnectionEngine — role-agnostic "what a live link DOES", the ArkTS analog of Mac's
-// ConnectionEngine protocol. ReceiverConnection (real today) and HostConnection (future
-// stub) both implement it, so the ConnectionManager is role-agnostic and the symmetric
-// future is a one-line factory flip in app/AppEnvironment.ets.
+// Platform engine seam consumed by ConnectionManager. The shipping Harmony composition has one
+// real implementation: ReceiverConnection. A future source implementation must supply actual
+// capture, encode, and client-transport drivers before it can enter the product graph.
 export interface ConnectionEngine {
   start(): void;
-  stop(): void;
-  // Raw byte sink for this link (receiver: input frames; host: video frames). The
-  // ConnectionManager builds the InputSender from this so it shares the engine's transport.
-  frameSink(): (bytes: Uint8Array) => void;
+  stop(): Promise<void>;
+  /** Receiver-owned semantic input sender; no raw video byte sink crosses this interface. */
+  inputSender(): InputSender;
+  /** UI produces only local intent; the role's Rust owner decides the resulting ownership state. */
+  setInputCaptureEnabled(enabled: boolean, reason: string): void;
   onStatus?: (s: ConnectionStatus) => void;
   onStreamInfo?: (info: StreamInfo) => void;
   onLog?: (msg: string) => void;
+  /** Paid pro-mode (video_config.lowLatency) → drives the UI local-ink overlay (更跟手). */
+  onLowLatency?: (on: boolean) => void;
+  /** Presentation-only observation of typed driver facts; never consumed by a driver. */
+  onPresentation?: (fact: ReceiverPresentationFact) => void;
+  /** Pull snapshot from the portable progress reducer; the UI never drives media from it. */
+  onReceiverProgress?: (snapshot: ReceiverProgressSnapshot) => void;
 }

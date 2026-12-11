@@ -1,0 +1,53 @@
+{
+  "contract": "superconnect.harmony-listing-media-authority.v1",
+  "schemaVersion": 1,
+  "status": "BLOCKED",
+  "scope": "appgallery-harmonyos-listing-media",
+  "accessedAtUtc": "2026-08-25T01:44:23Z",
+  "officialSources": [
+    {
+      "url": "https://developer.huawei.com/consumer/en/appgallery/",
+      "title": "AppGallery (app distribution platform)",
+      "lastUpdated": null,
+      "observation": "CONFIRMED_WORKFLOW_ONLY",
+      "supports": "AppGallery basic information is localized and includes screenshots; no exact current media table was exposed in the public page."
+    },
+    {
+      "url": "https://developer.huawei.com/consumer/en/doc/app/agc-help-releaseharmony-0000001933963166",
+      "title": "Releasing an App (APP)",
+      "lastUpdated": "2025-07-29",
+      "observation": "CONFIRMED_WORKFLOW_ONLY",
+      "supports": "The current HarmonyOS release workflow includes localized introduction, features, and assets and links to a visual-assets specification; the exact table was not publicly retrievable for this audit."
+    },
+    {
+      "url": "https://developer.huawei.com/consumer/en/doc/distribution/app/50104",
+      "title": "AppGallery Review Guidelines",
+      "lastUpdated": "2023-11-09",
+      "observation": "POLICY_REFERENCE_ONLY",
+      "supports": "The official policy center links to visual-asset specifications but does not expose current numeric media requirements in the indexed content."
+    }
+  ],
+  "exactSpecifications": {
+    "status": "BLOCKED",
+    "reasonCode": "official-exact-media-specification-not-publicly-verifiable",
+    "screenshots": {
+      "minimumCount": null,
+      "maximumCount": null,
+      "allowedDimensionsPixels": null,
+      "allowedFormats": null,
+      "maximumBytes": null
+    },
+    "icon": {
+      "required": null,
+      "allowedDimensionsPixels": null,
+      "allowedFormats": null,
+      "maximumBytes": null
+    }
+  },
+  "prohibitedFallbacks": [
+    "third-party-size-summary",
+    "historical-console-memory",
+    "guessed-dimensions",
+    "scaled-placeholder-media"
+  ]
+}

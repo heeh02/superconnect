@@ -1,0 +1,26 @@
+# The repository currently has one GitHub owner. These entries make path ownership explicit now;
+# add independent platform/security reviewers in repository settings before enabling stable merge.
+* @heeh02
+
+/core/ @heeh02
+/transport/ @heeh02
+/linux/ @heeh02
+/proto/ @heeh02
+/shared/ @heeh02
+/mac/ @heeh02
+/harmony/ @heeh02
+/android/ @heeh02
+/windows/ @heeh02
+/ipados/ @heeh02
+/ui/ @heeh02
+/architecture/ @heeh02
+/qa/ @heeh02
+/tools/ @heeh02
+/.github/ @heeh02
+/docs/ @heeh02
+/commercial/ @heeh02
+/services/licensing/ @heeh02
+/release/ @heeh02
+/release/submission/mac-harmony/privacy-support/ @heeh02
+/AGENTS.md @heeh02
+/CONTRIBUTING.md @heeh02

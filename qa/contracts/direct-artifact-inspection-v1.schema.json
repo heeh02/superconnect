@@ -1,0 +1,598 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.local/contracts/direct-artifact-inspection-v1.schema.json",
+  "title": "Superconnect Direct artifact inspection receipt v1",
+  "description": "Immutable facts emitted by a platform-native Direct artifact inspector. Formal admission additionally reruns the exact pinned inspector; fixture receipts are host-test data only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "evidenceClass",
+    "source",
+    "platform",
+    "product",
+    "compatibility",
+    "runtime",
+    "artifact",
+    "packageBinding",
+    "signing",
+    "inspector"
+  ],
+  "properties": {
+    "contract": {
+      "const": {
+        "name": "superconnect.direct-artifact-inspection",
+        "version": 1
+      }
+    },
+    "evidenceClass": {"enum": ["native", "fixture"]},
+    "source": {"$ref": "#/$defs/source"},
+    "platform": {"$ref": "#/$defs/platform"},
+    "product": {"$ref": "#/$defs/product"},
+    "compatibility": {"$ref": "#/$defs/compatibility"},
+    "runtime": {"$ref": "#/$defs/runtime"},
+    "artifact": {"$ref": "#/$defs/receiptArtifact"},
+    "packageBinding": {"$ref": "#/$defs/packageBinding"},
+    "signing": {"$ref": "#/$defs/receiptSigning"},
+    "inspector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "implementationSha256"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"},
+        "version": {"const": "1"},
+        "implementationSha256": {"$ref": "#/$defs/nonzeroSha256"}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["evidenceClass"],
+        "properties": {"evidenceClass": {"const": "native"}}
+      },
+      "then": {
+        "properties": {
+          "inspector": {
+            "properties": {
+              "id": {
+                "pattern": "^official-(macos|windows|android)-direct-reinspection-v1$"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["evidenceClass"],
+        "properties": {"evidenceClass": {"const": "fixture"}}
+      },
+      "then": {
+        "properties": {
+          "signing": {
+            "properties": {"updateSignature": {"type": "null"}}
+          },
+          "inspector": {
+            "properties": {
+              "id": {
+                "pattern": "^fixture-(macos|windows|android)-direct-reinspection-v1$"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["evidenceClass", "platform"],
+        "properties": {
+          "evidenceClass": {"const": "native"},
+          "platform": {
+            "required": ["name"],
+            "properties": {"name": {"enum": ["macos", "windows"]}}
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "signing": {
+            "properties": {"updateSignature": {"$ref": "#/$defs/updateSignature"}}
+          },
+          "inspector": {
+            "properties": {
+              "id": {
+                "pattern": "^official-(macos|windows)-direct-reinspection-v1$"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["platform"],
+        "properties": {
+          "platform": {
+            "required": ["name"],
+            "properties": {"name": {"const": "macos"}}
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "artifact": {"properties": {"format": {"const": "sparkle-archive"}}},
+          "packageBinding": {
+            "properties": {
+              "relation": {"const": "sparkle-archive-to-app"},
+              "payload": {
+                "properties": {
+                  "member": {"const": "Superconnect.app"},
+                  "kind": {"const": "app-bundle"}
+                }
+              }
+            }
+          },
+          "signing": {"properties": {"scheme": {"const": "codesign"}}},
+          "inspector": {
+            "properties": {
+              "id": {
+                "enum": [
+                  "official-macos-direct-reinspection-v1",
+                  "fixture-macos-direct-reinspection-v1"
+                ]
+              }
+            }
+          },
+          "runtime": {
+            "properties": {
+              "kind": {"const": "macos-commercial-direct-files"},
+              "licenseConfig": {
+                "properties": {
+                  "file": {"pattern": "^runtime/macos/commercial-license-config-[0-9a-f]{64}\\.json$"}
+                }
+              },
+              "runtimeConfig": {
+                "properties": {
+                  "file": {"pattern": "^runtime/macos/commercial-runtime-config-[0-9a-f]{64}\\.json$"}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["platform"],
+        "properties": {
+          "platform": {
+            "required": ["name"],
+            "properties": {"name": {"const": "windows"}}
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "artifact": {"properties": {"format": {"const": "nsis-installer"}}},
+          "packageBinding": {
+            "properties": {
+              "relation": {"const": "nsis-installer-to-executable"},
+              "payload": {
+                "properties": {
+                  "member": {"const": "superconnect.exe"},
+                  "kind": {"const": "pe-executable"}
+                }
+              }
+            }
+          },
+          "signing": {"properties": {"scheme": {"const": "authenticode"}}},
+          "inspector": {
+            "properties": {
+              "id": {
+                "enum": [
+                  "official-windows-direct-reinspection-v1",
+                  "fixture-windows-direct-reinspection-v1"
+                ]
+              }
+            }
+          },
+          "runtime": {
+            "properties": {
+              "kind": {"const": "windows-commercial-runtime-files"},
+              "config": {
+                "properties": {
+                  "file": {"pattern": "^runtime/windows/commercial-runtime-config-[0-9a-f]{64}\\.json$"}
+                }
+              },
+              "trust": {
+                "properties": {
+                  "file": {"pattern": "^runtime/windows/commercial-runtime-trust-config-[0-9a-f]{64}\\.json$"}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["platform"],
+        "properties": {
+          "platform": {
+            "required": ["name"],
+            "properties": {"name": {"const": "android"}}
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "artifact": {"properties": {"format": {"const": "android-apk"}}},
+          "packageBinding": {
+            "properties": {
+              "relation": {"const": "apk-to-installed-package"},
+              "payload": {
+                "properties": {
+                  "member": {"const": "com.superconnect.receiver"},
+                  "kind": {"const": "installed-package"}
+                }
+              }
+            }
+          },
+          "signing": {
+            "properties": {
+              "scheme": {"const": "android-apk"},
+              "updateSignature": {"type": "null"}
+            }
+          },
+          "inspector": {
+            "properties": {
+              "id": {
+                "enum": [
+                  "official-android-direct-reinspection-v1",
+                  "fixture-android-direct-reinspection-v1"
+                ]
+              }
+            }
+          },
+          "runtime": {
+            "properties": {
+              "kind": {"const": "android-commercial-direct-inputs"},
+              "runtimeConfig": {
+                "properties": {
+                  "file": {"pattern": "^runtime/android/commercial-runtime-config-[0-9a-f]{64}\\.json$"}
+                }
+              },
+              "resources": {
+                "properties": {
+                  "file": {"pattern": "^runtime/android/compiled-runtime-resources-[0-9a-f]{64}\\.json$"}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:+-]*$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "nonzeroSha256": {
+      "type": "string",
+      "pattern": "^(?!0{64}$)[0-9a-f]{64}$"
+    },
+    "gitObject": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+    },
+    "relativePath": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(\\/|$))(?!.*//)(?!.*(^|/)\\.(\\/|$))[^\\s]+$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gitSha", "gitTree", "dirty", "checkout"],
+      "properties": {
+        "gitSha": {"$ref": "#/$defs/gitObject"},
+        "gitTree": {"$ref": "#/$defs/gitObject"},
+        "dirty": {"const": false},
+        "checkout": {"const": "clean"}
+      }
+    },
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["edition", "roles", "capabilities", "productMarkers"],
+      "properties": {
+        "edition": {"const": "standard"},
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"enum": ["receiver", "sender"]}
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/identifier"}
+        },
+        "productMarkers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/identifier"}
+        }
+      }
+    },
+    "coreAbi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "variant", "identity"],
+      "properties": {
+        "target": {"$ref": "#/$defs/identifier"},
+        "variant": {"const": "full"},
+        "identity": {"type": "string", "pattern": "^[0-9a-f]{16}$"}
+      }
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["companionCompatibilityId", "coreAbi", "secureConnection", "protocol", "coreAbis"],
+      "properties": {
+        "companionCompatibilityId": {"$ref": "#/$defs/identifier"},
+        "coreAbi": {"const": 1},
+        "secureConnection": {"const": "SC-SECURE-CONNECTION-v1"},
+        "protocol": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["frame", "auth", "record", "capability"],
+          "properties": {
+            "frame": {"const": 1},
+            "auth": {"const": "SC-AUTH-v1"},
+            "record": {"const": "SC-RECORD-v1"},
+            "capability": {"const": 1}
+          }
+        },
+        "coreAbis": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/coreAbi"}
+        }
+      }
+    },
+    "installedIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "version", "build"],
+      "properties": {
+        "kind": {"enum": ["bundle-id", "executable-name", "package-name"]},
+        "id": {"$ref": "#/$defs/identifier"},
+        "version": {"$ref": "#/$defs/identifier"},
+        "build": {"$ref": "#/$defs/identifier"}
+      }
+    },
+    "updater": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["family", "version", "feedFormat", "packageFormat", "installer"],
+      "properties": {
+        "family": {"enum": ["sparkle", "winsparkle", "android-package-installer"]},
+        "version": {"$ref": "#/$defs/identifier"},
+        "feedFormat": {"enum": ["sparkle-appcast-rss-v2", "winsparkle-appcast-rss-v2", "android-direct-update-json-v1"]},
+        "packageFormat": {"enum": ["sparkle-archive", "nsis-installer", "android-apk"]},
+        "installer": {"$ref": "#/$defs/identifier"}
+      }
+    },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "architectures", "nativeVersion", "nativeBuild", "installedIdentity", "updater"],
+      "properties": {
+        "name": {"enum": ["macos", "windows", "android"]},
+        "architectures": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/identifier"}
+        },
+        "nativeVersion": {"$ref": "#/$defs/identifier"},
+        "nativeBuild": {"$ref": "#/$defs/identifier"},
+        "installedIdentity": {"$ref": "#/$defs/installedIdentity"},
+        "updater": {"$ref": "#/$defs/updater"}
+      },
+      "allOf": [
+        {
+          "if": {"required": ["name"], "properties": {"name": {"const": "macos"}}},
+          "then": {
+            "properties": {
+              "architectures": {"const": ["arm64", "x86_64"]},
+              "nativeBuild": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+){0,2}$"},
+              "installedIdentity": {
+                "properties": {
+                  "kind": {"const": "bundle-id"},
+                  "id": {"const": "com.superconnect.mac"}
+                }
+              },
+              "updater": {
+                "properties": {
+                  "family": {"const": "sparkle"},
+                  "version": {"const": "2.9.6"},
+                  "feedFormat": {"const": "sparkle-appcast-rss-v2"},
+                  "packageFormat": {"const": "sparkle-archive"},
+                  "installer": {"const": "Sparkle"}
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {"required": ["name"], "properties": {"name": {"const": "windows"}}},
+          "then": {
+            "properties": {
+              "architectures": {"const": ["x64"]},
+              "nativeBuild": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+){0,3}$"},
+              "installedIdentity": {
+                "properties": {
+                  "kind": {"const": "executable-name"},
+                  "id": {"const": "superconnect.exe"}
+                }
+              },
+              "updater": {
+                "properties": {
+                  "family": {"const": "winsparkle"},
+                  "version": {"const": "0.9.4"},
+                  "feedFormat": {"const": "winsparkle-appcast-rss-v2"},
+                  "packageFormat": {"const": "nsis-installer"},
+                  "installer": {"const": "NSIS-3.12"}
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {"required": ["name"], "properties": {"name": {"const": "android"}}},
+          "then": {
+            "properties": {
+              "architectures": {"const": ["arm64-v8a"]},
+              "nativeBuild": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+              "installedIdentity": {
+                "properties": {
+                  "kind": {"const": "package-name"},
+                  "id": {"const": "com.superconnect.receiver"}
+                }
+              },
+              "updater": {
+                "properties": {
+                  "family": {"const": "android-package-installer"},
+                  "version": {"const": "platform"},
+                  "feedFormat": {"const": "android-direct-update-json-v1"},
+                  "packageFormat": {"const": "android-apk"},
+                  "installer": {"const": "AndroidPackageInstaller"}
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "runtimeFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "kind", "sha256", "sizeBytes", "selection"],
+      "properties": {
+        "file": {"$ref": "#/$defs/relativePath"},
+        "kind": {"const": "file"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "sizeBytes": {"type": "integer", "minimum": 1},
+        "selection": {"const": "standard-public"}
+      }
+    },
+    "runtime": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "licenseConfig", "runtimeConfig"],
+          "properties": {
+            "kind": {"const": "macos-commercial-direct-files"},
+            "licenseConfig": {"$ref": "#/$defs/runtimeFile"},
+            "runtimeConfig": {"$ref": "#/$defs/runtimeFile"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "config", "trust"],
+          "properties": {
+            "kind": {"const": "windows-commercial-runtime-files"},
+            "config": {"$ref": "#/$defs/runtimeFile"},
+            "trust": {"$ref": "#/$defs/runtimeFile"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "runtimeConfig", "resources"],
+          "properties": {
+            "kind": {"const": "android-commercial-direct-inputs"},
+            "runtimeConfig": {"$ref": "#/$defs/runtimeFile"},
+            "resources": {"$ref": "#/$defs/runtimeFile"}
+          }
+        }
+      ]
+    },
+    "receiptArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "kind", "format", "sha256", "sizeBytes"],
+      "properties": {
+        "file": {"$ref": "#/$defs/relativePath"},
+        "kind": {"const": "file"},
+        "format": {"enum": ["sparkle-archive", "nsis-installer", "android-apk"]},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "sizeBytes": {"type": "integer", "minimum": 1}
+      }
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["member", "kind", "sha256", "sizeBytes"],
+      "properties": {
+        "member": {"$ref": "#/$defs/relativePath"},
+        "kind": {"enum": ["app-bundle", "pe-executable", "installed-package"]},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "sizeBytes": {"type": "integer", "minimum": 1}
+      }
+    },
+    "packageBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["relation", "payload"],
+      "properties": {
+        "relation": {"enum": ["sparkle-archive-to-app", "nsis-installer-to-executable", "apk-to-installed-package"]},
+        "payload": {"$ref": "#/$defs/payload"}
+      }
+    },
+    "updateSignature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "publicKeyBase64", "publicKeySha256", "value"],
+      "properties": {
+        "format": {"const": "ed25519"},
+        "publicKeyBase64": {"type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$"},
+        "publicKeySha256": {
+          "$ref": "#/$defs/nonzeroSha256",
+          "description": "SHA-256 of the decoded 32-byte Ed25519 publicKeyBase64 value."
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{86}==$"
+        }
+      }
+    },
+    "receiptSigning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scheme", "signerSha256", "updateSignature"],
+      "properties": {
+        "scheme": {"enum": ["codesign", "authenticode", "android-apk"]},
+        "signerSha256": {"$ref": "#/$defs/nonzeroSha256"},
+        "updateSignature": {
+          "oneOf": [
+            {"$ref": "#/$defs/updateSignature"},
+            {"type": "null"}
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "contract": "superconnect.mac-commercial-license-config.v1",
+  "environment": "PRODUCTION",
+  "issuer": "https://commercial.geminihe.org",
+  "audience": "com.superconnect.mac",
+  "refreshUrl": "https://commercial.geminihe.org/v1/tenants/superconnect/grants/refresh",
+  "verificationKeys": [
+    {
+      "kid": "commercial-superconnect-production-1",
+      "publicKeySEC1Base64URL": "BMDUeXxJRgRWAnLKAh348RX-HjozXhc4mALIspf0IkbUMdhGdaK__N4FoxJTekGivL2Ga1ssC4mSZf9FnnwN_WI"
+    }
+  ]
+}

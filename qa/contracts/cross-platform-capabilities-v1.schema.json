@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.invalid/contracts/cross-platform-capabilities-v1.schema.json",
+  "title": "Superconnect cross-platform capability registry v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "registryId",
+    "product",
+    "platforms",
+    "changeClasses",
+    "implementationStatuses",
+    "verificationStatuses",
+    "platformEffectMatrix",
+    "contracts"
+  ],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "registryId": {"const": "superconnect.cross-platform-capabilities.v1"},
+    "product": {"const": "standard"},
+    "platforms": {
+      "type": "array",
+      "prefixItems": [
+        {"const": "macos"},
+        {"const": "harmonyos"},
+        {"const": "android"},
+        {"const": "windows"},
+        {"const": "ipados"}
+      ],
+      "items": false
+    },
+    "changeClasses": {"type": "object", "minProperties": 4},
+    "implementationStatuses": {"type": "array", "minItems": 4, "uniqueItems": true},
+    "verificationStatuses": {"type": "array", "minItems": 7, "uniqueItems": true},
+    "platformEffectMatrix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["authority", "generator", "verificationGate"],
+      "properties": {
+        "authority": {"const": "architecture/platform-effect-matrix-v1.json"},
+        "generator": {"const": "tools/generate_platform_capability_matrix.py"},
+        "verificationGate": {"const": "tools/generate_platform_capability_matrix.py"}
+      }
+    },
+    "contracts": {
+      "type": "array",
+      "minItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "changeClass",
+          "ownerLane",
+          "authority",
+          "platformMatrixPointer",
+          "generator",
+          "verificationGate",
+          "releaseScope",
+          "rolloutOrder"
+        ],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "changeClass": {"type": "string", "minLength": 1},
+          "ownerLane": {"type": "string", "minLength": 1},
+          "authority": {"type": "string", "pattern": "^[^/]"},
+          "platformMatrixPointer": {"type": "string", "pattern": "^/"},
+          "generator": {"type": "string", "pattern": "^tools/"},
+          "verificationGate": {"type": "string", "pattern": "^tools/"},
+          "releaseScope": {"type": "string", "minLength": 1},
+          "rolloutOrder": {
+            "type": "array",
+            "minItems": 5,
+            "maxItems": 5,
+            "uniqueItems": true,
+            "items": {"enum": ["macos", "harmonyos", "android", "windows", "ipados"]}
+          }
+        }
+      }
+    }
+  }
+}

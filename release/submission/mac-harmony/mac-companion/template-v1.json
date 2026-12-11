@@ -1,0 +1,62 @@
+{
+  "$schema": "schema-v1.json",
+  "schemaVersion": 1,
+  "kind": "superconnect.mac-harmony.mac-companion-submission",
+  "status": "TEMPLATE",
+  "source": {
+    "gitSha": null
+  },
+  "app": {
+    "bundleId": "com.superconnect.mac",
+    "version": null,
+    "build": null
+  },
+  "artifact": {
+    "zipFile": null,
+    "sha256": null,
+    "sizeBytes": null,
+    "developerIdLeafSha256": null,
+    "notary": {
+      "status": null,
+      "submissionId": null
+    },
+    "stapled": null,
+    "gatekeeperAccepted": null
+  },
+  "distribution": {
+    "downloadUrl": null,
+    "privacyUrl": null,
+    "supportUrl": null,
+    "publicationPolicy": {
+      "mode": "create-only",
+      "objectKey": null,
+      "replaceExisting": false,
+      "onConflict": "fail-closed"
+    },
+    "update": {
+      "channel": "stable",
+      "publicationMode": "create-only",
+      "replaceExisting": false,
+      "onConflict": "fail-closed",
+      "metadataFile": null,
+      "metadataSha256": null,
+      "metadataSizeBytes": null,
+      "metadataUrl": null
+    },
+    "rollback": {
+      "strategy": null,
+      "trigger": null,
+      "replaceExisting": false,
+      "retainFailedArtifact": true,
+      "previous": null
+    },
+    "externalEvidence": {
+      "downloadReachability": "NOT_EXECUTED",
+      "privacyReachability": "NOT_EXECUTED",
+      "supportReachability": "NOT_EXECUTED",
+      "updateReachability": "NOT_EXECUTED",
+      "createOnlyProviderReceipt": "NOT_EXECUTED",
+      "rollbackDrill": "NOT_EXECUTED"
+    }
+  }
+}

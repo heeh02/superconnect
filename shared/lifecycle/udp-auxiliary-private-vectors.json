@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "name": "worker-ready-publishes-port",
+      "events": [
+        { "type": "start", "generation": 1 },
+        { "type": "workerReady", "generation": 1, "adapterId": 10, "port": 8890 }
+      ],
+      "expectedActions": ["startWorker:1", "publishPort:8890"],
+      "expectedState": "workerReady",
+      "expectedGeneration": 1,
+      "expectedAdvertisedPort": 8890
+    },
+    {
+      "name": "stop-invalidates-late-worker",
+      "events": [
+        { "type": "start", "generation": 1 },
+        { "type": "stop", "generation": 2 },
+        { "type": "workerReady", "generation": 1, "adapterId": 10, "port": 8890 }
+      ],
+      "expectedActions": ["startWorker:1", "publishPort:0", "stopAdapter:10"],
+      "expectedState": "disabled",
+      "expectedGeneration": 2,
+      "expectedAdvertisedPort": 0
+    },
+    {
+      "name": "worker-failure-starts-fallback",
+      "events": [
+        { "type": "start", "generation": 3 },
+        { "type": "workerFailed", "generation": 3, "adapterId": 20 },
+        { "type": "fallbackReady", "generation": 3, "adapterId": 21, "port": 8892 }
+      ],
+      "expectedActions": ["startWorker:3", "stopAdapter:20", "startFallback:3:0", "publishPort:8892"],
+      "expectedState": "fallbackReady",
+      "expectedGeneration": 3,
+      "expectedAdvertisedPort": 8892
+    },
+    {
+      "name": "worker-timeout-invalidates-late-ready",
+      "events": [
+        { "type": "start", "generation": 4 },
+        { "type": "workerTimedOut", "generation": 4, "adapterId": 30 },
+        { "type": "workerReady", "generation": 4, "adapterId": 30, "port": 8890 },
+        { "type": "fallbackReady", "generation": 4, "adapterId": 31, "port": 8891 }
+      ],
+      "expectedActions": ["startWorker:4", "stopAdapter:30", "startFallback:4:0", "stopAdapter:30", "publishPort:8891"],
+      "expectedState": "fallbackReady",
+      "expectedGeneration": 4,
+      "expectedAdvertisedPort": 8891
+    },
+    {
+      "name": "runtime-fallback-keeps-advertised-port",
+      "events": [
+        { "type": "start", "generation": 5 },
+        { "type": "workerReady", "generation": 5, "adapterId": 40, "port": 8890 },
+        { "type": "runtimeFailed", "generation": 5, "adapterId": 40 },
+        { "type": "fallbackReady", "generation": 5, "adapterId": 41, "port": 8890 }
+      ],
+      "expectedActions": ["startWorker:5", "publishPort:8890", "startFallback:5:8890"],
+      "expectedState": "fallbackReady",
+      "expectedGeneration": 5,
+      "expectedAdvertisedPort": 8890
+    },
+    {
+      "name": "runtime-fallback-port-mismatch-renegotiates",
+      "events": [
+        { "type": "start", "generation": 6 },
+        { "type": "workerReady", "generation": 6, "adapterId": 50, "port": 8890 },
+        { "type": "runtimeFailed", "generation": 6, "adapterId": 50 },
+        { "type": "fallbackReady", "generation": 6, "adapterId": 51, "port": 8891 }
+      ],
+      "expectedActions": ["startWorker:6", "publishPort:8890", "startFallback:6:8890", "stopAdapter:51", "publishPort:0", "renegotiateTcp"],
+      "expectedState": "failed",
+      "expectedGeneration": 6,
+      "expectedAdvertisedPort": 0
+    },
+    {
+      "name": "runtime-fallback-failure-renegotiates",
+      "events": [
+        { "type": "start", "generation": 7 },
+        { "type": "workerReady", "generation": 7, "adapterId": 60, "port": 8893 },
+        { "type": "runtimeFailed", "generation": 7, "adapterId": 60 },
+        { "type": "fallbackFailed", "generation": 7, "adapterId": 61 }
+      ],
+      "expectedActions": ["startWorker:7", "publishPort:8893", "startFallback:7:8893", "stopAdapter:61", "publishPort:0", "renegotiateTcp"],
+      "expectedState": "failed",
+      "expectedGeneration": 7,
+      "expectedAdvertisedPort": 0
+    },
+    {
+      "name": "stale-failure-cannot-start-second-fallback",
+      "events": [
+        { "type": "start", "generation": 8 },
+        { "type": "workerFailed", "generation": 8, "adapterId": 70 },
+        { "type": "workerFailed", "generation": 8, "adapterId": 70 },
+        { "type": "fallbackReady", "generation": 8, "adapterId": 71, "port": 8894 }
+      ],
+      "expectedActions": ["startWorker:8", "stopAdapter:70", "startFallback:8:0", "stopAdapter:70", "publishPort:8894"],
+      "expectedState": "fallbackReady",
+      "expectedGeneration": 8,
+      "expectedAdvertisedPort": 8894
+    },
+    {
+      "name": "stop-ready-adapter-closes-and-unpublishes",
+      "events": [
+        { "type": "start", "generation": 9 },
+        { "type": "workerReady", "generation": 9, "adapterId": 80, "port": 8895 },
+        { "type": "stop", "generation": 10 }
+      ],
+      "expectedActions": ["startWorker:9", "publishPort:8895", "stopAdapter:80", "publishPort:0"],
+      "expectedState": "disabled",
+      "expectedGeneration": 10,
+      "expectedAdvertisedPort": 0
+    }
+  ]
+}

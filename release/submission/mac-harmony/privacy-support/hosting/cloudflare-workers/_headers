@@ -1,0 +1,10 @@
+/*
+  Cache-Control: no-transform, public, max-age=300
+  Content-Security-Policy: default-src 'self'; base-uri 'none'; connect-src 'none'; font-src 'none'; form-action 'none'; frame-ancestors 'none'; img-src 'self'; object-src 'none'; script-src 'none'; style-src 'self'; upgrade-insecure-requests
+  Permissions-Policy: camera=(), geolocation=(), microphone=(), payment=(), usb=()
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+
+https://superconnect-site.905125650.workers.dev/*
+  X-Robots-Tag: noindex, nofollow, noarchive

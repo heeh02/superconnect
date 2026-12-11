@@ -3,7 +3,7 @@
   "buildOption": {
     "externalNativeOptions": {
       "path": "./src/main/cpp/CMakeLists.txt",
-      "arguments": "",
+      "arguments": "-DOHOS_STL=c++_static",
       "cppFlags": "",
       "abiFilters": ["arm64-v8a"]
     },
@@ -30,10 +30,23 @@
   ],
   "targets": [
     {
-      "name": "default"
-    },
-    {
-      "name": "ohosTest",
+      "name": "default",
+      "source": {
+        "sourceRoots": ["./src/standard"]
+      },
+      "config": {
+        "buildOption": {
+          "sourceOption": {
+            // Optional low-latency receive is part of the one paid standard product.
+            "workers": [
+              "./src/standard/ets/workers/UdpVideoWorker.ets"
+            ]
+          }
+        }
+      },
+      "output": {
+        "artifactName": "superconnect-standard"
+      }
     }
   ]
 }

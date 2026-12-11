@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Superconnect</string>
+    <string name="standard_control_accessibility_description">仅用于已授权的 Superconnect root 内部控制测试</string>
+</resources>

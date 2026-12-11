@@ -1,0 +1,104 @@
+{
+  "artifacts": [
+    {
+      "build": "3",
+      "bundleId": "com.superconnect.tablet",
+      "capabilities": [
+        "tcp-receiver"
+      ],
+      "edition": "free",
+      "file": "artifacts/harmony-free.bin",
+      "kind": "file",
+      "name": "harmony-free",
+      "platform": "harmonyos",
+      "privateMarkers": [],
+      "roles": [
+        "receiver"
+      ],
+      "sha256": "d923c07580690e8590781b912eedab3eb4ef27044072b090c353f21d415bac35",
+      "version": "0.2.1"
+    },
+    {
+      "build": "3",
+      "bundleId": "com.superconnect.tablet.vip",
+      "capabilities": [
+        "tcp-receiver",
+        "udp-receiver"
+      ],
+      "edition": "vip",
+      "file": "artifacts/harmony-vip.bin",
+      "kind": "file",
+      "name": "harmony-vip",
+      "platform": "harmonyos",
+      "privateMarkers": [
+        "sc_harmony_vip_composition_v1"
+      ],
+      "roles": [
+        "receiver"
+      ],
+      "sha256": "5a3b258070dae46b93182c150825708b4f8d22645ff20ea717a9636943aef6c2",
+      "version": "0.2.1"
+    },
+    {
+      "build": "3",
+      "bundleId": "com.superconnect.free",
+      "capabilities": [
+        "tcp-source"
+      ],
+      "edition": "free",
+      "file": "artifacts/mac-free.bin",
+      "kind": "file",
+      "name": "mac-free",
+      "platform": "macos",
+      "privateMarkers": [],
+      "roles": [
+        "sender"
+      ],
+      "sha256": "cb8e612190909ed0a37b9b43e1b093ba6fdc0b80b53bd73ac5bdec1d29dcb376",
+      "version": "0.2.1"
+    },
+    {
+      "build": "3",
+      "bundleId": "com.superconnect.mac.dev-private",
+      "capabilities": [
+        "private-receiver",
+        "tcp-source"
+      ],
+      "edition": "vip",
+      "file": "artifacts/mac-vip.bin",
+      "kind": "file",
+      "name": "mac-vip",
+      "platform": "macos",
+      "privateMarkers": [
+        "sc_mac_private_receiver"
+      ],
+      "roles": [
+        "receiver",
+        "sender"
+      ],
+      "sha256": "ad9ac9f7b1c1410c6ddd100c63ae63fa23281a110af9bc56eae03d7855d15872",
+      "version": "0.2.1"
+    }
+  ],
+  "compatibility": {
+    "companionCompatibilityId": "sc-core1-frame1-auth1-cap1",
+    "coreAbi": 1,
+    "protocol": {
+      "auth": "SC-AUTH-v1",
+      "capability": 1,
+      "frame": 1
+    }
+  },
+  "contract": {
+    "name": "superconnect.release-manifest",
+    "version": 1
+  },
+  "release": {
+    "build": "3",
+    "createdAtUtc": "2026-08-11T00:00:00Z",
+    "dirty": false,
+    "gitSha": "1111111111111111111111111111111111111111",
+    "id": "fixture-release-1",
+    "version": "0.2.1"
+  }
+}

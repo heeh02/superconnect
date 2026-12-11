@@ -3,6 +3,14 @@
     {
       "name": "start_window_background",
       "value": "#FFFFFF"
+    },
+    {
+      "name": "px_canvas",
+      "value": "#F7F4EF"
+    },
+    {
+      "name": "px_surface",
+      "value": "#FFFCF8"
     }
   ]
 }

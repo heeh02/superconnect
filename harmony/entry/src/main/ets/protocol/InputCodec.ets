@@ -1,8 +1,5 @@
-/**
- * Superconnect INPUT event codec — ArkTS (HarmonyOS).
- * Encodes the fixed 44-byte little-endian record (proto/protocol.md §5).
- * Must match mac InputCodec.swift (golden vector proto/vectors.json `inputVectors`).
- */
+/** Active Harmony INPUT encoder. The 44-byte record is produced by the Rust v1 C ABI. */
+import { coreEncodeInput } from './CoreWireRuntime';
 
 export enum InputType {
   TouchDown = 0,
@@ -28,40 +25,38 @@ export interface InputEvent {
   buttons: number;
   flags: number;
   timestampMs: number;
-  x: number;        // normalized [0,1]
-  y: number;        // normalized [0,1]
-  pressure: number; // [0,1]
-  tiltX: number;    // stylus tilt, degrees [-90,90]
+  x: number;
+  y: number;
+  pressure: number;
+  tiltX: number;
   tiltY: number;
   scrollX: number;
   scrollY: number;
   keyCode: number;
   pointerId: number;
+  historical?: boolean;
 }
 
 export const INPUT_RECORD_SIZE: number = 44;
 
-export function encodeInput(e: InputEvent): Uint8Array {
-  const buf: ArrayBuffer = new ArrayBuffer(INPUT_RECORD_SIZE);
-  const dv: DataView = new DataView(buf);
-  let o: number = 0;
-  dv.setUint8(o, e.type & 0xff); o += 1;
-  dv.setUint8(o, e.tool & 0xff); o += 1;
-  dv.setUint8(o, e.buttons & 0xff); o += 1;
-  dv.setUint8(o, e.flags & 0xff); o += 1;
-  // u64 LE timestamp via two u32 halves (avoids BigInt in ArkTS).
-  const lo: number = e.timestampMs >>> 0;
-  const hi: number = Math.floor(e.timestampMs / 0x100000000) >>> 0;
-  dv.setUint32(o, lo, true); o += 4;
-  dv.setUint32(o, hi, true); o += 4;
-  dv.setFloat32(o, e.x, true); o += 4;
-  dv.setFloat32(o, e.y, true); o += 4;
-  dv.setFloat32(o, e.pressure, true); o += 4;
-  dv.setFloat32(o, e.tiltX, true); o += 4;
-  dv.setFloat32(o, e.tiltY, true); o += 4;
-  dv.setFloat32(o, e.scrollX, true); o += 4;
-  dv.setFloat32(o, e.scrollY, true); o += 4;
-  dv.setUint16(o, e.keyCode & 0xffff, true); o += 2;
-  dv.setUint16(o, e.pointerId & 0xffff, true); o += 2;
-  return new Uint8Array(buf);
+export function encodeInput(event: InputEvent): Uint8Array {
+  const integers: Uint32Array = new Uint32Array(8);
+  integers[0] = event.type;
+  integers[1] = event.tool;
+  integers[2] = event.buttons;
+  integers[3] = event.flags;
+  integers[4] = event.timestampMs >>> 0;
+  integers[5] = Math.floor(event.timestampMs / 0x100000000) >>> 0;
+  integers[6] = event.keyCode;
+  integers[7] = event.pointerId;
+  const floats: Float32Array = new Float32Array([
+    event.x,
+    event.y,
+    event.pressure,
+    event.tiltX,
+    event.tiltY,
+    event.scrollX,
+    event.scrollY,
+  ]);
+  return coreEncodeInput(integers, floats);
 }

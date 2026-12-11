@@ -1,0 +1,28 @@
+{
+  "name": "Superconnect",
+  "subtitle": "让平板成为电脑的扩展屏幕",
+  "description": "Superconnect 正式版可在同一局域网或受支持的有线连接中，将 Mac 画面发送到 HarmonyOS NEXT 平板。应用使用硬件视频解码，并可在用户授权后回传触控、键盘和手写笔输入。设备必须先配对，认证完成后的控制、视频和输入数据均受加密与重放保护。产品没有免费投屏档或订阅；安装后须一次性购买支持档或全设备互联档，购买由商店与服务端验证。当前正式验收主路径为 Mac 发送端到 HarmonyOS 接收端，其他设备方向只会在完成真机验证后加入商店说明。",
+  "keywords": "投屏,平板副屏,局域网,触控,手写笔",
+  "supportUrl": null,
+  "privacyPolicyUrl": null,
+  "accountDeletionUrl": null,
+  "price": {
+    "currency": "CNY",
+    "acquisitionModel": "zero-capability-acquisition-shell",
+    "oneTimeProducts": [
+      {"id": "supporter-6", "minorUnits": 2800},
+      {"id": "all-device-66", "minorUnits": 6800}
+    ],
+    "customRequestService": {
+      "id": "custom-request-666",
+      "minorUnits": 66600,
+      "inApp": false
+    }
+  },
+  "claims": {
+    "ultraLowLatency": false,
+    "physicalDeviceValidated": false,
+    "signedArchiveValidated": false,
+    "allDeviceDirectionsValidated": false
+  }
+}

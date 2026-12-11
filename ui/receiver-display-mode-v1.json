@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 2,
+  "contractId": "SC-RECEIVER-DISPLAY-v1",
+  "authority": "ui/receiver-display-mode-v1.json",
+  "states": {
+    "idle": {
+      "videoVisible": false,
+      "workspaceNavigationVisible": true,
+      "connectionSettingsReachable": true,
+      "inputCaptureEnabled": false,
+      "immersive": false
+    },
+    "preview": {
+      "videoVisible": true,
+      "workspaceNavigationVisible": true,
+      "connectionSettingsReachable": true,
+      "inputCaptureEnabled": false,
+      "immersive": false
+    },
+    "fullscreen": {
+      "videoVisible": true,
+      "workspaceNavigationVisible": false,
+      "connectionSettingsReachable": true,
+      "inputCaptureEnabled": true,
+      "immersive": true
+    }
+  },
+  "transitions": {
+    "firstPresentedFrame": "idle->preview",
+    "explicitEnterFullscreen": "preview->fullscreen",
+    "edgeExitOrBack": "fullscreen->preview",
+    "terminalOrDisconnect": "preview|fullscreen->idle",
+    "displayModeChangeDisconnectsSession": false
+  },
+  "experienceSemantics": {
+    "copyKeys": {
+      "navigation": ["devices", "settings", "sendThisDevice", "receiveScreen"],
+      "session": ["connect", "cancel", "stop", "disconnect", "fullscreen", "exitFullscreen", "restoreControls"],
+      "control": ["viewOnly", "available", "active", "paused", "peerNotReady"],
+      "endpoint": ["invalidAddress", "invalidPort"],
+      "capture": ["cancelled", "againStart"],
+      "internal": ["internalTesting"]
+    },
+    "rules": {
+      "mediaAndControlIndependent": true,
+      "streamingDoesNotImplyControl": true,
+      "viewOnlySendsNoInput": true,
+      "backPreservesSession": true,
+      "stopEndsSession": true,
+      "unknownPeerControlReasonIsNotExposed": true
+    },
+    "adoption": {
+      "android": {
+        "decision": "IMPLEMENT",
+        "implementationStatus": "PENDING",
+        "verificationStatus": "NOT_EXECUTED",
+        "consumerPaths": [
+          "android/app/src/main/kotlin/com/superconnect/receiver/ReceiverDisplayModeContract.generated.kt",
+          "android/app/src/main/kotlin/com/superconnect/receiver/ReceiverPresentationCopy.kt",
+          "android/app/src/standard/kotlin/com/superconnect/receiver/StandardSourceDashboardView.kt",
+          "android/app/src/standard/kotlin/com/superconnect/receiver/StandardWorkspaceChrome.kt"
+        ],
+        "reason": "Generated key and truth mapping is staged; Android receiver/source pages must keep MediaProjection and control facts separate."
+      },
+      "harmonyos": {
+        "decision": "IMPLEMENT",
+        "implementationStatus": "IMPLEMENTED",
+        "verificationStatus": "HOST_VERIFIED",
+        "consumerPaths": [
+          "harmony/entry/src/main/ets/ui/ReceiverDisplayModeContract.generated.ets",
+          "harmony/entry/src/main/ets/presentation/ReceiverPresentationCopy.ets",
+          "harmony/entry/src/main/ets/ui/ProductHome.ets",
+          "harmony/entry/src/main/ets/ui/ExperienceCopy.ets",
+          "harmony/entry/src/main/ets/ui/WindowedView.ets",
+          "harmony/entry/src/main/ets/ui/SourceSharePanel.ets",
+          "harmony/entry/src/main/ets/ui/FullscreenExitHandle.ets",
+          "harmony/entry/src/main/ets/ui/RestoreHandle.ets"
+        ],
+        "reason": "GUI native ResourceManager consumers and actual zh/en language resources are host-verified; dark-mode switching and whole-screen contrast remain OPEN; device verification is NOT_EXECUTED, and discovery/update remain OPEN."
+      },
+      "windows": {
+        "decision": "IMPLEMENT",
+        "implementationStatus": "PENDING",
+        "verificationStatus": "NOT_EXECUTED",
+        "consumerPaths": [
+          "ui/generated/windows/receiver_display_mode_contract.generated.hpp",
+          "windows/src/presentation/receiver_presentation.cpp",
+          "windows/src/presentation/receiver_session_inspector.cpp"
+        ],
+        "reason": "B reviews native copy-key consumption; existing receiver/source effects and view-only capability remain unchanged."
+      },
+      "ipados": {
+        "decision": "DEFERRED",
+        "implementationStatus": "PENDING",
+        "verificationStatus": "NOT_EXECUTED",
+        "consumerPaths": ["ui/generated/ipados/ReceiverDisplayModeContract.generated.swift"],
+        "reason": "iPadOS is inactive in this wave; retain the generated compatibility projection without requiring a product consumer or build."
+      },
+      "macos": {
+        "decision": "IMPLEMENT",
+        "implementationStatus": "PENDING",
+        "verificationStatus": "NOT_EXECUTED",
+        "consumerPaths": [
+          "mac/Sources/SuperconnectDesignSystem/ReceiverDisplayModeContract.generated.swift",
+          "mac/Sources/superconnect-app/Views/DashboardWorkspaceFlow.swift",
+          "mac/Sources/superconnect-app/Views/MacPrivateReceiverWorkspace.swift",
+          "mac/Sources/SuperconnectPrivateReverseSink/MacPrivateReceiverDashboardProjection.swift"
+        ],
+        "reason": "Generated key and truth mapping is staged; Mac native pages must consume localized keys without changing session state ownership."
+      }
+    }
+  },
+  "geometry": {
+    "defaultPreviewAspect": 1.6,
+    "previewMaxWidthFraction": 0.78,
+    "previewMaxHeightFraction": 0.72,
+    "edgeExitRevealDp": 44,
+    "edgeExitFullLabelMs": 1800,
+    "edgeExitDockDurationMs": 220,
+    "edgeExitDockedAlpha": 0.42
+  },
+  "desktopInteractiveMirror": {
+    "contractId": "SC-DESKTOP-INTERACTIVE-MIRROR-v1",
+    "enabled": true,
+    "defaultOptIn": false,
+    "macosExplicitOptInRequired": true,
+    "captureConditions": [
+      "explicitOptIn",
+      "sessionReady",
+      "recordActive",
+      "controlNegotiated",
+      "sourceConsent",
+      "osInjectionAvailable",
+      "presentedGeometryValid",
+      "focused",
+      "contentHitTest"
+    ],
+    "releaseConditions": [
+      "explicitOptInLost",
+      "sessionNotReady",
+      "recordInactive",
+      "controlNotNegotiated",
+      "sourceConsentLost",
+      "osInjectionUnavailable",
+      "presentedGeometryInvalid",
+      "focusLost",
+      "disconnect",
+      "revoked"
+    ],
+    "adoption": {
+      "android": {
+        "decision": "NO_CHANGE",
+        "implementationStatus": "NOT_APPLICABLE",
+        "verificationStatus": "NOT_APPLICABLE",
+        "reason": "Receiver Preview remains view-only; Android Source injection is a separate native consumer."
+      },
+      "harmonyos": {
+        "decision": "NO_CHANGE",
+        "implementationStatus": "NOT_APPLICABLE",
+        "verificationStatus": "NOT_APPLICABLE",
+        "reason": "Existing receiver preview/fullscreen behavior remains unchanged."
+      },
+      "windows": {
+        "decision": "IMPLEMENT",
+        "implementationStatus": "IMPLEMENTED",
+        "verificationStatus": "HOST_VERIFIED",
+        "reason": "The native Windows phone-control consumer uses explicit opt-in, the authenticated exact peer profile and resolved policy, current presented geometry and ownership completion. Host regressions pass; physical phone input remains NOT_EXECUTED."
+      },
+      "ipados": {
+        "decision": "NO_CHANGE",
+        "implementationStatus": "NOT_APPLICABLE",
+        "verificationStatus": "NOT_APPLICABLE",
+        "reason": "Existing receiver preview/fullscreen behavior remains unchanged."
+      },
+      "macos": {
+        "decision": "IMPLEMENT",
+        "implementationStatus": "IMPLEMENTED",
+        "verificationStatus": "HOST_VERIFIED",
+        "reason": "The native Mac receiver consumes current committed peer control assertions with explicit opt-in, geometry and capture-lease ownership. Host regressions pass; source assertions are not independent OS evidence and physical phone input remains NOT_EXECUTED."
+      }
+    },
+    "scopeNote": "Linux is not a maintained client in this contract and has no adoption entry."
+  },
+  "platformAdoption": {
+    "android": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED_DEVICE_REFRESH_PENDING",
+      "implementationPaths": [
+        "android/app/src/main/kotlin/com/superconnect/receiver/ReceiverDisplayModeController.kt",
+        "android/app/src/main/kotlin/com/superconnect/receiver/ReceiverDisplayChrome.kt",
+        "android/app/src/main/kotlin/com/superconnect/receiver/ReceiverDisplayModeContract.generated.kt"
+      ],
+      "hostGate": "tools/check-android-ui-status.sh",
+      "missing": [
+        "install and exercise the exact current-SHA APK on a physical Android device",
+        "capture idle wireless-settings reachability and fullscreen frame-pacing evidence"
+      ]
+    },
+    "harmonyos": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED_DEVICE_REFRESH_PENDING",
+      "implementationPaths": [
+        "harmony/entry/src/main/ets/pages/Index.ets",
+        "harmony/entry/src/main/ets/presentation/ReceiverLayout.ets",
+        "harmony/entry/src/main/ets/ui/FullscreenEdgeHandles.ets",
+        "harmony/entry/src/main/ets/ui/ReceiverDisplayModeContract.generated.ets"
+      ],
+      "hostGate": "tools/check-harmony-receiver-presentation.sh",
+      "missing": ["install and exercise the exact current-SHA HAP on a physical HarmonyOS device"]
+    },
+    "windows": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED",
+      "implementationPaths": [
+        "windows/src/presentation/receiver_layout.cpp",
+        "ui/generated/windows/receiver_display_mode_contract.generated.hpp"
+      ],
+      "hostGate": "tools/check-windows-portable.sh",
+      "missing": ["scaled preview chrome", "edge exit handle", "idle settings reachability evidence"]
+    },
+    "ipados": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED_DEVICE_REFRESH_PENDING",
+      "implementationPaths": [
+        "ui/generated/ipados/ReceiverDisplayModeContract.generated.swift",
+        "ipados/App/IPadFullscreenPresentation.swift",
+        "ipados/App/IPadReceiverPresentation.swift",
+        "ipados/App/SuperconnectIPadApp.swift",
+        "ipados/Sources/SuperconnectIPadAdapter/IPadGUIProjection.swift"
+      ],
+      "hostGate": "ipados/build-wave-email-gui-tests.sh",
+      "missing": ["install and exercise the exact current-SHA app on a physical iPad"]
+    },
+    "macos": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED",
+      "implementationPaths": [
+        "ui/generated/macos/ReceiverDisplayModeContract.generated.swift",
+        "mac/Sources/SuperconnectDesignSystem/ReceiverDisplayModeContract.generated.swift",
+        "mac/Sources/superconnect-app/Views/MacPrivateReceiverWorkspace.swift",
+        "mac/Sources/SuperconnectPrivateReverseSink/MacPrivateReceiverDashboardView.swift"
+      ],
+      "hostGate": "tools/check-mac-product-compositions.sh",
+      "missing": [
+        "physical Android-to-Mac presentation evidence"
+      ]
+    }
+  }
+}

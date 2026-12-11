@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "contractId": "SC-SECURE-CONNECTION-v1",
+  "product": "standard",
+  "portableOwner": {
+    "rustModule": "core/src/secure_connection/mod.rs",
+    "cAbi": "core/include/superconnect_secure_connection.h",
+    "wireAuthorities": ["proto/protocol.md", "proto/RECORD-SPEC.md"],
+    "sequence": [
+      "transport",
+      "hello-record-version",
+      "authentication",
+      "record-context-preparation",
+      "record-activation-completion",
+      "capability-commit",
+      "ready",
+      "streaming"
+    ],
+    "trustModes": {
+      "mutual-authentication-required": "SC-RECORD-v1 must be active before capability commit",
+      "trusted-local": "plaintext is permitted only when the connection config explicitly selects trusted-local"
+    },
+    "invariants": [
+      "untrusted Ready implies records_active",
+      "untrusted capability commit implies records_active",
+      "post-activation plaintext CONTROL VIDEO or INPUT is fatal",
+      "untrusted pre-record plaintext is limited to canonical handshake plus pre-terminal error and bye CONTROL",
+      "record replay wrong direction or wrong generation is rejected",
+      "coalesced inbound frames cross Rust to platform one at a time with a state-completion barrier",
+      "queued platform work is not a completed effect",
+      "terminal close or failure rejects inbound and application data while preserving only a pre-Record canonical error response",
+      "inbound payload owners overwrite bytes on rejection consumption and release"
+    ]
+  },
+  "platformAdoption": {
+    "macos": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED",
+      "implementationPaths": [
+        "mac/Sources/SuperconnectCore/PortableSecureConnectionRuntime.swift",
+        "mac/Sources/SuperconnectCore/PortableSecureConnectionDataPlane.swift",
+        "mac/Sources/SuperconnectCore/RustInitiatorSessionDriver.swift",
+        "mac/Sources/SuperconnectCore/Session.swift",
+        "mac/Sources/SuperconnectPrivateReverseSink/MacPrivateResponderSessionDriver.swift",
+        "mac/Sources/SuperconnectPrivateReverseSink/MacPrivateReceiverSecureIngress.swift",
+        "mac/Sources/SuperconnectPrivateReverseSink/MacPrivateReceiverConnectionRuntime.swift"
+      ],
+      "verificationGates": [
+        "mac/test-core-active.sh",
+        "tools/check-mac-product-compositions.sh"
+      ],
+      "hostGate": "tools/check-mac-product-compositions.sh"
+    },
+    "harmonyos": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "NOT_EXECUTED",
+      "implementationPaths": [
+        "harmony/entry/src/main/ets/session/CoreSecureConnectionRuntime.ets",
+        "harmony/entry/src/main/ets/session/SecureRecordMaterialOwner.ets",
+        "harmony/entry/src/main/cpp/CoreSecureConnectionNapi.cpp",
+        "harmony/entry/src/main/ets/session/SessionHandshakeDriver.ets"
+      ],
+      "verificationGates": [
+        "tools/check-harmony-core-bridge.sh",
+        "tools/check-harmony-receiver-presentation.sh"
+      ],
+      "hostGate": "tools/check-harmony-core-bridge.sh"
+    },
+    "android": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED",
+      "implementationPaths": [
+        "android/core-wire/src/AndroidSessionBridge.cpp",
+        "android/core-wire/src/AndroidSessionJni.cpp",
+        "android/app/src/main/kotlin/com/superconnect/receiver/SessionReducer.kt",
+        "android/app/src/main/kotlin/com/superconnect/receiver/SessionInboundPump.kt",
+        "android/app/src/main/kotlin/com/superconnect/receiver/SessionFinalAckWriter.kt",
+        "android/app/src/main/kotlin/com/superconnect/receiver/SecureRecordMaterialOwner.kt",
+        "android/app/src/main/kotlin/com/superconnect/receiver/Session.kt",
+        "android/app/src/main/kotlin/com/superconnect/receiver/ReceiverSessionHost.kt",
+        "android/app/src/standard/kotlin/com/superconnect/receiver/StandardSourceSessionDriver.kt",
+        "android/app/src/standard/kotlin/com/superconnect/receiver/StandardSourceSecureIngress.kt",
+        "android/app/src/standard/kotlin/com/superconnect/receiver/StandardSourceMediaWriter.kt"
+      ],
+      "verificationGates": [
+        "tools/check-android-session-active.sh",
+        "tools/check-android-standard-source-session-active.sh",
+        "tools/check-android-recovery-native-boundary.sh",
+        "tools/check-android-product-compositions.sh"
+      ],
+      "hostGate": "tools/gates/run-android-integration.sh"
+    },
+    "windows": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED",
+      "implementationPaths": [
+        "windows/src/core/rust_secure_connection.hpp",
+        "windows/src/core/rust_secure_connection.cpp",
+        "windows/src/core/receiver_session.cpp",
+        "windows/src/core/receiver_session_ingress.cpp",
+        "windows/src/core/receiver_session_effects.cpp",
+        "windows/src/core/receiver_staged_ingress.hpp",
+        "windows/src/core/receiver_staged_ingress.cpp",
+        "windows/src/win/cng_receiver_authenticator.cpp",
+        "windows/src/win/windows_receiver_server.cpp",
+        "windows/src/core/source_session.cpp",
+        "windows/src/core/source_session_auth.cpp",
+        "windows/src/core/source_session_capability.cpp",
+        "windows/src/core/source_session_ingress.cpp",
+        "windows/src/core/source_session_media.cpp",
+        "windows/src/win/windows_source_runtime_connection.cpp"
+      ],
+      "verificationGates": [
+        "tools/check-windows-portable.sh",
+        "windows/tests/product_rust_gate_fixture.cmake",
+        "windows/tests/product_composition_fixture.cmake",
+        "windows/tests/receiver_session_active_tests.cpp",
+        "windows/tests/staged_ingress_tests.cpp",
+        "windows/tests/source_session_active_tests.cpp",
+        "windows/tests/windows_source_runtime_tests.cpp"
+      ],
+      "hostGate": "tools/check-windows-portable.sh",
+      "releaseBlockers": [
+        "each frozen candidate requires its own exact-SHA MSVC product build receipt",
+        "native fixtures do not establish interactive monitor capture or physical peer acceptance",
+        "signed EXE/MSIX and final Windows device evidence have not executed"
+      ]
+    },
+    "ipados": {
+      "implementationStatus": "IMPLEMENTED",
+      "verificationStatus": "HOST_VERIFIED",
+      "implementationPaths": [
+        "ipados/Sources/SuperconnectIPadAdapter/IPadCanonicalSession.swift",
+        "ipados/Sources/SuperconnectIPadAdapter/IPadResponderSession.swift",
+        "ipados/Sources/SuperconnectIPadAdapter/IPadSessionArtifactOwner.swift",
+        "ipados/Sources/SuperconnectIPadAdapter/IPadRuntimeInterfaces.swift"
+      ],
+      "verificationGates": [
+        "tools/check-ipados-adapter.sh",
+        "tools/check-ipados-canonical-runtime.sh",
+        "tools/check-ipados-xcode-integration.sh"
+      ],
+      "hostGate": "tools/check-ipados-adapter.sh",
+      "releaseBlockers": [
+        "signed IPA and App Store profile evidence have not executed",
+        "final iPad device capture-to-presentation evidence has not executed"
+      ]
+    }
+  }
+}

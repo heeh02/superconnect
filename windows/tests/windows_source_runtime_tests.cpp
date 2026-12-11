@@ -1,0 +1,866 @@
+#include "win/windows_source_controller.hpp"
+#include "win/windows_source_runtime.hpp"
+
+#ifdef _WIN32
+
+#include <windows.h>
+#include <objbase.h>
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <iostream>
+#include <memory>
+#include <mutex>
+#include <span>
+#include <stdexcept>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using namespace std::chrono_literals;
+using superconnect::MfH264EncodedFrame;
+using superconnect::SourceSessionCallbacks;
+using superconnect::WindowsSourceCapture;
+using superconnect::WindowsSourceEndpoint;
+using superconnect::WindowsSourceFrame;
+using superconnect::WindowsSourceRuntime;
+using superconnect::WindowsSourceRuntimeConfig;
+using superconnect::WindowsSourceSessionPort;
+using superconnect::WindowsSourceShareIntent;
+using superconnect::WindowsSourceTransportCallbacks;
+using superconnect::WindowsSourceTransportIdentity;
+
+struct Harness;
+
+class FakeSourceSession final : public WindowsSourceSessionPort {
+public:
+    FakeSourceSession(
+        Harness& harness,
+        SourceSessionCallbacks callbacks,
+        std::uint64_t generation
+    );
+    ~FakeSourceSession() override;
+
+    void start() override;
+    void stop() override {}
+    void transport_opened(std::uint64_t operation) override;
+    void transport_closed() override {}
+    void transport_failed() override {}
+    void handshake_timer_fired(std::uint64_t) override {}
+    void ingest(std::span<const std::uint8_t>) override {}
+    [[nodiscard]] bool records_active() const noexcept override {
+        return recordsActive_.load();
+    }
+    [[nodiscard]] bool can_accept_video() const noexcept override {
+        return records_active() && !mediaWritePending_.load();
+    }
+    [[nodiscard]] bool send_video(
+        std::span<const std::uint8_t>,
+        std::uint64_t,
+        std::uint32_t,
+        bool
+    ) override;
+
+    void signal_ready() { if (callbacks_.onReady) callbacks_.onReady(); }
+    void signal_state(superconnect::SourceSessionState state) {
+        if (callbacks_.onState) callbacks_.onState(state);
+    }
+    void set_records_active(bool active) { recordsActive_.store(active); }
+
+private:
+    Harness& harness_;
+    SourceSessionCallbacks callbacks_;
+    std::uint64_t generation_ = 0;
+    std::atomic<bool> recordsActive_{false};
+    std::atomic<bool> mediaWritePending_{false};
+};
+
+struct Harness final {
+    std::mutex mutex;
+    std::condition_variable changed;
+    FakeSourceSession* session = nullptr;
+    WindowsSourceTransportIdentity transportIdentity{};
+    std::function<void(WindowsSourceTransportIdentity)> onConnected;
+    std::function<void(WindowsSourceTransportIdentity, std::uint64_t, bool)> onWriteCompleted;
+    std::function<void(WindowsSourceTransportIdentity)> onClosed;
+    std::function<void(WindowsSourceFrame)> capture;
+    std::function<void(std::uint64_t)> captureTerminal;
+    std::function<void(MfH264EncodedFrame)> encoder;
+    std::uint64_t encoderGeneration = 0;
+    std::deque<std::uint64_t> pendingWrites;
+    std::atomic<int> pendingWriteCount{0};
+    std::vector<SourceSessionCallbacks> staleSessionCallbacks;
+    std::vector<std::uint64_t> encoderFrameIds;
+    std::vector<std::uint8_t> encoderNalTypes;
+    std::vector<std::uint64_t> encodedFrameIds;
+    std::vector<std::uint8_t> encodedNalTypes;
+    std::vector<std::uint64_t> videoFrameIds;
+    std::vector<std::uint8_t> videoNalTypes;
+    std::vector<std::uint8_t> videoKeyframes;
+
+    std::atomic<int> transportStarts{0};
+    std::atomic<std::uint16_t> expectedEndpointPort{8888};
+    std::atomic<std::uint16_t> lastEndpointPort{0};
+    std::atomic<int> encoderStarts{0};
+    std::atomic<int> captureStarts{0};
+    std::atomic<int> transportStops{0};
+    std::atomic<int> encoderStops{0};
+    std::atomic<int> captureStops{0};
+    std::atomic<int> writeCompletions{0};
+    std::atomic<int> mediaWriteCompletions{0};
+    std::atomic<int> captureCallbacks{0};
+    std::atomic<int> encoderSubmissions{0};
+    std::atomic<int> videoSends{0};
+    std::atomic<bool> authorized{false};
+    std::atomic<bool> prematureSubmit{false};
+    std::atomic<bool> captureOnMta{false};
+    std::atomic<bool> streaming{false};
+    std::atomic<bool> idle{false};
+    std::atomic<int> idleNotifications{0};
+    std::atomic<int> keyframeRequests{0};
+
+    void notify() { changed.notify_all(); }
+
+    void complete_write() {
+        std::function<void(WindowsSourceTransportIdentity, std::uint64_t, bool)> completion;
+        WindowsSourceTransportIdentity identity{};
+        std::uint64_t operation = 0;
+        {
+            std::scoped_lock lock(mutex);
+            completion = onWriteCompleted;
+            identity = transportIdentity;
+            if (!pendingWrites.empty()) {
+                operation = pendingWrites.front();
+                pendingWrites.pop_front();
+                pendingWriteCount.fetch_sub(1);
+            }
+        }
+        if (completion && operation != 0) completion(identity, operation, true);
+    }
+};
+
+FakeSourceSession::FakeSourceSession(
+    Harness& harness,
+    SourceSessionCallbacks callbacks,
+    std::uint64_t generation
+) : harness_(harness), callbacks_(std::move(callbacks)), generation_(generation) {
+    std::scoped_lock lock(harness_.mutex);
+    harness_.session = this;
+}
+
+FakeSourceSession::~FakeSourceSession() {
+    std::scoped_lock lock(harness_.mutex);
+    harness_.staleSessionCallbacks.push_back(callbacks_);
+    if (harness_.session == this) harness_.session = nullptr;
+}
+
+void FakeSourceSession::start() {
+    if (!callbacks_.openTransport(1)) harness_.notify();
+}
+
+void FakeSourceSession::transport_opened(std::uint64_t operation) {
+    if (operation != 1 || !callbacks_.write) return;
+    static_cast<void>(callbacks_.write(
+        {0x53, 0x43},
+        [this](bool success) {
+            if (success) harness_.writeCompletions.fetch_add(1);
+            harness_.notify();
+        }
+    ));
+}
+
+bool FakeSourceSession::send_video(
+    std::span<const std::uint8_t> annexB,
+    std::uint64_t sourceFrameId,
+    std::uint32_t,
+    bool keyframe
+) {
+    if (!can_accept_video() || !callbacks_.write) return false;
+    mediaWritePending_.store(true);
+    {
+        std::scoped_lock lock(harness_.mutex);
+        harness_.videoFrameIds.push_back(sourceFrameId);
+        harness_.videoNalTypes.push_back(
+            annexB.size() >= 5 ? annexB[4] : 0);
+        harness_.videoKeyframes.push_back(keyframe ? 1U : 0U);
+    }
+    harness_.videoSends.fetch_add(1);
+    const bool accepted = callbacks_.write(
+        {0x56, 0x49},
+        [this](bool success) {
+            mediaWritePending_.store(false);
+            if (success) {
+                harness_.mediaWriteCompletions.fetch_add(1);
+                if (callbacks_.onStreaming) callbacks_.onStreaming();
+            }
+            harness_.notify();
+        }
+    );
+    if (!accepted) mediaWritePending_.store(false);
+    harness_.notify();
+    return accepted;
+}
+
+template <typename Predicate>
+bool wait_for(
+    Harness& harness,
+    Predicate predicate,
+    std::chrono::milliseconds timeout = 2s
+) {
+    std::unique_lock lock(harness.mutex);
+    return harness.changed.wait_for(lock, timeout, std::move(predicate));
+}
+
+WindowsSourceRuntimeConfig make_config(Harness& harness, bool authorized) {
+    WindowsSourceRuntimeConfig config;
+    config.localPeerId = "windows-source-runtime-test";
+    config.deviceName = "test-source";
+    config.videoConfig.width = 640;
+    config.videoConfig.height = 480;
+    config.videoConfig.refreshRate = 60;
+    config.videoConfig.streamEpoch = 1;
+    config.firstLifecycleGeneration = 100;
+    config.firstRecoveryRequestId = 200;
+    harness.authorized.store(authorized);
+    config.allDeviceAuthorized = [&harness] { return harness.authorized.load(); };
+    config.callbacks.onIdle = [&harness] {
+        harness.idleNotifications.fetch_add(1);
+        harness.idle.store(true);
+        harness.notify();
+    };
+    config.callbacks.onState = [&harness](superconnect::WindowsSourceRuntimeState state) {
+        if (state == superconnect::WindowsSourceRuntimeState::streaming) {
+            harness.streaming.store(true);
+        }
+        harness.notify();
+    };
+    config.callbacks.onLog = [&harness](std::string) { harness.notify(); };
+    config.effects.startTransport = [&harness](
+        const WindowsSourceEndpoint& endpoint,
+        WindowsSourceTransportIdentity identity,
+        WindowsSourceTransportCallbacks callbacks
+    ) {
+        if (endpoint.port != harness.expectedEndpointPort.load()
+            || endpoint.host != "127.0.0.1") return false;
+        harness.lastEndpointPort.store(endpoint.port);
+        {
+            std::scoped_lock lock(harness.mutex);
+            harness.transportIdentity = identity;
+            harness.onConnected = std::move(callbacks.onConnected);
+            harness.onWriteCompleted = std::move(callbacks.onWriteCompleted);
+            harness.onClosed = std::move(callbacks.onClosed);
+        }
+        harness.transportStarts.fetch_add(1);
+        harness.notify();
+        return true;
+    };
+    config.effects.writeTransport = [&harness](
+        WindowsSourceTransportIdentity identity,
+        std::uint64_t operation,
+        std::vector<std::uint8_t> bytes
+    ) {
+        if (bytes.empty()) return false;
+        {
+            std::scoped_lock lock(harness.mutex);
+            if (identity != harness.transportIdentity) return false;
+            harness.pendingWrites.push_back(operation);
+            harness.pendingWriteCount.fetch_add(1);
+        }
+        harness.notify();
+        return true;
+    };
+    config.effects.stopTransport = [&harness] {
+        harness.transportStops.fetch_add(1);
+        harness.notify();
+    };
+    config.effects.startEncoder = [&harness](
+        const superconnect::MfH264SourceEncoderConfig&,
+        std::uint64_t generation,
+        superconnect::MfH264SourceEncoder::OutputCallback callback
+    ) {
+        {
+            std::scoped_lock lock(harness.mutex);
+            harness.encoderGeneration = generation;
+            harness.encoder = std::move(callback);
+        }
+        harness.encoderStarts.fetch_add(1);
+        harness.notify();
+        return true;
+    };
+    config.effects.submitEncoderFrame = [&harness](
+        ID3D11Texture2D*,
+        std::uint64_t sourceFrameId,
+        std::int64_t timestamp100ns,
+        DXGI_MODE_ROTATION
+    ) {
+        FakeSourceSession* session = nullptr;
+        std::function<void(MfH264EncodedFrame)> output;
+        std::uint64_t generation = 0;
+        {
+            std::scoped_lock lock(harness.mutex);
+            session = harness.session;
+            output = harness.encoder;
+            generation = harness.encoderGeneration;
+        }
+        if (session == nullptr || !session->records_active()) {
+            harness.prematureSubmit.store(true);
+            harness.notify();
+            return false;
+        }
+        const bool keyframe = sourceFrameId == 7;
+        {
+            std::scoped_lock lock(harness.mutex);
+            harness.encoderFrameIds.push_back(sourceFrameId);
+            harness.encoderNalTypes.push_back(keyframe ? 0x65U : 0x41U);
+        }
+        harness.encoderSubmissions.fetch_add(1);
+        if (output) {
+            {
+                std::scoped_lock lock(harness.mutex);
+                harness.encodedFrameIds.push_back(sourceFrameId);
+                harness.encodedNalTypes.push_back(keyframe ? 0x65U : 0x41U);
+            }
+            output(MfH264EncodedFrame{
+                generation,
+                sourceFrameId,
+                timestamp100ns,
+                keyframe,
+                {0, 0, 0, 1, static_cast<std::uint8_t>(keyframe ? 0x65U : 0x41U)},
+            });
+        }
+        harness.notify();
+        return true;
+    };
+    config.effects.requestKeyframe = [&harness] {
+        harness.keyframeRequests.fetch_add(1);
+        harness.notify();
+        return true;
+    };
+    config.effects.stopEncoder = [&harness] {
+        harness.encoderStops.fetch_add(1);
+        harness.notify();
+    };
+    config.effects.startCapture = [&harness](
+        HMONITOR,
+        std::uint64_t generation,
+        WindowsSourceCapture::FrameCallback callback,
+        WindowsSourceCapture::TerminalCallback terminal
+    ) {
+        APTTYPE apartmentType = APTTYPE_CURRENT;
+        APTTYPEQUALIFIER qualifier = APTTYPEQUALIFIER_NONE;
+        const bool isMta = SUCCEEDED(CoGetApartmentType(&apartmentType, &qualifier))
+            && apartmentType == APTTYPE_MTA;
+        {
+            std::scoped_lock lock(harness.mutex);
+            harness.capture = [&harness, callback = std::move(callback)](
+                                  WindowsSourceFrame frame
+                              ) mutable {
+                harness.captureCallbacks.fetch_add(1);
+                callback(std::move(frame));
+            };
+            harness.captureTerminal = std::move(terminal);
+            static_cast<void>(generation);
+        }
+        harness.captureOnMta.store(isMta);
+        harness.captureStarts.fetch_add(1);
+        harness.notify();
+        return true;
+    };
+    config.effects.stopCapture = [&harness] {
+        harness.captureStops.fetch_add(1);
+        harness.notify();
+    };
+    config.effects.makeSession = [&harness](
+        std::string,
+        std::string,
+        superconnect::SourceVideoConfig,
+        std::shared_ptr<superconnect::SourceAuthenticator>,
+        SourceSessionCallbacks callbacks,
+        std::uint64_t generation
+    ) -> std::unique_ptr<WindowsSourceSessionPort> {
+        return std::make_unique<FakeSourceSession>(harness, std::move(callbacks), generation);
+    };
+    return config;
+}
+
+WindowsSourceShareIntent test_intent() {
+    return {
+        {"127.0.0.1", 8888},
+        {reinterpret_cast<HMONITOR>(static_cast<ULONG_PTR>(1)), 640, 480,
+         DXGI_MODE_ROTATION_IDENTITY},
+    };
+}
+
+void require(bool condition, std::string_view message) {
+    if (!condition) throw std::runtime_error(std::string(message));
+}
+
+void start_fake_source_streaming(WindowsSourceRuntime& runtime, Harness& harness) {
+    require(runtime.share(test_intent(), true), "fake Source generation is queued");
+    require(wait_for(harness, [&] { return harness.transportStarts.load() == 1; }),
+            "fake Source generation reaches transport");
+
+    std::function<void(WindowsSourceTransportIdentity)> connected;
+    WindowsSourceTransportIdentity identity{};
+    {
+        std::scoped_lock lock(harness.mutex);
+        connected = harness.onConnected;
+        identity = harness.transportIdentity;
+    }
+    require(connected != nullptr, "fake Source transport completion is installed");
+    connected(identity);
+    require(wait_for(harness, [&] { return harness.pendingWriteCount.load() == 1; }),
+            "fake Source control record reaches the writer");
+    harness.complete_write();
+    require(wait_for(harness, [&] { return harness.writeCompletions.load() == 1; }),
+            "fake Source control record completes");
+
+    FakeSourceSession* session = nullptr;
+    {
+        std::scoped_lock lock(harness.mutex);
+        session = harness.session;
+    }
+    require(session != nullptr, "fake active Source session exists");
+    session->signal_ready();
+    require(wait_for(harness, [&] {
+        return harness.encoderStarts.load() == 1 && harness.captureStarts.load() == 1;
+    }), "fake Source Ready starts capture and encode effects");
+    session->set_records_active(true);
+
+    std::function<void(WindowsSourceFrame)> capture;
+    {
+        std::scoped_lock lock(harness.mutex);
+        capture = harness.capture;
+    }
+    require(capture != nullptr, "fake Source capture callback is installed");
+    capture(WindowsSourceFrame{
+        identity.generation, 1, 640, 480, DXGI_MODE_ROTATION_IDENTITY, 1'000'000, {}, 0,
+    });
+    require(wait_for(harness, [&] {
+        return harness.videoSends.load() == 1 && harness.pendingWriteCount.load() == 1;
+    }), "fake Source sends a captured and encoded frame");
+    harness.complete_write();
+    require(wait_for(harness, [&] {
+        return harness.mediaWriteCompletions.load() == 1
+            && runtime.snapshot().state == superconnect::WindowsSourceRuntimeState::streaming;
+    }), "fake Source reaches active streaming after writer completion");
+}
+
+void exercise_controller_barrier(WindowsSourceRuntime& runtime, Harness& harness) {
+    HWND parent = CreateWindowExW(
+        0, L"STATIC", L"Superconnect Source Test", WS_POPUP,
+        0, 0, 16, 16, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (parent == nullptr) {
+        std::cout << "control fixture NOT_EXECUTED: no Win32 desktop parent\n";
+        return;
+    }
+    ShowWindow(parent, SW_SHOWNOACTIVATE);
+    superconnect::WindowsSourceController controller(runtime);
+    require(controller.create_controls(parent), "Win32 Source child controls create");
+    require(GetDlgItem(parent, superconnect::WindowsSourceView::endpointControl) != nullptr,
+            "bounded endpoint EDIT exists");
+    require(GetDlgItem(parent, superconnect::WindowsSourceView::monitorControl) != nullptr,
+            "monitor COMBOBOX exists");
+    require(GetDlgItem(parent, superconnect::WindowsSourceView::shareControl) != nullptr,
+            "Share BUTTON exists");
+    require(GetDlgItem(parent, superconnect::WindowsSourceView::stopControl) != nullptr,
+            "Stop BUTTON exists");
+    const bool parentVisible = IsWindowVisible(parent) != FALSE;
+    const auto idleBeforeLockedReconcile = harness.idleNotifications.load();
+    const auto stopsBeforeLockedReconcile = harness.transportStops.load();
+    controller.on_commercial_changed(false);
+    if (parentVisible) {
+        require(!IsWindowVisible(
+                    GetDlgItem(parent, superconnect::WindowsSourceView::endpointControl)),
+                "unauthorized Source controls are hidden");
+        require(!IsWindowVisible(
+                    GetDlgItem(parent, superconnect::WindowsSourceView::shareControl)),
+                "unauthorized Share control is hidden");
+        require(!IsWindowVisible(
+                    GetDlgItem(parent, superconnect::WindowsSourceView::stopControl)),
+                "idle unauthorized Stop control is hidden");
+    }
+    controller.on_commercial_changed(false);
+    require(harness.idleNotifications.load() == idleBeforeLockedReconcile
+                && harness.transportStops.load() == stopsBeforeLockedReconcile,
+            "repeated idle commercial reconcile does not enqueue stop");
+    require(!controller.blocks_receiver_start(), "idle locked reconcile stays unblocked");
+    controller.on_commercial_changed(true);
+    SetWindowPos(parent, nullptr, 0, 0, 320, 640, SWP_NOMOVE | SWP_NOZORDER);
+    controller.layout_controls();
+    RECT field{};
+    GetWindowRect(GetDlgItem(parent, superconnect::WindowsSourceView::endpointControl), &field);
+    MapWindowPoints(nullptr, parent, reinterpret_cast<POINT*>(&field), 2);
+    require(field.right <= 320, "portrait receiver must not clip the Source address field");
+    if (parentVisible) {
+        require(IsWindowVisible(
+                    GetDlgItem(parent, superconnect::WindowsSourceView::endpointControl)),
+                "authorized Source controls are restored");
+    }
+    controller.set_receiver_fullscreen(true);
+    if (parentVisible) {
+        require(!IsWindowVisible(
+                    GetDlgItem(parent, superconnect::WindowsSourceView::endpointControl)),
+                "Source controls hide during Receiver fullscreen");
+    }
+    controller.set_receiver_fullscreen(false);
+    if (parentVisible) {
+        require(IsWindowVisible(
+                    GetDlgItem(parent, superconnect::WindowsSourceView::endpointControl)),
+                "Source controls restore after Receiver fullscreen");
+    } else {
+        std::cout << "fullscreen visibility NOT_EXECUTED: parent is headless\n";
+    }
+    const auto monitors = superconnect::WindowsSourceView::enumerate_monitors();
+    if (!monitors.empty()) {
+        start_fake_source_streaming(runtime, harness);
+        controller.update_controls();
+        const auto activeBeforeInvalidShare = runtime.snapshot();
+        const auto stopsBeforeInvalidShare = harness.transportStops.load();
+        require(activeBeforeInvalidShare.state
+                    == superconnect::WindowsSourceRuntimeState::streaming
+                    && activeBeforeInvalidShare.generation != 0
+                    && activeBeforeInvalidShare.transportRunning
+                    && activeBeforeInvalidShare.encoderRunning
+                    && activeBeforeInvalidShare.captureRunning,
+                "invalid endpoint probe starts from an active fake Source generation");
+
+        SetWindowTextW(
+            GetDlgItem(parent, superconnect::WindowsSourceView::endpointControl),
+            L"127.0.0.1:0");
+        SendMessageW(
+            GetDlgItem(parent, superconnect::WindowsSourceView::monitorControl),
+            CB_SETCURSEL, 0, 0);
+        require(
+            controller.handle_command(MAKEWPARAM(
+                superconnect::WindowsSourceView::shareControl, BN_CLICKED)),
+            "invalid endpoint Share command is handled");
+        const auto activeAfterInvalidShare = runtime.snapshot();
+        require(!controller.needs_receiver_stopped()
+                    && controller.source_active()
+                    && controller.blocks_receiver_start()
+                    && activeAfterInvalidShare.generation
+                        == activeBeforeInvalidShare.generation
+                    && activeAfterInvalidShare.state
+                        == superconnect::WindowsSourceRuntimeState::streaming
+                    && activeAfterInvalidShare.transportRunning
+                    && activeAfterInvalidShare.encoderRunning
+                    && activeAfterInvalidShare.captureRunning
+                    && harness.transportStarts.load() == 1
+                    && harness.transportStops.load() == stopsBeforeInvalidShare,
+                "invalid port does not stop or replace the active Source generation");
+
+        harness.idle.store(false);
+        require(controller.handle_command(MAKEWPARAM(
+                    superconnect::WindowsSourceView::stopControl, BN_CLICKED)),
+                "active Source Stop command is handled");
+        require(wait_for(harness, [&] {
+            return harness.idle.load()
+                && runtime.snapshot().state == superconnect::WindowsSourceRuntimeState::idle;
+        }), "active fake Source stops cleanly before explicit-port Share");
+        require(harness.transportStops.load() == stopsBeforeInvalidShare + 1,
+                "only the explicit Stop ends the active Source transport");
+
+        harness.expectedEndpointPort.store(8891);
+        SetWindowTextW(
+            GetDlgItem(parent, superconnect::WindowsSourceView::endpointControl),
+            L"127.0.0.1:8891");
+        SendMessageW(
+            GetDlgItem(parent, superconnect::WindowsSourceView::monitorControl),
+            CB_SETCURSEL, 0, 0);
+        const auto startsBeforeExplicitShare = harness.transportStarts.load();
+        require(
+            controller.handle_command(MAKEWPARAM(
+                superconnect::WindowsSourceView::shareControl, BN_CLICKED)),
+            "Share command is handled");
+        require(controller.needs_receiver_stopped(), "Share waits for Receiver teardown");
+        require(controller.blocks_receiver_start(), "pending Source intent blocks Receiver start");
+        require(harness.transportStarts.load() == startsBeforeExplicitShare,
+                "Share does not start the next runtime before Receiver teardown");
+        controller.receiver_stopped();
+        require(controller.blocks_receiver_start(),
+                "receiver start stays blocked while Source start is queued");
+        require(wait_for(harness, [&] { return harness.transportStarts.load() == 2; }),
+                "receiver_stopped releases exactly one explicit-port Source intent");
+        require(harness.lastEndpointPort.load() == 8891,
+                "explicit endpoint port reaches the Source transport unchanged");
+        harness.idle.store(false);
+        require(controller.handle_command(MAKEWPARAM(
+                    superconnect::WindowsSourceView::stopControl, BN_CLICKED)),
+                "Stop command is handled");
+        require(wait_for(harness, [&] {
+            return harness.idle.load()
+                && runtime.snapshot().state == superconnect::WindowsSourceRuntimeState::idle;
+        }), "queued Source stop returns to idle");
+        controller.update_controls();
+        require(!controller.blocks_receiver_start() && !controller.source_active(),
+                "idle Source runtime releases Receiver start barrier");
+        controller.destroy_controls();
+        DestroyWindow(parent);
+        return;
+    }
+    controller.destroy_controls();
+    DestroyWindow(parent);
+    std::cout << "monitor selection NOT_EXECUTED: no interactive display\n";
+}
+
+void run_runtime_gate(bool recordsActive) {
+    Harness harness;
+    WindowsSourceRuntime runtime(make_config(harness, true));
+    require(runtime.share(test_intent(), true), "runtime accepts receiver-stopped Source intent");
+    require(wait_for(harness, [&] { return harness.transportStarts.load() == 1; }),
+            "recovery dial reaches injected transport");
+
+    std::function<void(WindowsSourceTransportIdentity)> connected;
+    WindowsSourceTransportIdentity identity{};
+    {
+        std::scoped_lock lock(harness.mutex);
+        connected = harness.onConnected;
+        identity = harness.transportIdentity;
+    }
+    require(connected != nullptr, "transport completion callback is installed");
+    connected(identity);
+    require(wait_for(harness, [&] {
+        return harness.pendingWriteCount.load() != 0;
+    }),
+            "canonical session writes through transport effect");
+    harness.complete_write();
+    require(wait_for(harness, [&] { return harness.writeCompletions.load() == 1; }),
+            "writer completion, not queue acceptance, reaches session");
+
+    FakeSourceSession* session = nullptr;
+    {
+        std::scoped_lock lock(harness.mutex);
+        session = harness.session;
+    }
+    require(session != nullptr, "fake canonical Source session exists");
+    session->signal_ready();
+    require(wait_for(harness, [&] {
+        return harness.encoderStarts.load() == 1 && harness.captureStarts.load() == 1;
+    }), "native capture and encoder start only after Core Ready");
+    require(harness.captureOnMta.load(), "capture effect runs on the runtime MTA worker");
+    session->set_records_active(recordsActive);
+
+    std::function<void(WindowsSourceFrame)> capture;
+    {
+        std::scoped_lock lock(harness.mutex);
+        capture = harness.capture;
+    }
+    require(capture != nullptr, "capture callback is installed");
+    capture(WindowsSourceFrame{
+        identity.generation,
+        7,
+        640,
+        480,
+        DXGI_MODE_ROTATION_IDENTITY,
+        1'000'000,
+        {},
+        0,
+    });
+    if (!recordsActive) {
+        require(!wait_for(harness, [&] { return harness.prematureSubmit.load(); }),
+                "pre-Record capture does not enter the encoder");
+        static_cast<void>(runtime.stop());
+        require(wait_for(harness, [&] { return harness.idle.load(); }),
+                "user stop drains Source runtime");
+        require(harness.encoderSubmissions.load() == 0 && harness.videoSends.load() == 0,
+                "pre-Ready media is not sent");
+        return;
+    }
+    require(wait_for(harness, [&] {
+        return harness.videoSends.load() == 1 && harness.pendingWriteCount.load() == 1;
+    }), "first Ready SC-RECORD frame is held for writer completion");
+    require(harness.encoderSubmissions.load() == 1, "one capture is submitted to encoder");
+
+    capture(WindowsSourceFrame{
+        identity.generation,
+        8,
+        640,
+        480,
+        DXGI_MODE_ROTATION_IDENTITY,
+        1'333'333,
+        {},
+        0,
+    });
+    capture(WindowsSourceFrame{
+        identity.generation,
+        9,
+        640,
+        480,
+        DXGI_MODE_ROTATION_IDENTITY,
+        1'666'666,
+        {},
+        0,
+    });
+    require(wait_for(harness, [&] { return harness.captureCallbacks.load() == 3; }),
+            "later raw frames reach the runtime while the media write is pending");
+    require(!wait_for(harness, [&] {
+                return harness.encoderSubmissions.load() != 1 || harness.videoSends.load() != 1;
+            }, 200ms),
+            "pending media write blocks later raw frames from entering the encoder");
+    require(runtime.snapshot().state != superconnect::WindowsSourceRuntimeState::terminal,
+            "pending media write does not terminate the Source runtime");
+
+    harness.complete_write();
+    require(wait_for(harness, [&] {
+        return harness.mediaWriteCompletions.load() == 1
+            && harness.encoderSubmissions.load() == 2
+            && harness.videoSends.load() == 2
+            && harness.pendingWriteCount.load() == 1;
+    }), "physical media completion releases exactly the latest raw frame");
+    {
+        std::scoped_lock lock(harness.mutex);
+        require(harness.encoderFrameIds == std::vector<std::uint64_t>{7, 9},
+                "only the first and latest raw frame enter the encoder");
+        require(harness.encoderNalTypes == std::vector<std::uint8_t>{0x65, 0x41},
+                "encoder receives an IDR followed by a non-IDR frame");
+        require(harness.encodedFrameIds == std::vector<std::uint64_t>{7, 9},
+                "the first and latest raw frame both produce encoded output");
+        require(harness.encodedNalTypes == std::vector<std::uint8_t>{0x65, 0x41},
+                "encoded output preserves the IDR-to-P dependency chain");
+        require(harness.videoFrameIds == std::vector<std::uint64_t>{7, 9},
+                "transport sends the first frame followed by the coalesced latest frame");
+        require(harness.videoNalTypes == std::vector<std::uint8_t>{0x65, 0x41}
+                    && harness.videoKeyframes == std::vector<std::uint8_t>{1, 0},
+                "transport preserves IDR and non-IDR metadata");
+    }
+    harness.complete_write();
+    require(wait_for(harness, [&] { return harness.mediaWriteCompletions.load() == 2; }),
+            "next media write also completes");
+
+    harness.authorized.store(false);
+    std::function<void(MfH264EncodedFrame)> encoded;
+    {
+        std::scoped_lock lock(harness.mutex);
+        encoded = harness.encoder;
+    }
+    require(encoded != nullptr, "encoded callback remains available for authority fencing");
+    encoded(MfH264EncodedFrame{
+        identity.generation,
+        10,
+        1'999'999,
+        true,
+        {0, 0, 0, 1, 0x65},
+    });
+    require(wait_for(harness, [&] { return harness.transportStops.load() == 1; }),
+            "encoded authority loss starts worker-owned terminal stop");
+    require(wait_for(harness, [&] {
+        return runtime.snapshot().state == superconnect::WindowsSourceRuntimeState::terminal;
+    }), "encoded authority loss reaches terminal state");
+}
+
+void run_rejected_share() {
+    Harness harness;
+    WindowsSourceRuntime runtime(make_config(harness, false));
+    require(runtime.share(test_intent(), true), "rejected Source request is queued");
+    require(wait_for(harness, [&] {
+        const auto snapshot = runtime.snapshot();
+        return !snapshot.sourceStartQueued
+            && snapshot.state == superconnect::WindowsSourceRuntimeState::idle;
+    }), "authorization-rejected Source request clears its start barrier");
+    require(harness.transportStarts.load() == 0, "rejected Source request never starts transport");
+}
+
+void run_stale_session_callbacks() {
+    Harness harness;
+    WindowsSourceRuntime runtime(make_config(harness, true));
+    require(runtime.share(test_intent(), true), "first Source generation is queued");
+    require(wait_for(harness, [&] { return harness.transportStarts.load() == 1; }),
+            "first Source generation reaches transport");
+
+    std::function<void(WindowsSourceTransportIdentity)> connected;
+    WindowsSourceTransportIdentity firstIdentity{};
+    {
+        std::scoped_lock lock(harness.mutex);
+        connected = harness.onConnected;
+        firstIdentity = harness.transportIdentity;
+    }
+    require(connected != nullptr, "first transport callback is installed");
+    connected(firstIdentity);
+    require(wait_for(harness, [&] { return harness.pendingWriteCount.load() != 0; }),
+            "first session control write is pending");
+    harness.complete_write();
+    require(wait_for(harness, [&] { return harness.writeCompletions.load() == 1; }),
+            "first session control write completes");
+
+    harness.idle.store(false);
+    static_cast<void>(runtime.stop());
+    require(wait_for(harness, [&] { return harness.idle.load(); }),
+            "first Source generation stops before recovery dial");
+    std::vector<SourceSessionCallbacks> stale;
+    {
+        std::scoped_lock lock(harness.mutex);
+        stale = harness.staleSessionCallbacks;
+    }
+    require(stale.size() == 1, "old session callbacks are retained for the fence fixture");
+
+    harness.idle.store(false);
+    require(runtime.share(test_intent(), true), "second Source generation is queued");
+    require(wait_for(harness, [&] { return harness.transportStarts.load() == 2; }),
+            "second Source generation reaches transport");
+    WindowsSourceTransportIdentity secondIdentity{};
+    FakeSourceSession* secondSession = nullptr;
+    {
+        std::scoped_lock lock(harness.mutex);
+        secondIdentity = harness.transportIdentity;
+        secondSession = harness.session;
+    }
+    require(firstIdentity.generation != secondIdentity.generation,
+            "recovery creates a fresh Source generation");
+    require(secondSession != nullptr, "second Source session exists");
+    stale.front().onReady();
+    stale.front().onStreaming();
+    stale.front().onState(superconnect::SourceSessionState::authenticating);
+    stale.front().onCloseTransport();
+    stale.front().onRequestKeyframe(1);
+    secondSession->signal_state(superconnect::SourceSessionState::authenticating);
+    require(wait_for(harness, [&] {
+        return runtime.snapshot().state
+            == superconnect::WindowsSourceRuntimeState::authenticating;
+    }), "current-generation state callback remains accepted after stale callbacks");
+    require(harness.encoderStarts.load() == 0 && harness.captureStarts.load() == 0,
+            "stale Ready callback does not start new-generation capture or encoder");
+    require(harness.keyframeRequests.load() == 0,
+            "stale keyframe callback does not request a new-generation keyframe");
+    require(runtime.snapshot().state != superconnect::WindowsSourceRuntimeState::terminal,
+            "stale session callbacks do not poison the new Source runtime");
+
+    harness.idle.store(false);
+    static_cast<void>(runtime.stop());
+    require(wait_for(harness, [&] { return harness.idle.load(); }),
+            "second Source generation stops cleanly after stale callback probe");
+}
+
+}  // namespace
+
+int main() {
+    try {
+        Harness controlHarness;
+        WindowsSourceRuntime controlRuntime(make_config(controlHarness, true));
+        exercise_controller_barrier(controlRuntime, controlHarness);
+        controlRuntime.shutdown();
+
+        run_rejected_share();
+        run_stale_session_callbacks();
+        run_runtime_gate(false);
+        run_runtime_gate(true);
+        std::cout << "ok: Windows Source runtime/control gate PASS\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "FAIL: " << error.what() << '\n';
+        return 1;
+    }
+}
+
+#else
+
+int main() { return 0; }
+
+#endif

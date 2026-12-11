@@ -1,3 +1,4 @@
+import Foundation
 import CoreGraphics
 import SuperconnectCore
 
@@ -7,6 +8,8 @@ import SuperconnectCore
 /// ⊙(Meta)→Option, Shift→Shift; Fn stays local to the tablet. Logic verbatim from InputInjector.
 final class KeyboardInjector {
     private let source: CGEventSource?
+    private var heldKeys = Set<CGKeyCode>()   // raw keys currently DOWN, so releaseAll can lift a stuck modifier
+    private let keysLock = NSLock()            // self-contained: safe regardless of the caller's locking
 
     init(source: CGEventSource?) { self.source = source }
 
@@ -27,6 +30,20 @@ final class KeyboardInjector {
         guard let ev = CGEvent(keyboardEventSource: source, virtualKey: vk, keyDown: down) else { return }
         ev.flags = cgFlags(e.flags)
         ev.post(tap: .cghidEventTap)
+        keysLock.lock(); if down { heldKeys.insert(vk) } else { heldKeys.remove(vk) }; keysLock.unlock()
+    }
+
+    /// Release every raw key still held (post keyUp with NO modifier flags). Call on session teardown so a
+    /// link that drops between a standalone modifier's keyDown and keyUp (Option/Cmd/Ctrl/CapsLock — real
+    /// keys via KeyMap, not folded into `flags`) can't strand it pressed system-wide. Idempotent.
+    func releaseAll() {
+        keysLock.lock(); let held = heldKeys; heldKeys.removeAll(); keysLock.unlock()
+        for vk in held {
+            if let up = CGEvent(keyboardEventSource: source, virtualKey: vk, keyDown: false) {
+                up.flags = []
+                up.post(tap: .cghidEventTap)
+            }
+        }
     }
 
     // COMMITTED text (Chinese IME + any typed Unicode), from CONTROL {"type":"text"}.

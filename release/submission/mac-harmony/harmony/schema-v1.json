@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.invalid/schemas/mac-harmony-harmony-listing-submission-v1.json",
+  "title": "Superconnect Mac to HarmonyOS listing submission pack",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "kind",
+    "status",
+    "source",
+    "artifact",
+    "files",
+    "readiness"
+  ],
+  "properties": {
+    "$schema": { "const": "schema-v1.json" },
+    "schemaVersion": { "const": 1 },
+    "kind": { "const": "superconnect.mac-harmony.harmony-listing-submission" },
+    "status": { "enum": ["TEMPLATE", "OFFLINE_READY"] },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gitSha", "evidenceStatus"],
+      "properties": {
+        "evidenceStatus": { "enum": ["NOT_EXECUTED", "DECLARED"] },
+        "gitSha": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+          ]
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "evidenceStatus"],
+      "properties": {
+        "evidenceStatus": { "enum": ["NOT_EXECUTED", "DECLARED"] },
+        "sha256": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          ]
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mediaAuthority",
+        "mediaAuthorityReceipt",
+        "mediaManifest",
+        "permissionsPrivacyWorksheet",
+        "reviewNotesBinding",
+        "reviewNotes"
+      ],
+      "properties": {
+        "mediaAuthority": { "const": "media-spec-authority-v1.json" },
+        "mediaAuthorityReceipt": { "const": "media-spec-authority-receipt-v1.json" },
+        "mediaManifest": { "const": "media-manifest-v1.template.json" },
+        "permissionsPrivacyWorksheet": { "const": "permissions-privacy-worksheet-v1.json" },
+        "reviewNotesBinding": { "const": "review-notes-binding-v1.template.json" },
+        "reviewNotes": { "const": "harmony/store/review-notes-zh-Hans.md" }
+      }
+    },
+    "readiness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "mediaFiles", "captureProvenance", "signedDeviceEvidence", "storeSubmission"],
+      "properties": {
+        "scope": { "const": "offline-listing-materials" },
+        "mediaFiles": { "enum": ["NOT_EXECUTED", "LOCAL_COMPLETE"] },
+        "captureProvenance": { "const": "NOT_EXECUTED" },
+        "signedDeviceEvidence": { "const": "NOT_EXECUTED" },
+        "storeSubmission": { "const": "NOT_EXECUTED" }
+      }
+    }
+  }
+}

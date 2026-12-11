@@ -1,0 +1,21 @@
+{
+  "verifiedPassed": true,
+  "message": "sanitized official verifier fixture",
+  "content": {
+    "version-name": "2.0.0",
+    "version-code": 2,
+    "app-distribution-type": "app_gallery",
+    "uuid": "00000000-0000-4000-8000-000000000001",
+    "validity": {"not-before": 1900000000, "not-after": 2100000000},
+    "type": "release",
+    "bundle-info": {
+      "developer-id": "sanitized-test-developer",
+      "distribution-certificate": "-----BEGIN CERTIFICATE-----\nMIICwTCCAmgCCQDOH5BGT+XnZDAKBggqhkjOPQQDAjBuMQswCQYDVQQGEwJDTjEa\nMBgGA1UECgwRU3VwZXJjb25uZWN0IFRlc3QxHDAaBgNVBAsME05vIFByb2R1Y3Rp\nb24gVHJ1c3QxJTAjBgNVBAMMHFNhbml0aXplZCBBcHBHYWxsZXJ5IEZpeHR1cmUw\nIBcNMjYwODI0MTI1OTAxWhgPMjEyNjA3MzExMjU5MDFaMG4xCzAJBgNVBAYTAkNO\nMRowGAYDVQQKDBFTdXBlcmNvbm5lY3QgVGVzdDEcMBoGA1UECwwTTm8gUHJvZHVj\ndGlvbiBUcnVzdDElMCMGA1UEAwwcU2FuaXRpemVkIEFwcEdhbGxlcnkgRml4dHVy\nZTCCAUswggEDBgcqhkjOPQIBMIH3AgEBMCwGByqGSM49AQECIQD/////AAAAAQAA\nAAAAAAAAAAAAAP///////////////zBbBCD/////AAAAAQAAAAAAAAAAAAAAAP//\n/////////////AQgWsY12Ko6k+ez671VdpiGvGUdBrDMU7D2O848PifSYEsDFQDE\nnTYIhucEk2pmeOETnSa3gZ9+kARBBGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPSh\nOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfUCIQD/////AAAA\nAP//////////vOb6racXnoTzucrC/GMlUQIBAQNCAARA08PxYgjRi4aQ8Hlk/977\nUyAVoyJmtiGJEfN7oc+j33LHG1C9QXOWR5AU9sKyydk3wiTiek6LVW3JXYFhteWy\nMAoGCCqGSM49BAMCA0cAMEQCIBVaV3lJdCax4e3KYarZFFa4kdmvXH2cBZyR/5A0\nrH3yAiBDEbx33UwViRvj9aXnuDSIeVS8R/on6CBvYPgMotYerQ==\n-----END CERTIFICATE-----\n",
+      "bundle-name": "com.superconnect.pad",
+      "apl": "normal",
+      "app-feature": "hos_normal_app",
+      "app-identifier": "sanitized-test-identifier"
+    },
+    "issuer": "app_gallery"
+  }
+}

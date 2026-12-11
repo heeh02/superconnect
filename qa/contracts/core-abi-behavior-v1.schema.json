@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.local/contracts/core-abi-behavior-v1.schema.json",
+  "title": "Superconnect canonical Core ABI behavior probe v1",
+  "type": "object",
+  "additionalProperties": false,
+  "$comment": "Canonical behavior probe only; each platform gate separately binds the observed native member to its final Standard artifact.",
+  "required": ["contract", "platform", "architecture", "observations"],
+  "properties": {
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "superconnect.core-abi-behavior-probe" },
+        "version": { "const": 1 }
+      }
+    },
+    "platform": { "enum": ["macos", "android", "harmonyos", "windows", "linux"] },
+    "architecture": { "enum": ["arm64", "x86_64"] },
+    "observations": { "$ref": "#/$defs/observations" }
+  },
+  "$defs": {
+    "hex16": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["structSize", "apiVersion", "type", "tool", "buttons", "flags", "reserved", "timestampMs", "xBits", "yBits", "pressureBits", "tiltXBits", "tiltYBits", "scrollXBits", "scrollYBits", "keyCode", "pointerId"],
+      "properties": {
+        "structSize": { "type": "integer" },
+        "apiVersion": { "type": "integer" },
+        "type": { "type": "integer" },
+        "tool": { "type": "integer" },
+        "buttons": { "type": "integer" },
+        "flags": { "type": "integer" },
+        "reserved": { "type": "integer" },
+        "timestampMs": { "type": "integer" },
+        "xBits": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+        "yBits": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+        "pressureBits": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+        "tiltXBits": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+        "tiltYBits": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+        "scrollXBits": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+        "scrollYBits": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+        "keyCode": { "type": "integer" },
+        "pointerId": { "type": "integer" }
+      }
+    },
+    "statusNeeded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "needed"],
+      "properties": { "status": { "type": "integer" }, "needed": { "type": "integer" } }
+    },
+    "encode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "needed", "bytesHex", "guardPrefixHex", "guardSuffixHex"],
+      "properties": {
+        "status": { "type": "integer" },
+        "needed": { "type": "integer" },
+        "bytesHex": { "type": "string", "pattern": "^[0-9a-f]+$" },
+        "guardPrefixHex": { "type": "string", "pattern": "^[0-9a-f]{2}$" },
+        "guardSuffixHex": { "type": "string", "pattern": "^[0-9a-f]{2}$" }
+      }
+    },
+    "encode44": {
+      "allOf": [
+        { "$ref": "#/$defs/encode" },
+        { "properties": { "bytesHex": { "type": "string", "pattern": "^[0-9a-f]{88}$" } } }
+      ]
+    },
+    "encode52": {
+      "allOf": [
+        { "$ref": "#/$defs/encode" },
+        { "properties": { "bytesHex": { "type": "string", "pattern": "^[0-9a-f]{104}$" } } }
+      ]
+    },
+    "statusBuffer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "bufferHex"],
+      "properties": {
+        "status": { "type": "integer" },
+        "bufferHex": { "type": "string", "pattern": "^[0-9a-f]+$" }
+      }
+    },
+    "shortEncode46": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "needed", "bufferHex"],
+      "properties": {
+        "status": { "type": "integer" },
+        "needed": { "type": "integer" },
+        "bufferHex": { "type": "string", "pattern": "^[0-9a-f]{92}$" }
+      }
+    },
+    "shortEncode54": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "needed", "bufferHex"],
+      "properties": {
+        "status": { "type": "integer" },
+        "needed": { "type": "integer" },
+        "bufferHex": { "type": "string", "pattern": "^[0-9a-f]{108}$" }
+      }
+    },
+    "wrongLengthDecode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "eventBytesHex"],
+      "properties": {
+        "status": { "type": "integer" },
+        "eventBytesHex": { "type": "string", "pattern": "^[0-9a-f]{112}$" }
+      }
+    },
+    "wrongLengthSequencedDecode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "eventBytesHex", "sequenceHex"],
+      "properties": {
+        "status": { "type": "integer" },
+        "eventBytesHex": { "type": "string", "pattern": "^[0-9a-f]{112}$" },
+        "sequenceHex": { "$ref": "#/$defs/hex16" }
+      }
+    },
+    "decode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "event"],
+      "properties": { "status": { "type": "integer" }, "event": { "$ref": "#/$defs/event" } }
+    },
+    "sequencedDecode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "sequenceHex", "event"],
+      "properties": {
+        "status": { "type": "integer" },
+        "sequenceHex": { "$ref": "#/$defs/hex16" },
+        "event": { "$ref": "#/$defs/event" }
+      }
+    },
+    "zeroEncode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "neededHex", "bufferHex"],
+      "properties": {
+        "status": { "type": "integer" },
+        "neededHex": { "$ref": "#/$defs/hex16" },
+        "bufferHex": { "type": "string", "pattern": "^[0-9a-f]{108}$" }
+      }
+    },
+    "zeroDecode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "eventBytesHex", "sequenceHex"],
+      "properties": {
+        "status": { "type": "integer" },
+        "eventBytesHex": { "type": "string", "pattern": "^[0-9a-f]{112}$" },
+        "sequenceHex": { "$ref": "#/$defs/hex16" }
+      }
+    },
+    "observations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["abiVersion", "abiIdentity", "inputSizeQuery", "inputEncode", "inputShortEncode", "inputWrongLengthDecode", "inputOutputNeededAlias", "inputDecode", "sequencedEncode", "sequencedShortEncode", "sequencedWrongLengthDecode", "sequencedOutputNeededAlias", "sequencedDecode", "zeroSequenceEncode", "zeroSequenceDecode"],
+      "properties": {
+        "abiVersion": { "type": "integer" },
+        "abiIdentity": { "$ref": "#/$defs/hex16" },
+        "inputSizeQuery": { "$ref": "#/$defs/statusNeeded" },
+        "inputEncode": { "$ref": "#/$defs/encode44" },
+        "inputShortEncode": { "$ref": "#/$defs/shortEncode46" },
+        "inputWrongLengthDecode": { "$ref": "#/$defs/wrongLengthDecode" },
+        "inputOutputNeededAlias": {
+          "allOf": [
+            { "$ref": "#/$defs/statusBuffer" },
+            { "properties": { "bufferHex": { "type": "string", "pattern": "^[0-9a-f]{88}$" } } }
+          ]
+        },
+        "inputDecode": { "$ref": "#/$defs/decode" },
+        "sequencedEncode": { "$ref": "#/$defs/encode52" },
+        "sequencedShortEncode": { "$ref": "#/$defs/shortEncode54" },
+        "sequencedWrongLengthDecode": { "$ref": "#/$defs/wrongLengthSequencedDecode" },
+        "sequencedOutputNeededAlias": {
+          "allOf": [
+            { "$ref": "#/$defs/statusBuffer" },
+            { "properties": { "bufferHex": { "type": "string", "pattern": "^[0-9a-f]{104}$" } } }
+          ]
+        },
+        "sequencedDecode": { "$ref": "#/$defs/sequencedDecode" },
+        "zeroSequenceEncode": { "$ref": "#/$defs/zeroEncode" },
+        "zeroSequenceDecode": { "$ref": "#/$defs/zeroDecode" }
+      }
+    }
+  }
+}

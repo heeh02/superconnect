@@ -1,0 +1,310 @@
+{
+  "contract": "superconnect.harmony-permissions-privacy-worksheet.v1",
+  "schemaVersion": 1,
+  "status": "TEMPLATE",
+  "evidenceScope": "repository-source-only",
+  "bundleId": "com.superconnect.pad",
+  "sourceSha": null,
+  "moduleProfile": "harmony/entry/src/main/module.json5",
+  "backupProfile": "harmony/entry/src/main/resources/base/profile/backup_config.json",
+  "declaredPermissions": [
+    "ohos.permission.ACCESS_BLUETOOTH",
+    "ohos.permission.CUSTOM_SCREEN_CAPTURE",
+    "ohos.permission.GET_NETWORK_INFO",
+    "ohos.permission.GET_WIFI_INFO",
+    "ohos.permission.INTERNET",
+    "ohos.permission.KEEP_BACKGROUND_RUNNING"
+  ],
+  "rows": [
+    {
+      "id": "network",
+      "kind": "declared-permission",
+      "permissionNames": [
+        "ohos.permission.GET_NETWORK_INFO",
+        "ohos.permission.GET_WIFI_INFO",
+        "ohos.permission.INTERNET"
+      ],
+      "purpose": "Bind the receiver, discover the paired Mac on the same local network, and carry authenticated control, video, and input records.",
+      "optional": false,
+      "userControl": "Wireless mode is off by default and can be disabled locally; manual address entry is available when discovery is unavailable.",
+      "dataCategories": [
+        "local-ip-address",
+        "local-port",
+        "paired-peer-identity",
+        "encrypted-session-records"
+      ],
+      "transmission": "local-network-peer-only",
+      "retention": "Session records are not retained; the wireless enabled preference remains on device until changed or app data is cleared.",
+      "deletion": "Disconnecting ends the session; disabling wireless removes discovery/listeners; clearing app data or uninstalling removes the local preference.",
+      "sourceBindings": [
+        {
+          "path": "harmony/entry/src/main/module.json5",
+          "anchors": [
+            "ohos.permission.INTERNET",
+            "ohos.permission.GET_WIFI_INFO",
+            "ohos.permission.GET_NETWORK_INFO"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/services/wireless/WirelessService.ets",
+          "anchors": [
+            "wifiIpv4(): string",
+            "setLanEndpointFn",
+            "enabledFlag"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/services/wireless/MdnsAdvertiser.ets",
+          "anchors": [
+            "_superconnect._tcp",
+            "addLocalService",
+            "removeLocalService"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ble",
+      "kind": "runtime-permission",
+      "permissionNames": [
+        "ohos.permission.ACCESS_BLUETOOTH"
+      ],
+      "purpose": "Optionally advertise a nearby-device bootstrap hint for discovering the local-network receiver; BLE never carries screen or input content and does not grant trust.",
+      "optional": true,
+      "userControl": "The system permission is requested when BLE discovery is enabled; refusal leaves manual address and mDNS discovery available.",
+      "dataCategories": [
+        "local-ip-address",
+        "local-port",
+        "rotating-discovery-token",
+        "stable-peer-key-prefix"
+      ],
+      "transmission": "ble-advertisement-only",
+      "retention": "The advertisement exists only while wireless discovery is enabled; the discovery token rotates when wireless is enabled.",
+      "deletion": "Disabling wireless or disposing the app stops advertising; clearing app data or uninstalling removes the stable local peer identity.",
+      "sourceBindings": [
+        {
+          "path": "harmony/entry/src/main/module.json5",
+          "anchors": [
+            "ohos.permission.ACCESS_BLUETOOTH",
+            "bluetooth_reason",
+            "inuse"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/services/wireless/WirelessService.ets",
+          "anchors": [
+            "requestPermissionsFromUser",
+            "this.bleAdvertiser.advertise(this.blePayload())",
+            "discovery hint only"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/services/wireless/BleAdvertiser.ets",
+          "anchors": [
+            "ble.startAdvertising",
+            "ble.stopAdvertising",
+            "includeDeviceName: false"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "screen-capture",
+      "kind": "runtime-permission",
+      "permissionNames": [
+        "ohos.permission.CUSTOM_SCREEN_CAPTURE",
+        "ohos.permission.KEEP_BACKGROUND_RUNNING"
+      ],
+      "purpose": "Capture only the screen selected through the HarmonyOS system picker and send its encoded video to an authenticated receiver. The audioRecording continuous-task mode keeps approved screen sharing active across app switches; microphone capture remains disabled.",
+      "optional": true,
+      "userControl": "Capture begins only after the user selects Connect and share screen and approves the system picker. A visible system notification accompanies background sharing; the in-app Stop sharing action, disconnect, or system task cancellation stops capture.",
+      "dataCategories": [
+        "screen-content",
+        "capture-timing",
+        "encoded-video"
+      ],
+      "transmission": "authenticated-paired-receiver-only",
+      "retention": "Captured buffers and encoded video are session-only and are not written to local storage.",
+      "deletion": "Stopping or leaving the source session releases capture buffers and the capture owner; no screen recording is retained by the app.",
+      "sourceBindings": [
+        {
+          "path": "harmony/entry/src/main/module.json5",
+          "anchors": [
+            "ohos.permission.CUSTOM_SCREEN_CAPTURE",
+            "ohos.permission.KEEP_BACKGROUND_RUNNING",
+            "audioRecording",
+            "screen_capture_reason",
+            "inuse"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/cpp/SourceCaptureNapi.cpp",
+          "anchors": [
+            "OH_AVScreenCapture_PresentPicker",
+            "OH_CAPTURE_PICKER_MODE_SCREEN_ONLY",
+            "OH_AVScreenCapture_SetMicrophoneEnabled(capture, false)"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/services/connection/role/SourceConnectionOwner.ets",
+          "anchors": [
+            "sc.startSourceCapture",
+            "sc.stopSourceCapture",
+            "this.session?.isSourceReady()"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/services/SourceBackgroundTaskOwner.ets",
+          "anchors": [
+            "MODE_AUDIO_RECORDING",
+            "startBackgroundRunning",
+            "stopBackgroundRunning",
+            "continuousTaskCancel"
+          ]
+        },
+      {
+        "path": "harmony/entry/src/main/ets/ui/SourceSharePanel.ets",
+        "anchors": [
+          "Copy.connect",
+          "系统会请求屏幕选择",
+          "Copy.stop"
+        ]
+      },
+      {
+        "path": "harmony/entry/src/main/resources/base/element/string.json",
+        "anchors": [
+          "连接并共享屏幕",
+          "停止投屏"
+        ]
+      }
+      ]
+    },
+    {
+      "id": "input",
+      "kind": "in-app-user-action",
+      "permissionNames": [],
+      "purpose": "Capture touch, keyboard, mouse, and pen events only inside the Superconnect foreground UI and return them to the authenticated Mac when local capture is explicitly enabled.",
+      "optional": true,
+      "userControl": "Input forwarding begins only on explicit fullscreen capture and stops on pause, local exit, app exit, or disconnect; HarmonyOS system-wide input injection is not advertised.",
+      "dataCategories": [
+        "touch-events",
+        "keyboard-text",
+        "mouse-events",
+        "pen-events"
+      ],
+      "transmission": "authenticated-mac-companion-only",
+      "retention": "Input events and ownership generations are session-only and are not written to local storage.",
+      "deletion": "Pause, local exit, disconnect, or application exit flushes or drops pending input and returns ownership to the local device.",
+      "sourceBindings": [
+        {
+          "path": "harmony/entry/src/standard/ets/product/ProductComposition.ets",
+          "anchors": [
+            "INTENT_ROLE_SINK_BIT",
+            "INTENT_INPUT_REMOTE_CONTROL_BIT",
+            "CAPABILITY_MEDIA_RECEIVER"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/input/ReceiverInputOwnershipDriver.ets",
+          "anchors": [
+            "connectionLost(): void",
+            "setCaptureEnabled(enabled: boolean, reason: string): void",
+            "CoreInputOwnershipEventKind.EscapeGesture"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/ui/InputOverlay.ets",
+          "anchors": [
+            ".onTouch",
+            ".onMouse",
+            ".focusable(false)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "asset",
+      "kind": "system-secure-storage",
+      "permissionNames": [],
+      "purpose": "Persist one 32-byte secret for each approved Mac in HarmonyOS Asset so later sessions must prove possession before media or input is accepted.",
+      "optional": false,
+      "userControl": "A new peer requires an explicit local approval; the paired-device list exposes per-peer removal.",
+      "dataCategories": [
+        "pair-secret",
+        "paired-peer-id"
+      ],
+      "transmission": "local-secure-storage-only",
+      "retention": "The pair secret remains in system secure storage until that peer is removed or app data is cleared/uninstalled.",
+      "deletion": "Removing a peer awaits Asset removal before hiding its local history entry; missing or failed secure-store operations fail closed.",
+      "sourceBindings": [
+        {
+          "path": "harmony/entry/src/main/ets/services/wireless/SecretStore.ets",
+          "anchors": [
+            "@ohos.security.asset",
+            "await asset.add",
+            "await asset.update",
+            "await asset.remove"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/services/wireless/WirelessService.ets",
+          "anchors": [
+            "removeSecretThenForget",
+            "await this.pairing.forget",
+            "secretFor(peerId: string)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "retention-deletion",
+      "kind": "local-data-lifecycle",
+      "permissionNames": [],
+      "purpose": "Document local identity, pairing-history, wireless-toggle, and UI-hint retention and bind the product's backup prohibition and deletion paths.",
+      "optional": false,
+      "userControl": "Users can remove individual peers in-app and can clear all remaining local state by clearing app data or uninstalling.",
+      "dataCategories": [
+        "stable-random-peer-id",
+        "paired-device-display-history",
+        "wireless-enabled-preference",
+        "ui-hint-preference"
+      ],
+      "transmission": "local-device-only",
+      "retention": "Preferences remain on the local device until changed, removed where supported, or app data is cleared/uninstalled; app backup/restore is disabled.",
+      "deletion": "Per-peer removal deletes secure credentials before history; app-data clearing or uninstall removes identity and preferences; session media is never retained by the app.",
+      "sourceBindings": [
+        {
+          "path": "harmony/entry/src/main/resources/base/profile/backup_config.json",
+          "anchors": [
+            "allowToBackupRestore",
+            "false"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/services/DeviceIdentity.ets",
+          "anchors": [
+            "KEY_PEER_ID",
+            "generateRandomUUID",
+            "getPreferencesSync"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/services/wireless/PairingStore.ets",
+          "anchors": [
+            "trustedPeers",
+            "async forget(peerId: string)",
+            "await prefs.flush()"
+          ]
+        },
+        {
+          "path": "harmony/entry/src/main/ets/pages/Index.ets",
+          "anchors": [
+            "seenFullscreenHints",
+            "private async forgetPeer",
+            "await wireless.forgetPeer"
+          ]
+        }
+      ]
+    }
+  ]
+}

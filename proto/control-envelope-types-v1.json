@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "semanticNote": "One numeric kind table for portable CONTROL routing. A platform may frame bytes and execute effects, but it must not interpret the JSON type field.",
+  "types": [
+    { "kind": 1, "name": "Hello", "wireType": "hello" },
+    { "kind": 2, "name": "HelloAck", "wireType": "hello_ack" },
+    { "kind": 3, "name": "Auth", "wireType": "auth" },
+    { "kind": 4, "name": "AuthAck", "wireType": "auth_ack" },
+    { "kind": 5, "name": "PairSecret", "wireType": "pair_secret" },
+    { "kind": 6, "name": "Capability", "wireType": "capability" },
+    { "kind": 7, "name": "CapabilityIntentProfileV2", "wireType": "capability_intent_profile_v2" },
+    { "kind": 8, "name": "CapabilityIntentV2", "wireType": "capability_intent_v2" },
+    { "kind": 9, "name": "Ping", "wireType": "ping" },
+    { "kind": 10, "name": "Pong", "wireType": "pong" },
+    { "kind": 11, "name": "Bye", "wireType": "bye" },
+    { "kind": 12, "name": "VideoConfig", "wireType": "video_config" },
+    { "kind": 13, "name": "CapsUpdate", "wireType": "caps_update" },
+    { "kind": 14, "name": "InputReset", "wireType": "input_reset" },
+    { "kind": 15, "name": "VideoEpoch", "wireType": "video_epoch" },
+    { "kind": 16, "name": "RecoveryAnchor", "wireType": "recovery_anchor" },
+    { "kind": 17, "name": "AnchorAccepted", "wireType": "anchor_accepted" },
+    { "kind": 18, "name": "AnchorOutput", "wireType": "anchor_output" },
+    { "kind": 19, "name": "RequestKeyframe", "wireType": "request_keyframe" },
+    { "kind": 20, "name": "ReceiverProgress", "wireType": "receiver_progress" },
+    { "kind": 21, "name": "Error", "wireType": "error" },
+    { "kind": 22, "name": "Text", "wireType": "text" },
+    { "kind": 23, "name": "UdpProbeAck", "wireType": "udp_probe_ack" },
+    { "kind": 24, "name": "UdpUnavailable", "wireType": "udp_unavailable" }
+  ],
+  "legacyWireTypes": [
+    "capabilities",
+    "screen_size",
+    "video_size"
+  ],
+  "eventFields": [
+    { "bit": 0, "name": "Generation" },
+    { "bit": 1, "name": "Operation" },
+    { "bit": 2, "name": "Value0" },
+    { "bit": 3, "name": "Value1" },
+    { "bit": 4, "name": "Detail" }
+  ],
+  "capsFields": [
+    { "bit": 0, "name": "Scale" },
+    { "bit": 1, "name": "RefreshRate" },
+    { "bit": 2, "name": "RefreshRateMax" },
+    { "bit": 3, "name": "Pen" },
+    { "bit": 4, "name": "HdrHlg" },
+    { "bit": 5, "name": "HdrPq" }
+  ],
+  "capsValues": [
+    { "bit": 0, "name": "Pen" },
+    { "bit": 1, "name": "HdrHlg" },
+    { "bit": 2, "name": "HdrPq" }
+  ],
+  "errorReasons": [
+    { "kind": 1, "name": "VersionMismatch", "wire": "version_mismatch" },
+    { "kind": 2, "name": "AuthRequired", "wire": "auth_required" },
+    { "kind": 3, "name": "AuthFailed", "wire": "auth_failed" },
+    { "kind": 4, "name": "PairingRejected", "wire": "pairing_rejected" },
+    { "kind": 5, "name": "AuthTimeout", "wire": "auth_timeout" },
+    { "kind": 6, "name": "SessionBusy", "wire": "session_busy" },
+    { "kind": 7, "name": "SessionCapacity", "wire": "session_capacity" },
+    { "kind": 8, "name": "CapabilityFailed", "wire": "capability_failed" },
+    { "kind": 9, "name": "ProtocolError", "wire": "protocol_error" },
+    { "kind": 10, "name": "CredentialUnavailable", "wire": "credential_unavailable" },
+    { "kind": 11, "name": "AckFailed", "wire": "ack_failed" }
+  ]
+}

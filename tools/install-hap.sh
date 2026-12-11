@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# Install a built .hap onto the connected HarmonyOS device via hdc.
-#   tools/install-hap.sh path/to/entry-default-signed.hap
-# (DevEco normally installs on Run; use this for CLI installs of a signed .hap.)
+# Compatibility entrypoint for the receipt-bound private debug installer.
+# Raw HAP installation is deliberately refused because it cannot produce source,
+# signing, target-selection, version, launch, listener, or privacy evidence.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=_common.sh
-source "$DIR/_common.sh"
 
-HAP="${1:-}"
-if [[ -z "$HAP" || ! -f "$HAP" ]]; then
-  echo "usage: tools/install-hap.sh <path-to-signed.hap>" >&2
+if [[ $# -eq 1 && "$1" != --* ]]; then
+  echo "legacy_raw_hap_install_refused: use a canonical build-receipt-v1.json" >&2
+  exit 2
+fi
+if [[ $# -eq 0 ]]; then
+  echo "usage: tools/install-hap.sh --build-receipt ABS --target ID --output-dir ABS [--allow-downgrade]" >&2
   exit 2
 fi
 
-echo "Installing $HAP …"
-"$HDC" install "$HAP"
-echo "Done. Launch the app on the tablet (it must be foreground to listen)."
+exec /usr/bin/python3 "$DIR/install-harmony-device-debug.py" "$@"

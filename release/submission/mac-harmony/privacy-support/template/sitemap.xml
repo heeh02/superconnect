@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>__SC_PUBLIC_BASE_URL__</loc></url>
+  <url><loc>__SC_PUBLIC_BASE_URL__support/</loc></url>
+  <url><loc>__SC_PUBLIC_BASE_URL__privacy/</loc></url>
+  <url><loc>__SC_PUBLIC_BASE_URL__terms/</loc></url>
+  <url><loc>__SC_PUBLIC_BASE_URL__refunds/</loc></url>
+  <url><loc>__SC_PUBLIC_BASE_URL__account/delete/</loc></url>
+</urlset>

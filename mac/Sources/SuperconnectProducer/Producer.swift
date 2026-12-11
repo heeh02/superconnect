@@ -2,7 +2,7 @@ import Foundation
 import CoreMedia
 import CoreVideo
 
-/// L4 producer: VirtualDisplay → ScreenCapture → VideoEncoder → Annex-B H.264.
+/// L4 producer: DisplayCaptureSource → ScreenCapture → VideoEncoder → Annex-B H.264/HEVC.
 ///
 /// Robustness behaviors for screen-sharing a mostly-static desktop:
 ///  • periodic keyframes (~1s) within a short sync window after motion, so a
@@ -14,118 +14,138 @@ import CoreVideo
 ///    the low-latency rate controller, with no P-frames to refine it — is what made
 ///    a long-static screen degrade.
 public final class Producer {
-    public let virtualDisplay: VirtualDisplay
-    private let capture: ScreenCapture
-    private var encoder: VideoEncoder?
-    private let fps: Int
-    private var bitrate: Int
-    private let codec: VideoCodec
-    private let hdr: Bool
+    public let captureSource: DisplayCaptureSource
+    /// Compatibility view for callers that need the owned virtual display. Producers backed by an
+    /// existing physical display intentionally return nil.
+    public var virtualDisplay: VirtualDisplay? { captureSource as? VirtualDisplay }
+    let capture: ProducerCaptureDriver
+    var encoder: ProducerEncoderDriver?
+    let fps: Int
+    var bitrate: Int
+    let codec: VideoCodec
+    let hdr: Bool
+    let lowLatency: Bool
+    /// Default-off, single-use physical-evidence stage. The ordinary product graph passes nil.
+    let opticalWatermarkStage: OpticalWatermarkPreEncodeStage
+    let encoderFactory: (ProducerEncoderConfiguration) -> ProducerEncoderDriver
+    let heartbeatFactory: (DispatchQueue, @escaping () -> Void) -> ProducerHeartbeatDriver
 
     // All encode submission is serialized here (capture callback + heartbeat).
-    private let encodeQueue = DispatchQueue(label: "superconnect.encode")
-    private var lastBuffer: CVPixelBuffer?
-    private var frameIndex: Int64 = 0
-    private var lastEncodeNs: UInt64 = 0
-    private var lastKeyframeNs: UInt64 = 0
-    private var lastRealFrameNs: UInt64 = 0   // last frame delivered by capture (motion), not a heartbeat resend
-    private var heartbeat: DispatchSourceTimer?
-    private var stopped = false
+    let encodeQueue = DispatchQueue(label: "superconnect.encode")
+    var lastBuffer: CVPixelBuffer?
+    var lastEncodeNs: UInt64 = 0
+    var lastKeyframeNs: UInt64 = 0
+    var lastRealFrameNs: UInt64 = 0   // last frame delivered by capture (motion), not a heartbeat resend
+    var lastRealFrameID: UInt64 = 0   // the source frame a heartbeat resend duplicates (FrameToken)
+    var heartbeat: ProducerHeartbeatDriver?
+    var lifecycle = ProducerLifecycle()
+    /// Strictly-increasing encoder timeline (FR120): VideoToolbox requires monotonic PTS; the REAL
+    /// SCK capture timestamp is used whenever present and only clamped forward by ONE TICK (1 ns at
+    /// the 1e9 timeline) when a resend or a missing PTS would otherwise go backwards. Replaces the
+    /// old artificial `frameIndex/fps` PTS — and the Stage-0a 1 ms clamp, which smeared the timeline
+    /// by up to a millisecond per duplicate.
+    var lastSubmittedPtsSec: Double = 0
+    /// Monotonic per-submission sequence (heartbeats included) — the wire's accessUnitSeq.
+    var nextAccessUnitSeq: UInt64 = 0
 
-    private let keyframeIntervalNs: UInt64 = 1_000_000_000   // force a keyframe at least every 1s (fast smear/late-join recovery)
-    private let idleResendNs: UInt64 = 800_000_000           // if idle >0.8s, resend last frame
-    private let idleSyncWindowNs: UInt64 = 2_000_000_000     // stop forcing keyframes after 2s static; P-frame resends then refine+hold the image
+    let keyframeIntervalNs: UInt64                   // force a keyframe at least this often while active (fast smear/late-join recovery)
+    let idleResendNs: UInt64 = 800_000_000           // if idle >0.8s, resend last frame
+    let idleSyncWindowNs: UInt64 = 2_000_000_000     // stop forcing keyframes after 2s static; P-frame resends then refine+hold the image
+    var forceNextKeyframe = false   // set by forceKeyframe() (Supporter UDP loss recovery); consumed next submit
+    /// External admission gate consulted by pumpLatest() BEFORE encoding (nil = always open, original
+    /// behavior). The TCP video path uses it to extend the 1-in-flight bound across the network link:
+    /// while the previous frame's send hasn't drained, the newest capture keeps coalescing in
+    /// `pendingFrame` instead of piling encoded frames into the socket buffer — the bufferbloat that
+    /// made wired/wireless TCP latency grow without bound. Dropped frames are dropped BEFORE encoding,
+    /// so the GOP chain on the wire stays intact and the decoder never sees a gap. Called on encodeQueue.
+    public var sendGate: (() -> Bool)?
+    // Latest-frame-wins coalescing. Caps the capture→encode→send pipeline at ONE in-flight frame so a
+    // consumer slower than capture (encode time, or Wi-Fi backpressure) can't accumulate an unbounded
+    // backlog — the bufferbloat that made wireless latency grow without bound and never recover. Capture
+    // stores the newest frame in `pendingFrame`; pumpLatest() encodes it only when idle, dropping every
+    // stale intermediate (so a displayed frame is always FRESH). All three touched ONLY on encodeQueue.
+    var pendingFrame: CapturedFrame?
+    var encoding = false
+    var droppedBeforeEncode: UInt64 = 0
+    var droppedByEncoder: UInt64 = 0
+    // FrameToken drop split (real vs heartbeat) comes straight from the token carried by the outcome —
+    // no submitted-order FIFO (the Stage-0a shortcut that silently broke past one in-flight frame).
+    var droppedRealByEncoder: UInt64 = 0
+    var droppedSyntheticByEncoder: UInt64 = 0
+    var queueAgeSamplesNs: [UInt64] = []
+    var encodeSamplesNs: [UInt64] = []
+    let maxMetricSamples = 512
 
     public private(set) var encodedResolution: (width: Int, height: Int)?
-    public var onEncoded: ((Data, Bool) -> Void)?
+    public var onEncoded: ((EncodedAccessUnit) -> Void)?
     public var onResolution: ((Int, Int) -> Void)?
     public var onError: ((String) -> Void)?
 
-    public init(virtualDisplay: VirtualDisplay, fps: Int = 60, bitrate: Int = 50_000_000, codec: VideoCodec = .h264, hdr: Bool = false) {
-        self.virtualDisplay = virtualDisplay
+    func updateEncodedResolution(_ resolution: (width: Int, height: Int)?) {
+        encodedResolution = resolution
+    }
+
+    public convenience init(captureSource: DisplayCaptureSource, fps: Int = 60, captureFps: Int? = nil,
+                            bitrate: Int = 50_000_000,
+                            codec: VideoCodec = .h264, hdr: Bool = false, lowLatency: Bool = false,
+                            keyframeIntervalNs: UInt64 = 1_000_000_000,
+                            opticalEvidenceSession: OpticalWatermarkSessionConfiguration? = nil) {
+        let effectiveHDR = hdr && codec == .hevc
+        let backing = captureSource.backingPixelSize()
+        // FR120 frequency decoupling: `fps` is the ENCODE target (encoder hint/LLRC/negotiated stream
+        // rate); `captureFps` is the SCK delivery ceiling, which follows the DISPLAY refresh so the
+        // coalescing stage always picks the freshest desktop state (a 120 Hz display feeding a 60 fps
+        // encoder still shaves ~4 ms average capture age vs capturing at 60).
+        let capture = ScreenCapture(displayID: captureSource.displayID,
+                                    width: backing.width, height: backing.height,
+                                    fps: captureFps ?? fps, hdr: effectiveHDR)
+        self.init(captureSource: captureSource, captureDriver: capture, fps: fps, bitrate: bitrate,
+                  codec: codec, hdr: effectiveHDR, lowLatency: lowLatency,
+                  keyframeIntervalNs: keyframeIntervalNs,
+                  opticalEvidenceSession: opticalEvidenceSession)
+    }
+
+    init(captureSource: DisplayCaptureSource,
+         captureDriver: ProducerCaptureDriver,
+         fps: Int = 60,
+         bitrate: Int = 50_000_000,
+         codec: VideoCodec = .h264,
+         hdr: Bool = false,
+         lowLatency: Bool = false,
+         keyframeIntervalNs: UInt64 = 1_000_000_000,
+         opticalEvidenceSession: OpticalWatermarkSessionConfiguration? = nil,
+         encoderFactory: @escaping (ProducerEncoderConfiguration) -> ProducerEncoderDriver = {
+             VideoEncoder(width: $0.width, height: $0.height, fps: $0.fps, bitrate: $0.bitrate,
+                          codec: $0.codec, hdr: $0.hdr, lowLatency: $0.lowLatency)
+         },
+         heartbeatFactory: @escaping (DispatchQueue, @escaping () -> Void) -> ProducerHeartbeatDriver = {
+             DispatchProducerHeartbeat(queue: $0, handler: $1)
+         }) {
+        self.captureSource = captureSource
+        self.capture = captureDriver
         self.fps = fps
         self.bitrate = bitrate
         self.codec = codec
-        self.hdr = hdr
-        let backing = virtualDisplay.backingPixelSize()
-        self.capture = ScreenCapture(displayID: virtualDisplay.displayID,
-                                     width: backing.width, height: backing.height, fps: fps, hdr: hdr)
+        self.hdr = hdr && codec == .hevc
+        self.lowLatency = lowLatency
+        self.keyframeIntervalNs = keyframeIntervalNs
+        self.opticalWatermarkStage = OpticalWatermarkPreEncodeStage(
+            configuration: opticalEvidenceSession
+        )
+        self.encoderFactory = encoderFactory
+        self.heartbeatFactory = heartbeatFactory
     }
 
-    public func start() async throws {
-        capture.onFrame = { [weak self] pixelBuffer, _ in
-            guard let self else { return }
-            self.encodeQueue.async { self.submit(pixelBuffer, isRealFrame: true) }
-        }
-        capture.onError = { [weak self] msg in self?.onError?(msg) }
-
-        // Heartbeat: when the screen is idle, keep the receiver painted/synced.
-        let timer = DispatchSource.makeTimerSource(queue: encodeQueue)
-        timer.schedule(deadline: .now() + 0.5, repeating: 0.5)
-        timer.setEventHandler { [weak self] in
-            guard let self, !self.stopped, let pb = self.lastBuffer else { return }
-            if Self.now() - self.lastEncodeNs >= self.idleResendNs {
-                self.submit(pb, isRealFrame: false) // idle resend: P-frame (refines/holds the static image; keyframe only inside the sync window)
-            }
-        }
-        timer.resume()
-        heartbeat = timer
-
-        try await capture.start()
+    /// Existing extension-screen call sites stay source-compatible while new mirror paths use the
+    /// protocol-based designated initializer above.
+    public convenience init(virtualDisplay: VirtualDisplay, fps: Int = 60, captureFps: Int? = nil,
+                            bitrate: Int = 50_000_000,
+                            codec: VideoCodec = .h264, hdr: Bool = false, lowLatency: Bool = false,
+                            keyframeIntervalNs: UInt64 = 1_000_000_000,
+                            opticalEvidenceSession: OpticalWatermarkSessionConfiguration? = nil) {
+        self.init(captureSource: virtualDisplay, fps: fps, captureFps: captureFps, bitrate: bitrate,
+                  codec: codec, hdr: hdr, lowLatency: lowLatency,
+                  keyframeIntervalNs: keyframeIntervalNs,
+                  opticalEvidenceSession: opticalEvidenceSession)
     }
-
-    /// Must run on encodeQueue. `isRealFrame` = delivered by capture (motion) vs an idle heartbeat resend.
-    private func submit(_ pixelBuffer: CVPixelBuffer, isRealFrame: Bool) {
-        if stopped { return }
-        if encoder == nil {
-            let w = CVPixelBufferGetWidth(pixelBuffer)
-            let h = CVPixelBufferGetHeight(pixelBuffer)
-            let enc = VideoEncoder(width: w, height: h, fps: fps, bitrate: bitrate, codec: codec, hdr: hdr)
-            do { try enc.start() } catch {
-                onError?("encoder start failed: \(error.localizedDescription)"); return
-            }
-            enc.onEncoded = { [weak self] data, isKeyframe in self?.onEncoded?(data, isKeyframe) }
-            enc.onError = { [weak self] msg in self?.onError?(msg) }
-            encoder = enc
-            encodedResolution = (w, h)
-            onResolution?(w, h)
-        }
-
-        let now = Self.now()
-        if isRealFrame { lastRealFrameNs = now }
-        // Keyframes: the very first frame, plus a ~1s refresh ONLY within a short sync window after
-        // the last real frame (covers a decoder that missed the connect keyframe + smear recovery
-        // during active use). In deep idle (>idleSyncWindowNs static) we force no keyframes — the
-        // heartbeat's P-frame resends let the encoder refine the static image to full quality and
-        // hold it sharp, instead of a forced keyframe resetting it to a soft low-latency intra.
-        let inSyncWindow = (now - lastRealFrameNs) < idleSyncWindowNs
-        let forceKey = lastKeyframeNs == 0 || (inSyncWindow && (now - lastKeyframeNs) >= keyframeIntervalNs)
-        lastBuffer = pixelBuffer
-        let pts = CMTime(value: frameIndex, timescale: CMTimeScale(fps))
-        frameIndex += 1
-        encoder?.encode(pixelBuffer, pts: pts, forceKeyframe: forceKey)
-        lastEncodeNs = now
-        if forceKey { lastKeyframeNs = now }
-    }
-
-    public func stop() async {
-        stopped = true
-        heartbeat?.cancel()
-        heartbeat = nil
-        await capture.stop()
-        encodeQueue.sync { }      // drain any in-flight submit
-        encoder?.stop()
-        encoder = nil
-    }
-
-    /// Retune the live stream. Serialized on encodeQueue with submit/heartbeat; safe before the
-    /// encoder exists (the updated value is used when the lazy encoder is built in submit()).
-    public func setBitrate(_ bps: Int) {
-        encodeQueue.async {
-            self.bitrate = bps
-            self.encoder?.setBitrate(bps)
-        }
-    }
-
-    private static func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
 }

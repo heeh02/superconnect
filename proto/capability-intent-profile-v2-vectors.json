@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 2,
+  "wireType": "capability_intent_profile_v2",
+  "validVectors": [
+    {
+      "name": "source-minimum-profile",
+      "canonicalJson": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}",
+      "expected": {
+        "generation": "1",
+        "senderRole": 1,
+        "localRoleBits": "1",
+        "sourceTopologyBits": "256",
+        "sinkPresentationBits": "65536",
+        "inputPolicyBits": "16777216",
+        "transportPreferenceBits": "4294967296",
+        "topologyBits": "1099511627776",
+        "capabilityBits": "1103823438081"
+      }
+    },
+    {
+      "name": "sink-full-profile-above-js-safe-generation",
+      "canonicalJson": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"9007199254740993\",\"senderRole\":\"sink\",\"localRoleBits\":\"7\",\"sourceTopologyBits\":\"3840\",\"sinkPresentationBits\":\"458752\",\"inputPolicyBits\":\"117440512\",\"transportPreferenceBits\":\"30064771072\",\"topologyBits\":\"7696581394432\"}",
+      "expected": {
+        "generation": "9007199254740993",
+        "senderRole": 2,
+        "localRoleBits": "7",
+        "sourceTopologyBits": "3840",
+        "sinkPresentationBits": "458752",
+        "inputPolicyBits": "117440512",
+        "transportPreferenceBits": "30064771072",
+        "topologyBits": "7696581394432",
+        "capabilityBits": "7726764068615"
+      }
+    },
+    {
+      "name": "relay-profile-u64-max-generation",
+      "canonicalJson": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"18446744073709551615\",\"senderRole\":\"relay\",\"localRoleBits\":\"4\",\"sourceTopologyBits\":\"2048\",\"sinkPresentationBits\":\"262144\",\"inputPolicyBits\":\"67108864\",\"transportPreferenceBits\":\"17179869184\",\"topologyBits\":\"4398046511104\"}",
+      "expected": {
+        "generation": "18446744073709551615",
+        "senderRole": 3,
+        "localRoleBits": "4",
+        "sourceTopologyBits": "2048",
+        "sinkPresentationBits": "262144",
+        "inputPolicyBits": "67108864",
+        "transportPreferenceBits": "17179869184",
+        "topologyBits": "4398046511104",
+        "capabilityBits": "4415293753348"
+      }
+    }
+  ],
+  "invalidVectors": [
+    {
+      "name": "unknown-field",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\",\"tier\":\"vip\"}"
+    },
+    {
+      "name": "duplicate-field",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"source\",\"senderRole\":\"sink\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "missing-axis",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\"}"
+    },
+    {
+      "name": "wrong-schema-version",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":1,\"generation\":\"1\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "generation-json-number",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":1,\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "generation-zero",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"0\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "generation-leading-zero",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"01\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "generation-u64-overflow",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"18446744073709551616\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "axis-json-number",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"source\",\"localRoleBits\":1,\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "axis-zero",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"0\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "axis-leading-zero",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"0256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "axis-u64-overflow",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"18446744073709551616\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "unknown-role-bit",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"source\",\"localRoleBits\":\"9\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "cross-axis-bit",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"source\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"257\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "sender-role-not-authorized",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"sink\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "unknown-role",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"viewer\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    },
+    {
+      "name": "escaped-value",
+      "json": "{\"type\":\"capability_intent_profile_v2\",\"schemaVersion\":2,\"generation\":\"1\",\"senderRole\":\"sou\\u0072ce\",\"localRoleBits\":\"1\",\"sourceTopologyBits\":\"256\",\"sinkPresentationBits\":\"65536\",\"inputPolicyBits\":\"16777216\",\"transportPreferenceBits\":\"4294967296\",\"topologyBits\":\"1099511627776\"}"
+    }
+  ]
+}

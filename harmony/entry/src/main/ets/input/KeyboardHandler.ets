@@ -9,9 +9,14 @@ import { KeyCode } from '@kit.InputKit';
 // Backspace keystroke. All sends go through the InputSender seam.
 export class KeyboardHandler {
   private sender: InputSender;
-  private metaHeld: boolean = false;   // ⊙ (Meta/Super) held → maps to macOS Option
+  private metaHeld: boolean = false;   // ⊙ (Meta/Super) held → maps to macOS Option (as a FLAG, not a key)
+  private capsDown: boolean = false;   // de-bounce: Caps auto-repeat must not flap the Mac input source
 
   constructor(sender: InputSender) { this.sender = sender; }
+
+  /** Clear latched modifier state — call when the controlling session ends / IME focus is lost, so a
+   *  ⊙ held at disconnect can't leave a stale Option flag riding the first key of the next session. */
+  reset(): void { this.metaHeld = false; this.capsDown = false; }
 
   private modFlags(e: KeyEvent): number {
     let f: number = 0;
@@ -37,16 +42,31 @@ export class KeyboardHandler {
   onKeyPreIme(e: KeyEvent): boolean {
     if (e.keySource !== KeySource.Keyboard) { return false; }
     if (e.keyCode === KeyCode.KEYCODE_CAPS_LOCK) {
-      if (e.type === KeyType.Down) {
+      // Switch the Mac input source ONCE per physical press (Control+Space). Without the capsDown
+      // de-bounce, a held Caps auto-repeats Down events and flaps the input source repeatedly.
+      if (e.type === KeyType.Down && !this.capsDown) {
+        this.capsDown = true;
         this.sendKey(InputType.KeyDown, KeyCode.KEYCODE_SPACE, 0x02); // Space + Control
         this.sendKey(InputType.KeyUp, KeyCode.KEYCODE_SPACE, 0x02);
+      } else if (e.type === KeyType.Up) {
+        this.capsDown = false;
       }
       return true;
     }
     if (e.keyCode === KeyCode.KEYCODE_META_LEFT || e.keyCode === KeyCode.KEYCODE_META_RIGHT) {
-      this.metaHeld = (e.type === KeyType.Down);
+      // ⊙ is a PURE modifier-arming key: track it and let it ride as the 0x08 flag on the NEXT key
+      // (→ Mac Option). Do NOT forward the META keycode itself — that posts a real standalone Option
+      // keyDown on the Mac that fires Option-alone behaviors and STICKS if the Up is lost on disconnect.
+      if (e.type === KeyType.Down) { this.metaHeld = true; }
+      else if (e.type === KeyType.Up) { this.metaHeld = false; }
+      return true;
     }
-    const t: number = (e.type === KeyType.Down) ? InputType.KeyDown : InputType.KeyUp;
+    // Only Down/Up are meaningful. Ignore any other KeyType rather than misclassifying it as KeyUp,
+    // which could release a held key/modifier mid-shortcut.
+    let t: number;
+    if (e.type === KeyType.Down) { t = InputType.KeyDown; }
+    else if (e.type === KeyType.Up) { t = InputType.KeyUp; }
+    else { return true; }
     this.sendKey(t, e.keyCode & 0xffff, this.modFlags(e));
     return true;
   }

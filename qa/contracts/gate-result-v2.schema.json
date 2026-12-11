@@ -1,0 +1,376 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.local/contracts/gate-result-v2.schema.json",
+  "title": "Superconnect authoritative or diagnostic gate result v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "contract",
+    "manifestId",
+    "manifestPath",
+    "manifestSha256",
+    "runnerPath",
+    "runnerSha256",
+    "executionTrust",
+    "executionIsolation",
+    "product",
+    "evaluatedSourceSha",
+    "runId",
+    "mode",
+    "authoritative",
+    "scope",
+    "acceptanceTarget",
+    "requiredGateIds",
+    "selectedGateIds",
+    "worktreeDirty",
+    "startedAt",
+    "finishedAt",
+    "runStatus",
+    "acceptanceStatus",
+    "acceptanceReason",
+    "gates"
+  ],
+  "properties": {
+    "schemaVersion": {"const": 2},
+    "contract": {"const": "superconnect.gate-result.v2"},
+    "manifestId": {"$ref": "#/$defs/nonEmpty"},
+    "manifestPath": {"const": "manifest.json"},
+    "manifestSha256": {"$ref": "#/$defs/sha256"},
+    "runnerPath": {"const": "runner.py"},
+    "runnerSha256": {"$ref": "#/$defs/sha256"},
+    "executionTrust": {"const": "SELF_REPORTED"},
+    "executionIsolation": {"const": "WORKTREE_WITH_UNTRUSTED_CACHE"},
+    "product": {"const": "standard"},
+    "evaluatedSourceSha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "runId": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "mode": {"enum": ["formal", "diagnostic"]},
+    "authoritative": {"type": "boolean"},
+    "scope": {"enum": ["FULL_MANIFEST", "TARGET_CLOSURE", "FULL_MANIFEST_DIAGNOSTIC", "PARTIAL"]},
+    "acceptanceTarget": {"$ref": "#/$defs/id"},
+    "requiredGateIds": {"$ref": "#/$defs/idSet"},
+    "selectedGateIds": {"$ref": "#/$defs/idSet"},
+    "worktreeDirty": {"type": "boolean"},
+    "startedAt": {"type": "string", "format": "date-time"},
+    "finishedAt": {"type": "string", "format": "date-time"},
+    "runStatus": {"enum": ["COMPLETE", "INCOMPLETE", "ERROR"]},
+    "acceptanceStatus": {"$ref": "#/$defs/status"},
+    "acceptanceReason": {"$ref": "#/$defs/nonEmpty"},
+    "gates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/gate"}
+    }
+  },
+  "$defs": {
+    "nonEmpty": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "idSet": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/id"}
+    },
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "status": {"enum": ["PASS", "FAIL", "NOT_EXECUTED", "BLOCKED"]},
+    "log": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "size"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^logs/[0-9a-f]{64}\\.log$"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "size": {"type": "integer", "minimum": 0}
+      }
+    },
+    "evidenceFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "sha256", "size"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "size": {"type": "integer", "minimum": 1}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "sha256", "size", "trust", "files"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\s]+$"
+        },
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "size": {"type": "integer", "minimum": 1},
+        "trust": {"const": "SELF_REPORTED"},
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/evidenceFile"}
+        },
+        "artifactSha256": {"$ref": "#/$defs/sha256Set"},
+        "signerSha256": {"$ref": "#/$defs/sha256Set"}
+      }
+    },
+    "sha256Set": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/sha256"}
+    },
+    "executor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "arch"],
+      "properties": {
+        "os": {"$ref": "#/$defs/nonEmpty"},
+        "arch": {"$ref": "#/$defs/nonEmpty"}
+      }
+    },
+    "argv": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/nonEmpty"}
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "owner", "platform", "stage", "required", "selected", "kind", "status", "executor", "reasonCode"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "owner": {"$ref": "#/$defs/nonEmpty"},
+        "platform": {"$ref": "#/$defs/nonEmpty"},
+        "stage": {"$ref": "#/$defs/id"},
+        "required": {"type": "boolean"},
+        "selected": {"type": "boolean"},
+        "kind": {"enum": ["command", "evidence"]},
+        "status": {"$ref": "#/$defs/status"},
+        "executor": {"$ref": "#/$defs/executor"},
+        "validatorId": {"$ref": "#/$defs/id"},
+        "validatorDigest": {"$ref": "#/$defs/sha256"},
+        "validatorSourcePath": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\s]+$"
+        },
+        "validatorSourceSha256": {"$ref": "#/$defs/sha256"},
+        "validatorDependencyTrust": {"const": "SELF_REPORTED"},
+        "reasonCode": {"$ref": "#/$defs/id"},
+        "reason": {"$ref": "#/$defs/nonEmpty"},
+        "exitCode": {"type": "integer"},
+        "durationMilliseconds": {"type": "integer", "minimum": 0},
+        "argv": {"$ref": "#/$defs/argv"},
+        "argvSha256": {"$ref": "#/$defs/sha256"},
+        "log": {"$ref": "#/$defs/log"},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {"const": "evidence"},
+              "selected": {"const": true}
+            },
+            "required": ["kind", "selected"]
+          },
+          "then": {
+            "required": [
+              "validatorId",
+              "validatorDigest",
+              "validatorSourcePath",
+              "validatorSourceSha256",
+              "validatorDependencyTrust"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {"required": ["validatorId"]},
+                {"required": ["validatorDigest"]},
+                {"required": ["validatorSourcePath"]},
+                {"required": ["validatorSourceSha256"]},
+                {"required": ["validatorDependencyTrust"]},
+                {"required": ["evidence"]}
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reasonCode": {
+                "enum": [
+                  "process-passed",
+                  "process-failed",
+                  "process-not-executed",
+                  "process-blocked",
+                  "timeout",
+                  "execution-error",
+                  "executor-unavailable",
+                  "validator-fail-open"
+                ]
+              }
+            },
+            "required": ["reasonCode"]
+          },
+          "then": {
+            "required": ["argv", "argvSha256", "durationMilliseconds", "log"],
+            "properties": {"selected": {"const": true}},
+            "not": {"required": ["reason"]}
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {"required": ["argv"]},
+                {"required": ["argvSha256"]},
+                {"required": ["durationMilliseconds"]},
+                {"required": ["log"]},
+                {"required": ["exitCode"]}
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {"const": "evidence"},
+              "reasonCode": {
+                "enum": [
+                  "process-passed",
+                  "process-failed",
+                  "process-not-executed",
+                  "process-blocked",
+                  "timeout",
+                  "execution-error",
+                  "executor-unavailable",
+                  "validator-fail-open",
+                  "platform-unavailable",
+                  "command-unavailable",
+                  "environment-unavailable",
+                  "path-unavailable",
+                  "validator-contract-invalid"
+                ]
+              }
+            },
+            "required": ["kind", "reasonCode"]
+          },
+          "then": {"required": ["evidence"]},
+          "else": {
+            "not": {"required": ["evidence"]}
+          }
+        },
+        {
+          "oneOf": [
+            {
+              "properties": {
+                "reasonCode": {"const": "process-passed"},
+                "status": {"const": "PASS"},
+                "exitCode": {"const": 0}
+              },
+              "required": ["exitCode"]
+            },
+            {
+              "properties": {
+                "reasonCode": {"const": "process-failed"},
+                "status": {"const": "FAIL"},
+                "exitCode": {"not": {"enum": [0, 73, 75]}}
+              },
+              "required": ["exitCode"]
+            },
+            {
+              "properties": {
+                "reasonCode": {"const": "process-not-executed"},
+                "status": {"const": "NOT_EXECUTED"},
+                "exitCode": {"const": 73}
+              },
+              "required": ["exitCode"]
+            },
+            {
+              "properties": {
+                "reasonCode": {"const": "process-blocked"},
+                "status": {"const": "BLOCKED"},
+                "exitCode": {"const": 75}
+              },
+              "required": ["exitCode"]
+            },
+            {
+              "properties": {
+                "reasonCode": {"enum": ["timeout", "execution-error"]},
+                "status": {"const": "FAIL"}
+              },
+              "not": {"required": ["exitCode"]}
+            },
+            {
+              "properties": {
+                "reasonCode": {"const": "executor-unavailable"},
+                "status": {"const": "NOT_EXECUTED"}
+              },
+              "not": {"required": ["exitCode"]}
+            },
+            {
+              "properties": {
+                "reasonCode": {"const": "validator-fail-open"},
+                "status": {"const": "FAIL"},
+                "exitCode": {"const": 0}
+              },
+              "required": ["exitCode"]
+            },
+            {
+              "properties": {
+                "reasonCode": {
+                  "enum": ["outside-acceptance-closure", "outside-diagnostic-selection"]
+                },
+                "status": {"const": "NOT_EXECUTED"},
+                "selected": {"const": false}
+              },
+              "not": {"required": ["reason"]}
+            },
+            {
+              "properties": {
+                "reasonCode": {
+                  "enum": [
+                    "platform-unavailable",
+                    "command-unavailable",
+                    "environment-unavailable",
+                    "path-unavailable"
+                  ]
+                },
+                "status": {"const": "NOT_EXECUTED"},
+                "selected": {"const": true}
+              },
+              "required": ["reason"]
+            },
+            {
+              "properties": {
+                "reasonCode": {"const": "worktree-dirty"},
+                "status": {"const": "BLOCKED"},
+                "selected": {"const": true}
+              },
+              "required": ["reason"]
+            },
+            {
+              "properties": {
+                "kind": {"const": "evidence"},
+                "reasonCode": {"enum": ["evidence-root-unavailable", "evidence-missing"]},
+                "status": {"const": "NOT_EXECUTED"},
+                "selected": {"const": true}
+              },
+              "required": ["reason"]
+            },
+            {
+              "properties": {
+                "kind": {"const": "evidence"},
+                "reasonCode": {"enum": ["evidence-invalid", "validator-contract-invalid"]},
+                "status": {"const": "FAIL"},
+                "selected": {"const": true}
+              },
+              "required": ["reason"]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

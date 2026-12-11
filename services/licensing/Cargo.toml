@@ -1,0 +1,44 @@
+[package]
+name = "superconnect-license-service-domain"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "superconnect-license-service"
+path = "src/bin/superconnect-license-service.rs"
+test = false
+
+[dependencies]
+aes-gcm = { version = "0.11.0", default-features = false, features = ["aes", "zeroize"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+axum-server = { version = "0.8.0", default-features = false, features = ["tls-rustls"] }
+base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }
+getrandom = "0.4.3"
+hmac = "0.12.1"
+hyper-util = { version = "0.1.20", default-features = false, features = ["tokio"] }
+p256 = { version = "0.13.2", default-features = false, features = ["alloc", "ecdsa", "pkcs8"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["blocking", "rustls-tls"] }
+rsa = { version = "0.9.8", default-features = false, features = ["sha2"] }
+rustls = { version = "0.23.43", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10.9"
+time = { version = "0.3.55", default-features = false, features = ["parsing", "std"] }
+tokio = { version = "1.53.1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower-http = { version = "0.7.0", default-features = false, features = ["timeout"] }
+zeroize = "1.9.0"
+x509-parser = { version = "0.18.1", default-features = false, features = ["verify"] }
+
+[dev-dependencies]
+rcgen = { version = "0.14.9", default-features = false, features = ["ring"] }
+rand_chacha = "0.3.1"
+superconnect-commercial = { path = "../../commercial/rust" }
+tower = { version = "0.5.2", features = ["util"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+panic = "abort"
+strip = "debuginfo"

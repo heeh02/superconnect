@@ -1,0 +1,19 @@
+{
+  "audience": "com.superconnect.mac",
+  "contract": "superconnect.sc-license-vector.v1",
+  "deviceKeyThumbprintHex": "4444444444444444444444444444444444444444444444444444444444444444",
+  "expected": {
+    "expiresAtUnixSeconds": 2000000060,
+    "grant": "supporter",
+    "grantVersion": 4,
+    "issuedAtUnixSeconds": 1999999970,
+    "offlineGraceUntilUnixSeconds": 2001209660,
+    "validity": "online"
+  },
+  "generator": "cargo run --locked --manifest-path commercial/rust/Cargo.toml --example generate_test_vector",
+  "issuer": "https://license.superconnect.example",
+  "lastTrustedServerUnixSeconds": 2000000000,
+  "publicKeySEC1Hex": "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a3",
+  "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6IlNDLUxJQ0VOU0UtdjEiLCJraWQiOiJ0ZXN0LWtleS0xIn0.eyJhdWQiOiJjb20uc3VwZXJjb25uZWN0Lm1hYyIsImNuZiI6IlJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJleHAiOjIwMDAwMDAwNjAsImdyYWNlX3VudGlsIjoyMDAxMjA5NjYwLCJncmFudCI6InN1cHBvcnRlciIsImlhdCI6MTk5OTk5OTk3MCwiaXNzIjoiaHR0cHM6Ly9saWNlbnNlLnN1cGVyY29ubmVjdC5leGFtcGxlIiwianRpIjoidG9rZW4tMSIsInN1YiI6ImFjY291bnQtb3BhcXVlLTEiLCJ2ZXIiOjR9.jLfmsBYfXxW2PK8EXne1B2DGAxFYi3lR37xC50dX8Mw10Gh8bl540LPFeTvsVZFP3OoyMqqaWdxKAKgh7W8ruQ",
+  "wallClockUnixSeconds": 2000000000
+}

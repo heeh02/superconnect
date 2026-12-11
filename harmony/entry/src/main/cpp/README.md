@@ -6,10 +6,22 @@ built/verified in DevEco Studio** (it cannot be compiled on the Mac host).
 ```
 cpp/
 ├── CMakeLists.txt            # builds libsuperconnect.so
+├── Core*ActiveBridge.cpp     # active Rust wire/admission/auth/session/capability/
+│                             #   listener/receiver-progress adapters
+├── Core*Napi.cpp             # ArkTS bindings for active core adapters
 ├── napi_init.cpp             # napi module "superconnect"; XComponent surface
 │                             #   callbacks; exposes setVideoSize()/pushVideo()
 ├── video_decoder.{h,cpp}     # OH_VideoDecoder (surface mode, low-latency)
 └── types/libsuperconnect/    # index.d.ts + oh-package.json5 (ArkTS typings)
+```
+
+The CMake build invokes `tools/build-core-ffi.sh` first for the
+`aarch64-unknown-linux-ohos` `ffi-release` archive, imports that archive, and links it into
+`libsuperconnect.so`. Production ArkTS calls the active NAPI adapters. A Mac/Linux host can compile
+and run the active adapter, ArkTS runtime, and decoder contracts with:
+
+```bash
+bash tools/check-harmony-core-bridge.sh
 ```
 
 ## Flow
@@ -17,9 +29,10 @@ cpp/
    create, `napi_init.cpp` binds the `OHNativeWindow` to the decoder.
 2. ArkTS `Session` routes VIDEO-channel frames to `sc.pushVideo(arraybuffer, isKeyframe)`;
    `video_config` selects codec / HDR mode and calls `setVideoSize()`.
-3. `VideoDecoder` feeds Annex-B access units to `OH_VideoDecoder` and renders each
-   decoded frame straight to the surface via `OH_VideoDecoder_RenderOutputBuffer`
-   (zero-copy, late frames dropped).
+3. `VideoDecoder` feeds Annex-B access units to `OH_VideoDecoder` and renders each decoded frame
+   straight to the surface via `OH_VideoDecoder_RenderOutputBuffer` (zero-copy, late frames
+   dropped). The Rust progress owner records decoder submit/output and successful render calls;
+   `Presented` remains zero until a real DisplaySync/Surface presentation callback is integrated.
 4. Input capture is implemented in ArkTS (`input/InputRouter.ets`, `KeyboardHandler.ets`,
    `GestureController.ets`) and sent through the shared `FrameInputSender`; the native module
    only owns decode/render today.

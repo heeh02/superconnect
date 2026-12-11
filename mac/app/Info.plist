@@ -9,20 +9,43 @@
     <key>CFBundleIdentifier</key>
     <string>com.superconnect.mac</string>
     <key>CFBundleVersion</key>
-    <string>1.0</string>
+    <string>3</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0</string>
+    <string>0.2.1</string>
     <key>CFBundleExecutable</key>
     <string>superconnect-app</string>
+    <key>SuperconnectEdition</key>
+    <string>compatibility</string>
+    <key>SuperconnectKeychainSharingMode</key>
+    <string>product-isolated</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.superconnect.checkout</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>superconnect</string>
+            </array>
+        </dict>
+    </array>
     <key>LSUIElement</key>
     <false/>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSScreenCaptureUsageDescription</key>
     <string>Superconnect captures your Mac screen to stream it to the tablet.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Superconnect 通过本地网络发现并连接同一 Wi‑Fi 下的平板（无线投屏）。</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Superconnect 通过蓝牙发现并配对附近的平板（仅交换 Wi‑Fi 连接信息，不传输音视频）。</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_superconnect._tcp</string>
+    </array>
 </dict>
 </plist>

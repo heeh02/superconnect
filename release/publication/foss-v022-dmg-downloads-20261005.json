@@ -1,0 +1,53 @@
+{
+  "contract": "superconnect.foss-download-publication.v1",
+  "observedDate": "2026-10-05",
+  "publicSourceSha": "5456e976f94f21aac285fc395056af5e3975046d",
+  "releaseTag": "v0.2.2",
+  "packaging": "UDZO DMG from unchanged published app bundles; no rebuild or resign",
+  "downloadOrigin": "https://downloads.geminihe.org/",
+  "backupOrigin": "https://github.com/heeh02/superconnect/releases/download/v0.2.2/",
+  "artifacts": [
+    {
+      "platform": "macos",
+      "architecture": "arm64",
+      "filename": "Superconnect-FOSS-Preview-v0.2.2-macOS-arm64-EXPERIMENTAL.dmg",
+      "size": 3086399,
+      "sha256": "b81ea1fb11eb62e10979d323675ae902c3b8980f8262ea14fb4a12a40f3722a0",
+      "payloadZipSha256": "cfae2a555a04d7b31ff4a4e226c8d9df4e576d1c5dddf8ed1fa7eb140783577b"
+    },
+    {
+      "platform": "macos",
+      "architecture": "x86_64",
+      "filename": "Superconnect-FOSS-Preview-v0.2.2-macOS-x86_64-EXPERIMENTAL.dmg",
+      "size": 3803867,
+      "sha256": "eec85107cba07e168d040bb0b49f543a29b73fddb72dc294a0869555162b7c6c",
+      "payloadZipSha256": "deeca45eca8bd98ddeadced9a3f2c666dc4e6d1c2141abeb61c0746c635857ca"
+    },
+    {
+      "platform": "android",
+      "architecture": "arm64",
+      "filename": "Superconnect-FOSS-Preview-v0.2.2-arm64.apk",
+      "size": 3430168,
+      "sha256": "cf765a842b6d64abd01791fd9be3d08fe9a88702bdda0fd501ce70f0646f19e0",
+      "existingArtifactUnchanged": true
+    }
+  ],
+  "verification": {
+    "localDmgChecksums": "PASS",
+    "hdiutilVerify": "PASS",
+    "mirrorAndGithubFullDownloads": "PASS: all three artifacts size and SHA-256 matched",
+    "tlsValidation": "PASS: standard trust validation",
+    "attachmentHeaders": "PASS: both origins",
+    "range": "PASS: both origins returned 206, 16 bytes, exact Content-Range",
+    "mirrorMimeTypes": "application/x-apple-diskimage and application/vnd.android.package-archive; cached binary responses may use application/octet-stream"
+  },
+  "limitations": {
+    "macMinimumVersion": "14.0",
+    "macPayloadSigner": "Apple Development",
+    "dmgContainerSigned": false,
+    "notarized": false,
+    "gatekeeper": "original release REJECTED; normal macOS approval only",
+    "finalV022PhysicalRetest": "NOT_EXECUTED",
+    "nativeHarmony": "NOT_INCLUDED: Android APK compatibility in 卓易通 only"
+  }
+}

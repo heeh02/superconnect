@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "superconnect.portable-contracts.v1",
+  "contracts": {
+    "SC-AUTH-v1": {
+      "rustAuthority": "core/src/auth_v1.rs",
+      "cAbi": "core/include/superconnect_auth_v1.h",
+      "verificationGate": "tools/check-protocol.sh",
+      "platformAdoption": {
+        "macos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["mac/Sources/SuperconnectCore/Trust/RustSessionAuthCryptography.swift"], "hostGate": "mac/test-core-active.sh"},
+        "harmonyos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["harmony/entry/src/main/cpp/CoreAuthActiveBridge.cpp"], "hostGate": "tools/check-harmony-core-bridge.sh"},
+        "android": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["android/core-wire/src/AndroidAuthBridge.cpp"], "hostGate": "tools/check-android-auth-active.sh"},
+        "windows": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["windows/src/core/rust_auth_v1.cpp"], "hostGate": "tools/check-windows-portable.sh"},
+        "ipados": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["ipados/Sources/SuperconnectIPadAdapter/IPadCanonicalAuth.swift"], "hostGate": "tools/check-ipados-adapter.sh"}
+      }
+    },
+    "SC-RECORD-v1": {
+      "rustAuthority": "core/src/record_v1.rs",
+      "cAbi": "core/include/superconnect_record_v1.h",
+      "verificationGate": "tools/check-secure-connection-runtime.sh",
+      "platformAdoption": {
+        "macos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["mac/Sources/SuperconnectCore/PortableRecordRuntime.swift"], "hostGate": "tools/check-mac-product-compositions.sh"},
+        "harmonyos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["harmony/entry/src/main/ets/session/CoreSecureConnectionRuntime.ets"], "hostGate": "tools/check-harmony-core-bridge.sh"},
+        "android": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["android/core-wire/src/AndroidSessionBridge.cpp"], "hostGate": "tools/gates/run-android-integration.sh"},
+        "windows": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["windows/src/core/rust_secure_connection.cpp"], "hostGate": "tools/check-windows-portable.sh"},
+        "ipados": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["ipados/Sources/SuperconnectIPadAdapter/IPadCanonicalRecord.swift"], "hostGate": "tools/check-ipados-adapter.sh"}
+      }
+    },
+    "SC-SESSION-v1": {
+      "rustAuthority": "core/src/session/mod.rs",
+      "cAbi": "core/include/superconnect_session.h",
+      "verificationGate": "tools/check-secure-connection-runtime.sh",
+      "platformAdoption": {
+        "macos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["mac/Sources/SuperconnectCore/RustInitiatorSessionDriver.swift"], "hostGate": "mac/test-core-active.sh"},
+        "harmonyos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["harmony/entry/src/main/ets/session/SessionHandshakeDriver.ets"], "hostGate": "tools/check-harmony-core-bridge.sh"},
+        "android": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["android/app/src/main/kotlin/com/superconnect/receiver/SessionReducer.kt"], "hostGate": "tools/check-android-session-active.sh"},
+        "windows": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["windows/src/core/receiver_session.cpp", "windows/src/core/source_session.cpp"], "hostGate": "tools/check-windows-portable.sh"},
+        "ipados": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["ipados/Sources/SuperconnectIPadAdapter/IPadCanonicalSession.swift"], "hostGate": "tools/check-ipados-adapter.sh"}
+      }
+    },
+    "SC-CAPABILITY-v1-v2": {
+      "rustAuthority": "core/src/capability.rs",
+      "cAbi": "core/include/superconnect_capability_intent_v2.h",
+      "verificationGate": "tools/check-protocol.sh",
+      "platformAdoption": {
+        "macos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["mac/Sources/SuperconnectCore/PortableCapabilityRuntime.swift", "mac/Sources/SuperconnectCore/PortableCapabilityIntentRuntime.swift"], "hostGate": "mac/test-core-active.sh"},
+        "harmonyos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["harmony/entry/src/main/cpp/CoreCapabilityActiveBridge.cpp", "harmony/entry/src/main/cpp/CoreCapabilityIntentV2ActiveBridge.cpp"], "hostGate": "tools/check-harmony-core-bridge.sh"},
+        "android": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["android/core-wire/src/AndroidCapabilityBridge.cpp", "android/core-wire/src/AndroidCapabilityIntentV2Bridge.cpp"], "hostGate": "tools/check-android-capability-active.sh"},
+        "windows": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["windows/src/core/rust_capability.cpp"], "hostGate": "tools/check-windows-portable.sh"},
+        "ipados": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["ipados/Sources/SuperconnectIPadAdapter/IPadCanonicalCapability.swift", "ipados/Sources/SuperconnectIPadAdapter/IPadCanonicalCapabilityIntent.swift"], "hostGate": "tools/check-ipados-adapter.sh"}
+      }
+    },
+    "SC-CONNECTION-RECOVERY-v1": {
+      "rustAuthority": "core/src/connection_recovery/mod.rs",
+      "cAbi": "core/include/superconnect_connection_recovery.h",
+      "verificationGate": "tools/check-lifecycle.sh",
+      "platformAdoption": {
+        "macos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["mac/Sources/SuperconnectCore/PortableConnectionRecoveryRuntime.swift"], "hostGate": "tools/check-mac-connection-recovery-active.sh"},
+        "harmonyos": {"implementationStatus": "PARTIAL", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["harmony/entry/src/main/ets/services/connection/role/SourceConnectionOwner.ets", "harmony/entry/src/main/ets/services/connection/role/SourceNetworkPathOwner.ets"], "missing": ["NetworkKit and ScConnectionRecovery wiring is present; combined-wave integration and physical reconnect acceptance remain pending."], "hostGate": "tools/check-harmony-core-bridge.sh"},
+        "android": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["android/core-wire/src/AndroidStandardSourceConnectionRecoveryBridge.cpp"], "hostGate": "tools/check-android-standard-source-session-active.sh"},
+        "windows": {"implementationStatus": "PARTIAL", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["windows/src/core/rust_connection_recovery.cpp", "windows/src/win/windows_source_runtime_connection.cpp"], "missing": ["Manual endpoint retry uses the Rust owner; physical disconnect/reconnect and native network-path changes remain unverified."], "hostGate": "tools/check-windows-portable.sh"},
+        "ipados": {"implementationStatus": "PARTIAL", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["ipados/App/IPadSourceConnectionComposition.swift", "ipados/Sources/SuperconnectIPadAdapter/IPadSourceConnectionRecoveryOwner.swift", "ipados/Sources/SuperconnectIPadAdapter/IPadSourceReceiverDiscovery.swift"], "missing": ["Bonjour and ScConnectionRecovery composition is present; combined-wave and physical network-interruption acceptance remain pending."], "hostGate": "tools/check-ipados-adapter.sh"}
+      }
+    },
+    "SC-MEDIA-RECOVERY-v1": {
+      "rustAuthority": "core/src/media_recovery/mod.rs",
+      "cAbi": "core/include/superconnect_media_recovery.h",
+      "verificationGate": "tools/check-lifecycle.sh",
+      "platformAdoption": {
+        "macos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["mac/Sources/SuperconnectCore/PortableMediaRecoveryRuntime.swift"], "hostGate": "mac/test-core-active.sh"},
+        "harmonyos": {"implementationStatus": "PARTIAL", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["harmony/entry/src/main/cpp/CoreMediaRecoveryActiveBridge.cpp", "harmony/entry/src/main/ets/services/connection/role/SourceRecoveryDriver.ets", "harmony/entry/src/main/ets/services/connection/role/SourceConnectionOwner.ets"], "missing": ["Negotiated Source anchor and Receiver feedback wiring is present; combined-wave and cross-device recovery acceptance remain pending."], "hostGate": "tools/check-harmony-core-bridge.sh"},
+        "android": {"implementationStatus": "PARTIAL", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["android/app/src/standard/kotlin/com/superconnect/receiver/StandardSourceMediaRecovery.kt", "android/app/src/main/kotlin/com/superconnect/receiver/ReceiverMediaRecoveryOwner.kt", "android/app/src/main/kotlin/com/superconnect/receiver/ReceiverMediaRecoveryLifecycle.kt", "android/app/src/main/kotlin/com/superconnect/receiver/MediaReceiverRecoveryNative.kt", "android/core-wire/src/AndroidMediaReceiverRecoveryBridge.cpp", "android/core-wire/src/AndroidStandardSourceMediaRecoveryBridge.cpp"], "missing": ["Core receiver-correlation adoption is in the D3 implementation lane; combined final APK, directed interop and physical recovery acceptance remain pending."], "hostGate": "tools/check-android-standard-source-session-active.sh"},
+        "windows": {"implementationStatus": "PARTIAL", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["windows/src/core/receiver_media_recovery.cpp", "windows/src/win/windows_video_pipeline.cpp", "windows/src/core/source_session_ingress.cpp"], "missing": ["Source handles typed keyframe requests and receiver progress but does not negotiate the full media-recovery transaction; slow-writer continuity and physical recovery acceptance remain required."], "hostGate": "tools/check-windows-portable.sh"},
+        "ipados": {"implementationStatus": "PARTIAL", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["ipados/Sources/SuperconnectIPadAdapter/IPadReceiverMediaRecovery.swift", "ipados/Sources/SuperconnectIPadAdapter/IPadSourceMediaRecoveryOwner.swift", "ipados/Sources/SuperconnectIPadAdapter/IPadSourceSession.swift"], "missing": ["Negotiated Source transactions and native Receiver feedback are present; combined-wave and physical recovery acceptance remain pending."], "hostGate": "tools/check-ipados-adapter.sh"}
+      }
+    },
+    "SC-RECEIVER-PROGRESS-v1": {
+      "rustAuthority": "core/src/receiver_progress/mod.rs",
+      "cAbi": "core/include/superconnect_receiver_progress.h",
+      "verificationGate": "tools/check-lifecycle.sh",
+      "platformAdoption": {
+        "macos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["mac/Sources/SuperconnectCore/PortableReceiverProgressRuntime.swift"], "hostGate": "mac/test-core-active.sh"},
+        "harmonyos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["harmony/entry/src/main/cpp/CoreReceiverProgressActiveBridge.cpp"], "hostGate": "tools/check-harmony-receiver-presentation.sh"},
+        "android": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["android/core-wire/src/AndroidReceiverProgressBridge.cpp"], "hostGate": "tools/check-android-receiver-progress-active.sh"},
+        "windows": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["windows/src/core/rust_receiver_progress.cpp"], "hostGate": "tools/check-windows-portable.sh"},
+        "ipados": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["ipados/Sources/SuperconnectIPadAdapter/IPadCanonicalReceiverProgress.swift"], "hostGate": "tools/check-ipados-adapter.sh"}
+      }
+    },
+    "SC-INPUT-OWNERSHIP-v1": {
+      "rustAuthority": "core/src/input_ownership.rs",
+      "cAbi": "core/include/superconnect_input_ownership.h",
+      "verificationGate": "tools/check-lifecycle.sh",
+      "platformAdoption": {
+        "macos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["mac/Sources/SuperconnectCore/PortableInputOwnershipRuntime.swift"], "hostGate": "mac/test-core-active.sh"},
+        "harmonyos": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["harmony/entry/src/main/cpp/CoreInputOwnershipActiveBridge.cpp"], "hostGate": "tools/check-harmony-core-bridge.sh"},
+        "android": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["android/core-wire/src/AndroidInputOwnershipBridge.cpp"], "hostGate": "tools/check-android-input-ownership-active.sh"},
+        "windows": {"implementationStatus": "IMPLEMENTED", "verificationStatus": "HOST_VERIFIED", "implementationPaths": ["windows/src/core/rust_input_ownership.cpp"], "hostGate": "tools/check-windows-portable.sh"},
+        "ipados": {"implementationStatus": "NOT_APPLICABLE", "verificationStatus": "NOT_APPLICABLE", "implementationPaths": [], "reason": "iPadOS Source is view-only and iPadOS Receiver does not inject remote input, so neither role advertises input ownership."}
+      }
+    }
+  }
+}

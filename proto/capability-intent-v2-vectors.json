@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "wireType": "capability_intent_v2",
+  "negotiationVersion": 2,
+  "validVectors": [
+    {
+      "name": "offer-above-js-safe-integer",
+      "canonicalJson": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"9007199254740993\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"application\",\"transport\":\"automatic\",\"localRole\":\"source\",\"sourceTopology\":\"application\",\"sinkPresentation\":\"fullscreen\",\"inputPolicy\":\"request_control\",\"transportPreference\":\"automatic\",\"topology\":\"local_multi_peer\"}",
+      "expected": {
+        "kind": 1,
+        "generation": "9007199254740993",
+        "offererRole": 1,
+        "selectorRole": 2,
+        "localRole": 1,
+        "sourceTopology": 4,
+        "sinkPresentation": 2,
+        "inputPolicy": 3,
+        "transportPreference": 3,
+        "topology": 2
+      }
+    },
+    {
+      "name": "selection-u64-max-keeps-selector-oriented-intent",
+      "canonicalJson": "{\"type\":\"capability_intent_v2\",\"kind\":\"selection\",\"generation\":\"18446744073709551615\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"mirror\",\"transport\":\"lowest_latency\",\"localRole\":\"sink\",\"sourceTopology\":\"mirror\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"lowest_latency\",\"topology\":\"direct\"}",
+      "expected": {
+        "kind": 2,
+        "generation": "18446744073709551615",
+        "offererRole": 1,
+        "selectorRole": 2,
+        "localRole": 2,
+        "sourceTopology": 2,
+        "sinkPresentation": 1,
+        "inputPolicy": 1,
+        "transportPreference": 2,
+        "topology": 1
+      }
+    },
+    {
+      "name": "commit-relay-domain-reserved",
+      "canonicalJson": "{\"type\":\"capability_intent_v2\",\"kind\":\"commit\",\"generation\":\"7\",\"negotiationVersion\":2,\"offererRole\":\"relay\",\"selectorRole\":\"source\",\"projection\":\"primary\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"primary\",\"sinkPresentation\":\"picture_in_picture\",\"inputPolicy\":\"remote_control\",\"transportPreference\":\"reliable\",\"topology\":\"relayed\"}",
+      "expected": {
+        "kind": 3,
+        "generation": "7",
+        "offererRole": 3,
+        "selectorRole": 1,
+        "localRole": 1,
+        "sourceTopology": 3,
+        "sinkPresentation": 3,
+        "inputPolicy": 2,
+        "transportPreference": 1,
+        "topology": 3
+      }
+    },
+    {
+      "name": "transaction-91-offer",
+      "canonicalJson": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"91\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"application\",\"transport\":\"lowest_latency\",\"localRole\":\"source\",\"sourceTopology\":\"application\",\"sinkPresentation\":\"fullscreen\",\"inputPolicy\":\"request_control\",\"transportPreference\":\"lowest_latency\",\"topology\":\"local_multi_peer\"}",
+      "expected": {
+        "kind": 1,
+        "generation": "91",
+        "offererRole": 1,
+        "selectorRole": 2,
+        "localRole": 1,
+        "sourceTopology": 4,
+        "sinkPresentation": 2,
+        "inputPolicy": 3,
+        "transportPreference": 2,
+        "topology": 2
+      }
+    },
+    {
+      "name": "transaction-91-selection",
+      "canonicalJson": "{\"type\":\"capability_intent_v2\",\"kind\":\"selection\",\"generation\":\"91\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"application\",\"transport\":\"lowest_latency\",\"localRole\":\"sink\",\"sourceTopology\":\"application\",\"sinkPresentation\":\"fullscreen\",\"inputPolicy\":\"request_control\",\"transportPreference\":\"lowest_latency\",\"topology\":\"local_multi_peer\"}",
+      "expected": {
+        "kind": 2,
+        "generation": "91",
+        "offererRole": 1,
+        "selectorRole": 2,
+        "localRole": 2,
+        "sourceTopology": 4,
+        "sinkPresentation": 2,
+        "inputPolicy": 3,
+        "transportPreference": 2,
+        "topology": 2
+      }
+    },
+    {
+      "name": "transaction-91-commit",
+      "canonicalJson": "{\"type\":\"capability_intent_v2\",\"kind\":\"commit\",\"generation\":\"91\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"application\",\"transport\":\"lowest_latency\",\"localRole\":\"sink\",\"sourceTopology\":\"application\",\"sinkPresentation\":\"fullscreen\",\"inputPolicy\":\"request_control\",\"transportPreference\":\"lowest_latency\",\"topology\":\"local_multi_peer\"}",
+      "expected": {
+        "kind": 3,
+        "generation": "91",
+        "offererRole": 1,
+        "selectorRole": 2,
+        "localRole": 2,
+        "sourceTopology": 4,
+        "sinkPresentation": 2,
+        "inputPolicy": 3,
+        "transportPreference": 2,
+        "topology": 2
+      }
+    }
+  ],
+  "invalidVectors": [
+    {
+      "name": "unknown-field",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"1\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\",\"future\":\"x\"}"
+    },
+    {
+      "name": "duplicate-field",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"kind\":\"commit\",\"generation\":\"1\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "missing-field",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"1\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\"}"
+    },
+    {
+      "name": "generation-json-number-at-2pow53",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":9007199254740992,\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "generation-zero",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"0\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "generation-leading-zero",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"01\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "generation-u64-overflow",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"18446744073709551616\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "offer-role-axis-set-to-selector",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"1\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"sink\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "selection-role-axis-left-as-offerer",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"selection\",\"generation\":\"1\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "commit-role-axis-left-as-offerer",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"commit\",\"generation\":\"1\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "projection-axis-mismatch",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"1\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"mirror\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "transport-axis-mismatch",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"1\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"automatic\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "same-role-collision",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"1\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"source\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "relay-without-relayed-topology",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"1\",\"negotiationVersion\":2,\"offererRole\":\"relay\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"relay\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "unknown-enum",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"1\",\"negotiationVersion\":2,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"floating\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    },
+    {
+      "name": "wrong-version",
+      "json": "{\"type\":\"capability_intent_v2\",\"kind\":\"offer\",\"generation\":\"1\",\"negotiationVersion\":1,\"offererRole\":\"source\",\"selectorRole\":\"sink\",\"projection\":\"extend\",\"transport\":\"reliable\",\"localRole\":\"source\",\"sourceTopology\":\"extend\",\"sinkPresentation\":\"windowed\",\"inputPolicy\":\"view_only\",\"transportPreference\":\"reliable\",\"topology\":\"direct\"}"
+    }
+  ]
+}

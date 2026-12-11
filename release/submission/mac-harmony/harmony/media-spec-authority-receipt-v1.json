@@ -1,0 +1,9 @@
+{
+  "authoritySha256": "34a5a00894d44866e8cceb5b415f5965d4007cb84a87d8dc408544852604be18",
+  "contract": "superconnect.harmony-media-authority-receipt.v1",
+  "reasonCode": "official-exact-media-specification-not-publicly-verifiable",
+  "review": null,
+  "schemaVersion": 1,
+  "snapshots": [],
+  "status": "BLOCKED"
+}

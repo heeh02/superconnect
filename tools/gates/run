@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Toolchain authority: release/TOOLCHAINS.lock.json
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+export PYTHONDONTWRITEBYTECODE=1
+exec python3 "$ROOT/tools/gates/runner.py" "$@"

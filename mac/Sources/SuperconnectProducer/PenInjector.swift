@@ -15,6 +15,21 @@ final class PenInjector {
 
     init(source: CGEventSource?) { self.source = source }
 
+    /// Release a stroke abandoned mid-air (e.g. the session tears down while the pen is down): end the
+    /// left button + leave proximity so no held pen-down / stuck proximity is stranded on the Mac. No-op
+    /// if not mid-stroke. Posts only the matching Up (no down) — sends no bytes on the wire.
+    func releaseAll(at point: CGPoint?) {
+        guard penInProximity else { return }
+        let p = point ?? .zero
+        if let ev = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp,
+                            mouseCursorPosition: p, mouseButton: .left) {
+            ev.setIntegerValueField(.mouseEventSubtype, value: tabletPointSubtype)
+            ev.setIntegerValueField(.tabletEventDeviceID, value: penDeviceID)
+            ev.post(tap: .cghidEventTap)
+        }
+        leaveProximity(p)
+    }
+
     // Bracket each stroke with TABLET PROXIMITY enter/leave events so apps recognize a real pen.
     func inject(_ type: InputType, _ point: CGPoint, _ e: InputEvent) {
         switch type {

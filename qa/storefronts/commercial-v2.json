@@ -1,0 +1,225 @@
+{
+  "contract": "superconnect.standard-storefronts.v2",
+  "commercialContract": "architecture/commercial-offerings-v1.json",
+  "product": {
+    "edition": "standard",
+    "acquisitionModel": "zero-capability-acquisition-shell",
+    "currency": "CNY",
+    "freeTier": false,
+    "purchaseRestore": "commercial-license-service",
+    "offers": [
+      {
+        "id": "supporter-6",
+        "priceMinor": 2800,
+        "runtimeGrant": "supporter",
+        "purchaseType": "one-time"
+      },
+      {
+        "id": "all-device-66",
+        "priceMinor": 6800,
+        "runtimeGrant": "all-device",
+        "purchaseType": "one-time"
+      }
+    ],
+    "externalService": {
+      "id": "custom-request-666",
+      "priceMinor": 66600,
+      "runtimeGrant": null,
+      "saleChannel": "separate-service-contract"
+    }
+  },
+  "publicPublication": {
+    "status": "PUBLIC_REACHABLE",
+    "manifestSha256": "0868d37028fd9011cea58632f22bd63ec36ff52782b69240402030c8cb7fa7a0",
+    "privacyUrl": "https://superconnect.geminihe.org/privacy/",
+    "supportUrl": "https://superconnect.geminihe.org/support/",
+    "accountDeletionUrl": "https://superconnect.geminihe.org/account/delete/",
+    "licenseServiceOrigin": "https://commercial.geminihe.org",
+    "supportEmail": "support@superconnect.geminihe.org",
+    "evidence": "release/publication/superconnect-geminihe-org-v1.json",
+    "publicReachability": "LOCAL_EXECUTED",
+    "emailResponse": "NOT_EXECUTED"
+  },
+  "storefronts": [
+    {
+      "id": "appgallery-harmony",
+      "platform": "harmonyos",
+      "packageId": "com.superconnect.pad",
+      "publisherId": null,
+      "storePackageId": null,
+      "productIds": {
+        "supporter6": null,
+        "allDevice66": null
+      },
+      "artifact": "signed-app-pack",
+      "reviewNotes": "harmony/store/review-notes-zh-Hans.md",
+      "listingId": null,
+      "supporterEvidenceDossier": null,
+      "allDeviceEvidenceDossier": null,
+      "submissionReady": false,
+      "allDeviceSaleReady": false,
+      "pendingEvidence": [
+        "merchant-and-iap-agreement",
+        "listing-and-product-ids",
+        "exact-cny-28-and-cny-68-price-points",
+        "release-certificate-and-profile",
+        "privacy-and-support-urls",
+        "account-deletion-in-app-and-web",
+        "localized-listing-media",
+        "review-notes-entered-in-store",
+        "app-filing-or-review-qualification",
+        "license-service-server-validation",
+        "signed-device-acceptance",
+        "supporter-purchase-restore-refund-revoke",
+        "all-device-direction-evidence",
+        "all-device-purchase-restore-refund-revoke",
+        "install-and-upgrade"
+      ]
+    },
+    {
+      "id": "appgallery-android",
+      "platform": "android",
+      "packageId": "com.superconnect.receiver",
+      "publisherId": null,
+      "storePackageId": null,
+      "productIds": {
+        "supporter6": null,
+        "allDevice66": null
+      },
+      "artifact": "release-signed-apk",
+      "reviewNotes": "android/store/review-notes-zh-Hans.md",
+      "listingId": null,
+      "supporterEvidenceDossier": null,
+      "allDeviceEvidenceDossier": null,
+      "submissionReady": false,
+      "allDeviceSaleReady": false,
+      "pendingEvidence": [
+        "merchant-and-iap-agreement",
+        "listing-and-product-ids",
+        "exact-cny-28-and-cny-68-price-points",
+        "upload-key-and-app-signing-key-policy",
+        "privacy-and-support-urls",
+        "account-deletion-in-app-and-web",
+        "localized-listing-media",
+        "review-notes-entered-in-store",
+        "license-service-server-validation",
+        "signed-device-acceptance",
+        "supporter-purchase-restore-refund-revoke",
+        "all-device-direction-evidence",
+        "all-device-purchase-restore-refund-revoke",
+        "install-and-upgrade"
+      ]
+    },
+    {
+      "id": "appstore-ipados",
+      "platform": "ipados",
+      "packageId": "com.superconnect.ipad",
+      "publisherId": null,
+      "storePackageId": null,
+      "productIds": {
+        "supporter6": null,
+        "allDevice66": null
+      },
+      "artifact": "app-store-connect-ipa",
+      "reviewNotes": "ipados/store/review-notes-zh-Hans.md",
+      "listingId": null,
+      "supporterEvidenceDossier": null,
+      "allDeviceEvidenceDossier": null,
+      "submissionReady": false,
+      "allDeviceSaleReady": false,
+      "pendingEvidence": [
+        "apple-developer-membership-and-paid-apps-agreement",
+        "listing-and-product-ids",
+        "exact-cny-28-and-cny-68-price-points",
+        "distribution-certificate-and-profile",
+        "privacy-and-support-urls",
+        "account-deletion-in-app-and-web",
+        "localized-listing-media",
+        "review-notes-entered-in-store",
+        "china-mainland-filing-determination",
+        "license-service-server-validation",
+        "xcode-archive-export-and-testflight",
+        "signed-device-acceptance",
+        "supporter-purchase-restore-refund-revoke",
+        "all-device-direction-evidence",
+        "all-device-purchase-restore-refund-revoke",
+        "install-and-upgrade"
+      ]
+    },
+    {
+      "id": "microsoft-store-windows",
+      "platform": "windows",
+      "packageId": null,
+      "publisherId": null,
+      "storePackageId": null,
+      "productIds": {
+        "supporter6": null,
+        "allDevice66": null
+      },
+      "artifact": "signed-msix",
+      "reviewNotes": "windows/store/review-notes-zh-Hans.md",
+      "listingId": null,
+      "supporterEvidenceDossier": null,
+      "allDeviceEvidenceDossier": null,
+      "submissionReady": false,
+      "allDeviceSaleReady": false,
+      "pendingEvidence": [
+        "partner-center-account-and-payout-profile",
+        "reserved-store-identity",
+        "listing-and-product-ids",
+        "exact-cny-28-and-cny-68-price-points",
+        "publisher-certificate-and-msix-packaging",
+        "privacy-and-support-urls",
+        "account-deletion-in-app-and-web",
+        "localized-listing-media",
+        "review-notes-entered-in-store",
+        "license-service-server-validation",
+        "windows-device-acceptance",
+        "store-package-flight",
+        "supporter-purchase-restore-refund-revoke",
+        "all-device-direction-evidence",
+        "all-device-purchase-restore-refund-revoke",
+        "install-and-upgrade"
+      ]
+    }
+  ],
+  "companions": [
+    {
+      "id": "developer-id-macos-companion",
+      "platform": "macos",
+      "packageId": "com.superconnect.mac",
+      "artifact": "developer-id-notarized-app",
+      "salesModel": "licensed-companion",
+      "evidenceDossier": null,
+      "submissionReady": false,
+      "pendingEvidence": [
+        "developer-id-application-certificate",
+        "notarytool-profile",
+        "production-commercial-trust-anchor",
+        "signed-grant-cache-and-restore",
+        "account-deletion-in-app-and-web",
+        "signed-device-acceptance",
+        "public-download-and-update-channel"
+      ]
+    }
+  ],
+  "customRequestService": {
+    "id": "custom-request-666",
+    "priceMinor": 66600,
+    "currency": "CNY",
+    "serviceModel": "one-time-feasibility-review",
+    "saleChannel": "separate-service-contract",
+    "runtimeGrant": null,
+    "publicCheckoutUrl": null,
+    "publicSupportUrl": null,
+    "evidenceDossier": null,
+    "submissionReady": false,
+    "pendingEvidence": [
+      "owner-approved-service-terms",
+      "refund-and-cancellation-policy",
+      "privacy-and-retention-policy",
+      "requirement-intake-workflow",
+      "public-checkout-and-support-owner"
+    ]
+  }
+}

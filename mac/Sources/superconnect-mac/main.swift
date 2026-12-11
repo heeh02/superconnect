@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 import AppKit
 import SuperconnectCore
+import SuperconnectMacPlatform
 import SuperconnectProducer
 
 // The Mac app.
@@ -24,6 +25,13 @@ let host = value("--host") ?? "127.0.0.1"
 let port = UInt16(value("--port") ?? "8888") ?? 8888
 let bitrate = Int(value("--bitrate") ?? "50000000") ?? 50_000_000
 let maxFps = Int(value("--maxfps") ?? "120") ?? 120   // cap; actual fps negotiated from the tablet's panel
+let pairingRuntime: MacPairingRuntimeContext
+do {
+    pairingRuntime = try MacPairingRuntimeFactory.make(product: .commandLine)
+} catch {
+    fputs("[superconnect-mac] secure pairing identity unavailable\n", stderr)
+    exit(78)
+}
 
 /// Tiny lock-guarded counter (onEncoded runs on the encoder queue, the stats
 /// timer on another queue).
@@ -79,7 +87,12 @@ if hasFlag("--produce") {
 func runPing(host: String, port: UInt16) {
     print("[superconnect-mac] (ping) connecting to \(host):\(port) …")
     let transport = TcpTransport(host: host, port: port)
-    let session = Session(transport: transport, role: "mac")
+    let session = Session(
+        transport: transport,
+        role: "mac",
+        localIdentity: pairingRuntime.localIdentity,
+        secretStore: pairingRuntime.pairSecretStore
+    )
     var pingsLeft = 3
     var shuttingDown = false
 
@@ -126,7 +139,12 @@ func runProduce(host: String, port: UInt16, bitrate: Int) {
     }
 
     let transport = TcpTransport(host: host, port: port)
-    let session = Session(transport: transport, role: "mac")
+    let session = Session(
+        transport: transport,
+        role: "mac",
+        localIdentity: pairingRuntime.localIdentity,
+        secretStore: pairingRuntime.pairSecretStore
+    )
 
     // Retained for the lifetime of the process so the virtual display stays attached.
     var virtualDisplay: VirtualDisplay?
@@ -163,18 +181,32 @@ func runProduce(host: String, port: UInt16, bitrate: Int) {
         print("[superconnect-mac] display global bounds: origin=(\(Int(vb.minX)),\(Int(vb.minY))) size=\(Int(vb.width))×\(Int(vb.height)) pts  ← touches map into this rect")
 
         let prod = Producer(virtualDisplay: vd, fps: negFps, bitrate: bitrate, codec: negCodec, hdr: negHdr)
+        let streamEpoch = UInt64.random(in: UInt64.min...UInt64.max)
+        let frameMetaVersion = session.peerFrameMetaVersion >= Int(VideoFrameMeta.latestVersion)
+            ? VideoFrameMeta.latestVersion : VideoFrameMeta.version
         prod.onResolution = { w, h in
             print("[superconnect-mac] encoding \(w)×\(h)@\(negFps) \(negCodec.rawValue)\(negHdr ? " HDR10" : "") → sending video_config")
             session.sendVideoConfig(width: w, height: h, codec: negCodec.rawValue, hdr: negHdr ? "pq" : "off")
         }
-        prod.onEncoded = { data, isKeyframe in
-            transport.send(FrameCodec.encode(channel: .video,
-                                             flags: isKeyframe ? .keyframe : [],
-                                             payload: data))
+        prod.onEncoded = { au in
+            // FrameIdentityV1: one atomic logical TCP record (header + meta + payload).
+            let meta = VideoFrameMeta.encode(VideoFrameMeta.Fields(
+                isSynthetic: au.token.isSynthetic, isKeyframe: au.isKeyframe,
+                sourceFrameID: UInt32(truncatingIfNeeded: au.token.sourceFrameID),
+                captureTimeMs: au.token.captureTimeMs,
+                accessUnitSeq: UInt32(truncatingIfNeeded: au.token.accessUnitSeq),
+                streamEpoch: streamEpoch), wireVersion: frameMetaVersion)
+            transport.send(parts: [
+                FrameCodec.encodeHeader(channel: Channel.video.rawValue,
+                                        flags: au.isKeyframe ? FrameFlags.keyframe.rawValue : 0,
+                                        payloadLength: meta.count + au.data.count),
+                meta,
+                au.data,
+            ])
             frameCount.inc()
             // Diag: keyframes are infrequent; their cadence (and their absence after ~2s
             // static) confirms idle is now P-frame-refined rather than re-keyframed.
-            if isKeyframe { print("[superconnect-mac] keyframe \(data.count / 1024)KB") }
+            if au.isKeyframe { print("[superconnect-mac] keyframe \(au.data.count / 1024)KB") }
         }
         prod.onError = { fputs("[superconnect-mac] producer: \($0)\n", stderr) }
         producer = prod
@@ -201,6 +233,10 @@ func runProduce(host: String, port: UInt16, bitrate: Int) {
                 }
             }
         }
+    }
+    session.onInputReset = { reason in
+        injector?.releaseAll()
+        print("[superconnect-mac] remote input ownership released reason=\(reason)")
     }
     session.onText = { print("[superconnect-mac] text: \"\($0)\""); injector?.injectText($0) }   // committed Unicode (IME) → typed on Mac
     session.onError = {

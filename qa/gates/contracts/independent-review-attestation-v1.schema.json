@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://superconnect.local/gates/contracts/independent-review-attestation-v1.schema.json",
+  "title": "Superconnect independent formal bundle review attestation v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract", "reviewerId", "publicKeySha256", "decision", "reviewedAtUtc", "descriptor"
+  ],
+  "properties": {
+    "contract": {
+      "const": {
+        "name": "superconnect.gate-bundle-review-attestation",
+        "version": 1
+      }
+    },
+    "reviewerId": { "$ref": "#/$defs/reviewerId" },
+    "publicKeySha256": { "$ref": "#/$defs/sha256" },
+    "decision": { "const": "PASS" },
+    "reviewedAtUtc": { "type": "string", "format": "date-time" },
+    "descriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "sourceSha", "evidenceClass", "metadata", "files"],
+      "properties": {
+        "contract": {
+          "const": {
+            "name": "superconnect.gate-evidence",
+            "version": 1
+          }
+        },
+        "sourceSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "evidenceClass": { "enum": ["DEVICE", "STORE"] },
+        "metadata": { "type": "object" },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "sha256"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "sha256": { "$ref": "#/$defs/sha256" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "reviewerId": {
+      "type": "string",
+      "pattern": "^(?!fixture)[a-z0-9][a-z0-9-]*$"
+    },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

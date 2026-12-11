@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>superconnect_root</string>
+    <key>CFBundleDisplayName</key>
+    <string>superconnect_root</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.superconnect.root</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0-internal</string>
+    <key>CFBundleExecutable</key>
+    <string>superconnect_root</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>SuperconnectEdition</key>
+    <string>internal-root</string>
+    <key>SuperconnectInternalTestAccess</key>
+    <true/>
+    <key>SuperconnectKeychainSharingMode</key>
+    <string>product-isolated</string>
+    <key>SuperconnectReleaseRoles</key>
+    <array>
+        <string>sender</string>
+        <string>receiver</string>
+    </array>
+    <key>SuperconnectReleaseCapabilities</key>
+    <array>
+        <string>authenticated-records</string>
+        <string>projection-extend</string>
+        <string>projection-mirror</string>
+        <string>projection-primary</string>
+        <string>tcp-source</string>
+        <string>udp-video</string>
+    </array>
+    <key>SuperconnectReleasePrivateMarkers</key>
+    <array>
+        <string>internal-root-test-access</string>
+    </array>
+    <key>LSUIElement</key>
+    <false/>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>superconnect_root captures this Mac screen for the authorized internal Vivo test.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>superconnect_root connects to and receives from the authorized Vivo test device.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_superconnect._tcp</string>
+    </array>
+</dict>
+</plist>

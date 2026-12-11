@@ -31,8 +31,9 @@ export class InputRouter {
     this.drawingFn = drawing;
     // One wire-seam owner: handlers emit through this closure, which frames onto the INPUT channel.
     const send: SendFn = (type: number, tool: number, buttons: number, x: number, y: number,
-                          pressure: number, tiltX: number, tiltY: number, scrollX: number, scrollY: number): void => {
-      this.send(type, tool, buttons, x, y, pressure, tiltX, tiltY, scrollX, scrollY);
+                          pressure: number, tiltX: number, tiltY: number, scrollX: number, scrollY: number,
+                          historical?: boolean): void => {
+      this.send(type, tool, buttons, x, y, pressure, tiltX, tiltY, scrollX, scrollY, historical);
     };
     this.pen = new PenHandler(send, surfaceW, surfaceH);
     this.trackpad = new TrackpadHandler(send);
@@ -41,18 +42,19 @@ export class InputRouter {
     this.gc = new GestureController((m: Emit): void => {
       const nx: number = (m.type === InputType.Scroll) ? 0 : Math.min(1, Math.max(0, m.x / this.surfaceWFn()));
       const ny: number = (m.type === InputType.Scroll) ? 0 : Math.min(1, Math.max(0, m.y / this.surfaceHFn()));
-      this.send(m.type, m.tool, m.buttons, nx, ny, 0, 0, 0, m.scrollX, m.scrollY);
+      this.send(m.type, m.tool, m.buttons, nx, ny, 0, 0, 0, m.scrollX, m.scrollY, m.historical);
     });
   }
 
   private send(type: number, tool: number, buttons: number, x: number, y: number,
                pressure: number, tiltX: number, tiltY: number,
-               scrollX: number, scrollY: number): void {
+               scrollX: number, scrollY: number, historical?: boolean): void {
     const ev: InputEvent = {
       type: type, tool: tool, buttons: buttons, flags: 0,
       timestampMs: Date.now(), x: x, y: y,
       pressure: pressure, tiltX: tiltX, tiltY: tiltY,
       scrollX: scrollX, scrollY: scrollY, keyCode: 0, pointerId: 0,
+      historical: historical === true,   // local-only marker; encodeInput never serializes it
     };
     this.sender.sendInput(ev);
   }

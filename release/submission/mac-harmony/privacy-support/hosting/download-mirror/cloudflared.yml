@@ -1,0 +1,10 @@
+tunnel: REPLACE_WITH_TUNNEL_ID
+credentials-file: /etc/cloudflared/credentials.json
+protocol: http2
+metrics: 127.0.0.1:3192
+ingress:
+  - hostname: downloads.geminihe.org
+    service: https://127.0.0.1:443
+    originRequest:
+      originServerName: download.superconnect.geminihe.org
+  - service: http_status:404

@@ -34,6 +34,7 @@ export interface Emit {
   y: number;        // vp
   scrollX: number;  // vp centroid delta (Mac scales to wheel pixels)
   scrollY: number;  // vp centroid delta
+  historical?: boolean;   // replayed getHistoricalPoints sample → bypass the 8 ms motion throttle
 }
 
 enum GState { Idle, Pending, OneFinger, TwoPending, Scrolling, Pinching, Swallow }
@@ -95,9 +96,9 @@ export class GestureController {
     this.downMs = 0;
   }
 
-  private fire(type: number, buttons: number, p: Pt): void {
+  private fire(type: number, buttons: number, p: Pt, historical?: boolean): void {
     this.emit({ type: type, tool: InputTool.Finger, buttons: buttons,
-                x: p.x, y: p.y, scrollX: 0, scrollY: 0 });
+                x: p.x, y: p.y, scrollX: 0, scrollY: 0, historical: historical === true });
   }
 
   private fireScroll(dx: number, dy: number): void {
@@ -254,7 +255,9 @@ export class GestureController {
         for (const hp of hist) {
           const ho: TouchObject = hp.touchObject;
           if (ho.id === this.ids[0]) {   // ONLY the tracked finger; ignore resting contacts
-            this.fire(InputType.TouchMove, this.PRIMARY, { x: ho.x, y: ho.y });
+            // historical=true: past samples must not compete with the live point (below) for the
+            // 8 ms motion-throttle slot (same rule as the pen path).
+            this.fire(InputType.TouchMove, this.PRIMARY, { x: ho.x, y: ho.y }, true);
           }
         }
       }

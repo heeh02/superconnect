@@ -1,0 +1,28 @@
+{
+  "name": "Superconnect",
+  "subtitle": "局域网安全投屏接收",
+  "description": "Superconnect 正式版首发用于在同一局域网内接收受信任设备的投屏。连接经过用户确认、设备配对、双向认证和加密记录保护。产品没有免费投屏档或订阅；安装后须一次性购买支持档或全设备互联档，购买由 App Store 与服务端验证。首版需配合相同版本的 Superconnect 电脑端使用。输入回传和 iPad 作为发送端只有在签名真机验收完成后才会加入公开能力承诺。",
+  "keywords": "投屏,局域网,屏幕接收,设备配对,屏幕共享",
+  "supportUrl": null,
+  "privacyPolicyUrl": null,
+  "accountDeletionUrl": null,
+  "price": {
+    "currency": "CNY",
+    "acquisitionModel": "zero-capability-acquisition-shell",
+    "oneTimeProducts": [
+      {"id": "supporter-6", "minorUnits": 2800},
+      {"id": "all-device-66", "minorUnits": 6800}
+    ],
+    "customRequestService": {
+      "id": "custom-request-666",
+      "minorUnits": 66600,
+      "inApp": false
+    }
+  },
+  "claims": {
+    "ultraLowLatency": false,
+    "physicalDeviceValidated": false,
+    "signedArchiveValidated": false,
+    "allDeviceDirectionsValidated": false
+  }
+}
