@@ -270,7 +270,6 @@ impl ScConnectionRecovery {
         };
         self.endpoint = Some(endpoint);
         self.attempt = Some(attempt);
-        self.backoff_step = 0;
         self.phase = RecoveryPhase::Dialing;
         effects.push(ConnectionEffect::Dial {
             attempt: attempt.id,
@@ -379,8 +378,10 @@ impl ScConnectionRecovery {
         };
         let discovery = DiscoveryGeneration::new(first_id);
         let next_retry = TimerToken::new(first_id.saturating_add(1));
-        let delay_ms = self.config.retry_delay(self.backoff_step);
+        // An endpoint handle can change on every refresh of the same address.
+        // Advance only for a timer that actually elapsed, never a cancelled one.
         self.backoff_step = (self.backoff_step + 1).min(self.config.retry_delay_count);
+        let delay_ms = self.config.retry_delay(self.backoff_step);
         self.endpoint = None;
         self.discovery_generation = Some(discovery);
         let mut effects = vec![

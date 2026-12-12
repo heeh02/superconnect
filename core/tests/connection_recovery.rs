@@ -474,6 +474,59 @@ fn retry_timer_wakes_discovery_and_fresh_endpoint_cancels_the_next_sleep() {
 }
 
 #[test]
+fn repeated_rediscovery_advances_only_elapsed_retry_delays() {
+    let mut recovery = ScConnectionRecovery::new(config());
+    let mut discovery = start_and_make_path_available(&mut recovery, 1, false);
+    let window = recovery.snapshot().recovery_timer;
+    let mut previous = None;
+    for (index, delay) in [10, 20, 40, 40, 40].into_iter().enumerate() {
+        let fresh = recovery.apply(ConnectionEvent::EndpointObserved {
+            generation: discovery,
+            endpoint: EndpointId::new(index as u64 + 1),
+        });
+        if let Some(token) = previous {
+            assert!(fresh.contains(&ConnectionEffect::CancelTimer { token }));
+            assert!(recovery
+                .apply(ConnectionEvent::TimerFired { token })
+                .is_empty());
+        }
+        let (attempt, _, _) = dial_from(&fresh);
+        let failed = recovery.apply(ConnectionEvent::DialFailed {
+            attempt,
+            failure: ConnectionFailure::Timeout,
+        });
+        let token = timer_from(&failed, TimerKind::Retry);
+        assert!(
+            failed.contains(&ConnectionEffect::ArmTimer {
+                token,
+                kind: TimerKind::Retry,
+                delay_ms: delay,
+            }),
+            "unexpected retry for rediscovery {index}: {failed:?}"
+        );
+        assert_eq!(recovery.snapshot().recovery_timer, window);
+        let wake = recovery.apply(ConnectionEvent::TimerFired { token });
+        previous = Some(timer_from(&wake, TimerKind::Retry));
+        discovery = discovery_from(&wake);
+    }
+    let changed = recovery.apply(ConnectionEvent::PathChanged {
+        generation: PathGeneration::new(2),
+        state: PathState::Available {
+            default_route_ready: false,
+        },
+    });
+    assert_eq!(recovery.snapshot().backoff_step, 0);
+    let dial = recovery.apply(ConnectionEvent::EndpointObserved {
+        generation: discovery_from(&changed),
+        endpoint: EndpointId::new(20),
+    });
+    let (attempt, _, _) = dial_from(&dial);
+    recovery.apply(ConnectionEvent::DialSucceeded { attempt });
+    assert_eq!(recovery.snapshot().backoff_step, 0);
+    assert!(recovery.snapshot().recovery_timer.is_none());
+}
+
+#[test]
 fn twenty_network_switches_reconnect_only_with_each_fresh_endpoint() {
     let mut recovery = ScConnectionRecovery::new(config());
     let (_, mut previous_attempt, mut session) = connect(&mut recovery, 1, 1_000);

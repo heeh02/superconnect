@@ -78,7 +78,6 @@ impl ScConnectionRecovery {
         let discovery = DiscoveryGeneration::new(first_id);
         let retry = TimerToken::new(first_id.saturating_add(1));
         let delay_ms = self.config.retry_delay(self.backoff_step);
-        self.backoff_step = (self.backoff_step + 1).min(self.config.retry_delay_count);
         self.phase = RecoveryPhase::Recovering;
         self.endpoint = None;
         self.discovery_generation = Some(discovery);

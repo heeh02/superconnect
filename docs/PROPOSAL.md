@@ -5,6 +5,24 @@ app exposes all implemented capabilities subject to device support, explicit con
 authenticated peer negotiation. Existing public builds have their own signatures and scope.
 See [source scope](SOURCE.md) and [release requirements](RELEASING.md).
 
+## Reconnection pacing decision (2026-12-12)
+
+Approved for the free preview. With the Android Standard sender streaming to
+the Windows receiver, losing the emulator forwarding route produced repeated
+dial groups about 250 ms apart for a minute. Each discovery produces a new
+endpoint handle. Treating each handle as a new path reset the retry delay.
+
+Keep the existing timer, event and wire APIs. An elapsed retry advances the
+configured schedule. A speculative next timer cancelled by a discovery result
+does not consume another delay. The last delay repeats until the recovery
+window closes. A new network path or successful dial resets backoff. Preserve
+the separate overall recovery window and immediate user cancellation.
+
+Android and Windows adopt the corrected reducer and exercise it on the host.
+Mac and Harmony use the same recovery ABI on rebuild and need native follow-up.
+iPadOS is deferred. The Linux development peer has no matching recovery
+consumer. This change grants no authority to resume sharing or skip pairing.
+
 ## Shared TCP transport
 
 The Windows and Linux endpoints share the same socket implementation. Core
