@@ -1056,7 +1056,9 @@ private fun checkAuthenticationRaceAcknowledgesOneWinner() {
             phases.count { it == StandardSourceSessionPhase.Ready } == 1 &&
                 phases.count { it == StandardSourceSessionPhase.Failed } == 1
         }
-        waitFor { host.pendingIds().isEmpty() }
+        // The source queues Commit before the receiver processes it. Wait for the
+        // receiver's own Ready callback, then assert the sole surviving owner.
+        waitFor { ready.get() > 0 && host.pendingIds().isEmpty() }
         check(ready.get() == 1 && host.activeBinding()?.activeOwnerCount == 1)
     } finally {
         sources.forEach { it.close() }
