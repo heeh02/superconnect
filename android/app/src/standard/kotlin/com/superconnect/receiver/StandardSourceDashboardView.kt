@@ -5,11 +5,13 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Rect
 import android.os.Build
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -25,6 +27,8 @@ internal class StandardSourceDashboardView(
     private val controlStatusProvider: () -> String = { "控制服务未连接" },
 ) : ScrollView(context) {
     private val content = LinearLayout(context)
+    private val headline = label("选择设备开始投屏", SuperconnectTheme.primaryText,
+        SuperconnectTheme.titleSize, Typeface.BOLD)
     private val cardGrid = LinearLayout(context)
     private val screenStatus = bodyText()
     private val screenDetail = detailText()
@@ -49,6 +53,7 @@ internal class StandardSourceDashboardView(
     private val manualInputContainer = LinearLayout(context)
     private val manualToggle = Button(context)
     private var manualExpanded = false
+    private var currentState: StandardSourceWorkspaceState? = null
     private var occludedBottomInset = 0
     private val cards: List<View>
     private var columns = 0
@@ -64,7 +69,7 @@ internal class StandardSourceDashboardView(
     init {
         isFillViewport = true
         setBackgroundColor(SuperconnectTheme.canvas)
-        clipToPadding = false
+        clipToPadding = true
         setOnApplyWindowInsetsListener { _, insets ->
             val bottomInset = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val bars = insets.getInsets(WindowInsets.Type.systemBars()).bottom
@@ -89,26 +94,14 @@ internal class StandardSourceDashboardView(
         val stage = FrameLayout(context)
         addView(stage, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(0, dp(82), 0, dp(30))
+        content.setPadding(0, dp(12), 0, dp(30))
         stage.addView(content, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL,
         ))
 
-        // Contract marker retained for the shared view-only consumer check: 固定镜像、窗口观看与可靠直连合同。
-        // The copy below is intentionally product-facing rather than a transport explanation.
-        content.addView(label("投出本机", SuperconnectTheme.accent,
-            SuperconnectTheme.captionSize, Typeface.BOLD))
-        content.addView(label("选择设备开始投屏", SuperconnectTheme.primaryText,
-            SuperconnectTheme.titleSize, Typeface.BOLD).withTop(dp(7)))
-        content.addView(label(
-            "选择一个接收设备，将本机画面投到对端。",
-            SuperconnectTheme.secondaryText,
-            SuperconnectTheme.bodySize,
-            Typeface.NORMAL,
-        ).withTop(dp(8)))
-
+        content.addView(headline)
         notice.apply {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = rounded(0xFFFFF0D9.toInt(), 0xFFE7BD82.toInt(), 14f)
@@ -123,13 +116,6 @@ internal class StandardSourceDashboardView(
             actionCard(),
         )
 
-        content.addView(label(
-            "开始投屏时，Android 会先询问屏幕共享权限；拒绝后可以再次尝试。",
-            SuperconnectTheme.supportText,
-            SuperconnectTheme.smallSize,
-            Typeface.NORMAL,
-        ).withTop(dp(16)))
-
         addOnLayoutChangeListener { _, left, _, right, bottom, _, _, _, oldBottom ->
             val width = right - left
             val height = bottom.coerceAtLeast(oldBottom).coerceAtLeast(1)
@@ -138,24 +124,31 @@ internal class StandardSourceDashboardView(
     }
 
     fun render(state: StandardSourceWorkspaceState) {
+        val previous = currentState
+        currentState = state
+        headline.text = when {
+            state.connection == StandardSourceConnectionState.Streaming -> "正在共享画面"
+            state.connection == StandardSourceConnectionState.Recovering -> "正在恢复连接"
+            state.canRequestProjection -> "准备开始投屏"
+            !state.connection.canSelectTarget -> "正在准备投屏"
+            else -> "选择设备开始投屏"
+        }
         screenStatus.text = when (state.screenSource) {
             StandardScreenSourceState.PermissionNotRequested -> "屏幕权限尚未请求"
             StandardScreenSourceState.PermissionDenied -> "屏幕权限未获授权"
-            StandardScreenSourceState.Ready -> "屏幕源已就绪"
+            StandardScreenSourceState.Ready -> "已允许本次共享"
         }
-        screenDetail.text = if (state.screenSource == StandardScreenSourceState.PermissionDenied) {
-            "本次未开始共享；可以再次请求系统授权。"
-        } else "开始投屏时才会请求一次系统屏幕共享授权。"
-
-        val discoveryStatus = when (state.discovery) {
-            StandardTargetDiscoveryState.NotStarted -> "准备查找附近设备"
-            StandardTargetDiscoveryState.Searching -> "正在查找附近设备"
-            StandardTargetDiscoveryState.Settled -> "发现 ${state.targets.size} 台设备"
+        screenDetail.text = state.screenDetail
+        val selectable = state.connection.canSelectTarget
+        val discovered = state.discoveredTargets
+        // Only restore from an actual selected target, never from a discovery refresh while editing.
+        if (previous == null) state.selectedTarget?.let(::fillEndpoint)
+        if (previous == null || previous.targets != state.targets || previous.selectedTarget != state.selectedTarget ||
+            previous.connection.canSelectTarget != selectable) {
+            renderTargets(state, discovered)
         }
-        renderTargets(state)
-        if (hostInput.text.isEmpty()) state.selectedTarget?.let { hostInput.setText(it.host) }
-        if (portInput.text.isEmpty()) portInput.setText(state.selectedTarget?.port?.toString() ?: "8888")
-        val failure = standardSourceFailurePresentation(state.failureClass, state.connectionFailure)
+        manualToggle.visibility = if (selectable) View.VISIBLE else View.GONE
+        updateManualInputVisibility()
         connectButton.text = when (state.connection) {
             StandardSourceConnectionState.Idle,
             StandardSourceConnectionState.Closed -> "连接设备"
@@ -172,29 +165,29 @@ internal class StandardSourceDashboardView(
         notice.text = when {
             controlSessionActive ->
                 "远程控制已开启  ·  本次会话"
+            state.connection == StandardSourceConnectionState.Streaming ->
+                "正在投屏  ·  ${receiverExperienceCopy(ReceiverExperienceCopyKeys.viewOnly)}"
+            state.screenSource == StandardScreenSourceState.Ready ->
+                "已允许共享  ·  ${receiverExperienceCopy(ReceiverExperienceCopyKeys.viewOnly)}"
             controlAvailable -> "${receiverExperienceCopy(ReceiverExperienceCopyKeys.viewOnly)}  ·  连接后可开启控制"
             else -> "${receiverExperienceCopy(ReceiverExperienceCopyKeys.viewOnly)}  ·  需要系统屏幕共享确认"
         }
-        targetStatus.text = state.connection.toSourceTargetStatus(discoveryStatus)
-        targetDetail.text = failure?.let { "${it.message} · 下一步：${it.primaryAction}" }
-            ?: state.discoveryFailure?.let { "尚未找到可用设备，请检查同一网络或打开连接帮助。" }
-            ?: state.selectedTarget?.let { "目标：${it.displayName}" }
-            ?: "可选择附近设备，或输入接收端地址。"
-
-        actionStatus.text = when (state.projectionAction) {
-            StandardProjectionAction.AwaitingPermission -> "等待屏幕授权"
-            StandardProjectionAction.AwaitingTarget -> "等待目标设备"
-            StandardProjectionAction.Ready -> "屏幕源与目标均已就绪"
-        }
+        targetStatus.text = state.connection.toSourceTargetStatus(state.discoveryStatus(discovered.size))
+        targetDetail.text = state.targetDetail(manualExpanded)
+        actionStatus.text = state.actionStatus
         actionDetail.text = when (state.interactionPolicy) {
             StandardInteractionPolicy.AwaitingTarget ->
                 "先连接接收设备，再开始投屏。"
-            StandardInteractionPolicy.ViewOnly ->
-                "当前仅支持查看，不会请求或启用远程控制。"
+            StandardInteractionPolicy.ViewOnly -> if (controlSessionActive) {
+                "可随时撤销本次会话的控制权限。"
+            } else "当前仅支持查看，不会请求或启用远程控制。"
         }
+        projectionButton.visibility = if (state.canRequestProjection) View.VISIBLE else View.GONE
         projectionButton.isEnabled = state.canRequestProjection
         projectionButton.text = when {
             state.connection == StandardSourceConnectionState.Streaming -> "正在投屏"
+            state.connection == StandardSourceConnectionState.Recovering -> "正在恢复连接"
+            state.projectionAction == StandardProjectionAction.Ready -> "正在准备画面"
             state.screenSource == StandardScreenSourceState.PermissionDenied && state.canRequestProjection ->
                 receiverExperienceCopy(ReceiverExperienceCopyKeys.againStart)
             state.canRequestProjection -> "请求系统授权并开始投屏"
@@ -207,11 +200,7 @@ internal class StandardSourceDashboardView(
         controlSettingsButton.visibility = if (controlAvailable) View.VISIBLE else View.GONE
         controlConsent = controlConsentProvider()
         controlSwitch.isEnabled = controlAvailable && (
-            state.connection in setOf(
-                StandardSourceConnectionState.Idle,
-                StandardSourceConnectionState.Closed,
-                StandardSourceConnectionState.Failed,
-            ) || state.intent.inputPolicy == IntentV2InputPolicy.RemoteControl)
+            selectable || state.intent.inputPolicy == IntentV2InputPolicy.RemoteControl)
         controlSwitch.setOnCheckedChangeListener(null)
         controlSwitch.isChecked = controlConsent
         controlSwitch.setOnCheckedChangeListener { _, enabled ->
@@ -237,18 +226,16 @@ internal class StandardSourceDashboardView(
         addView(targetStatus.withTop(dp(13)))
         targetList.orientation = LinearLayout.VERTICAL
         addView(targetList.withTop(dp(8)))
-        manualToggle.text = "找不到设备？手动输入地址"
-        manualToggle.isAllCaps = false
         manualToggle.secondarySourceButton()
-        manualToggle.contentDescription = "展开手动输入接收端地址"
         manualToggle.setOnClickListener {
+            if (currentState?.connection?.canSelectTarget != true) return@setOnClickListener
             manualExpanded = !manualExpanded
-            updateManualInputVisibility()
+            currentState?.let(::render)
         }
         addView(manualToggle.withTop(dp(8)))
         manualInputContainer.orientation = LinearLayout.VERTICAL
         manualInputContainer.addView(label(
-            "接收端地址",
+            "接收端地址 · 端口可留空，默认 $DEFAULT_SOURCE_PORT",
             SuperconnectTheme.secondaryText,
             SuperconnectTheme.smallSize,
             Typeface.NORMAL,
@@ -256,13 +243,17 @@ internal class StandardSourceDashboardView(
         val endpoint = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             hostInput.sourceEndpointInput("接收端 IP / 主机名", "接收端 IP 或主机名")
+            hostInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             hostInput.isSingleLine = true
+            hostInput.imeOptions = EditorInfo.IME_ACTION_NEXT
             hostInput.setOnFocusChangeListener { _, focused ->
                 if (focused) scrollFieldIntoView(hostInput)
             }
             portInput.sourceEndpointInput("端口", "接收端端口")
+            portInput.inputType = InputType.TYPE_CLASS_NUMBER
             portInput.isSingleLine = true
-            portInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            portInput.imeOptions = EditorInfo.IME_ACTION_DONE
             portInput.setOnFocusChangeListener { _, focused ->
                 if (focused) scrollFieldIntoView(portInput)
             }
@@ -273,19 +264,10 @@ internal class StandardSourceDashboardView(
         }
         manualInputContainer.addView(endpoint.withTop(dp(6)))
         addView(manualInputContainer.withTop(dp(8)))
-        connectButton.setOnClickListener {
-            if (connectButton.text.startsWith("停止") || connectButton.text.startsWith("断开")) {
-                onDisconnect?.invoke()
-            } else {
-                val host = hostInput.text.toString().trim()
-                val port = portInput.text.toString().toIntOrNull()
-                if (host.isEmpty() || port !in 1..65535) {
-                    targetDetail.text = "请输入有效的接收端地址和 1–65535 端口。"
-                } else {
-                    onConnect?.invoke(host, port!!)
-                }
-            }
-        }
+        manualInputContainer.addView(detailText().apply {
+            text = "可直接粘贴地址和端口，例如 192.168.1.2:8888 或 [IPv6]:端口。"
+        })
+        connectButton.setOnClickListener { submitEndpoint() }
         connectButton.primarySourceButton()
         addView(connectButton.withTop(dp(8)))
         addView(targetDetail.withTop(dp(7)))
@@ -301,41 +283,86 @@ internal class StandardSourceDashboardView(
         addView(controlSettingsButton.withTop(dp(4)))
     }
 
-    private fun renderTargets(state: StandardSourceWorkspaceState) {
+    private fun fillEndpoint(target: StandardSourceTarget) {
+        hostInput.setText(target.host)
+        portInput.setText(target.port.takeUnless { it == DEFAULT_SOURCE_PORT }?.toString().orEmpty())
+        hostInput.error = null
+        portInput.error = null
+    }
+
+    private fun submitEndpoint() {
+        val state = currentState ?: return
+        if (!state.connection.canSelectTarget) {
+            onDisconnect?.invoke()
+            return
+        }
+        if (!manualExpanded && state.selectedTarget == null) {
+            manualToggle.performClick()
+            hostInput.requestFocus()
+            return
+        }
+        when (val parsed = state.parseTarget(manualExpanded, hostInput.text.toString(), portInput.text.toString())) {
+            is StandardSourceEndpointInput.Valid -> {
+                hideEndpointKeyboard()
+                onConnect?.invoke(parsed.endpoint.host, parsed.endpoint.port)
+            }
+            is StandardSourceEndpointInput.Problem -> {
+                manualExpanded = true
+                updateManualInputVisibility()
+                val field = if (parsed.focusPort) portInput else hostInput
+                field.requestFocus()
+                field.error = parsed.message
+                scrollFieldIntoView(field)
+            }
+        }
+    }
+
+    private fun renderTargets(state: StandardSourceWorkspaceState, targets: List<StandardSourceTarget>) {
         targetList.removeAllViews()
-        targetList.visibility = if (state.targets.isEmpty()) View.GONE else View.VISIBLE
-        state.targets.forEach { target ->
-            val selected = target == state.selectedTarget
+        if (!state.connection.canSelectTarget || targets.isEmpty()) {
+            targetList.visibility = View.GONE
+            return
+        }
+        targetList.visibility = View.VISIBLE
+        targets.forEach { target ->
             targetList.addView(Button(context).apply {
-                text = "${target.displayName}  ·  ${target.host}:${target.port}"
+                text = target.dashboardLabel
                 isAllCaps = false
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                if (selected) primarySourceButton(44) else secondarySourceButton(44)
+                if (target == state.selectedTarget) primarySourceButton() else secondarySourceButton()
                 contentDescription = text.toString()
                 setOnClickListener {
-                    hostInput.setText(target.host)
-                    portInput.setText(target.port.toString())
+                    if (currentState?.connection?.canSelectTarget != true) return@setOnClickListener
+                    fillEndpoint(target)
                     manualExpanded = false
                     updateManualInputVisibility()
                     onTargetSelected?.invoke(target)
                 }
             }, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44),
+                LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { bottomMargin = dp(6) })
         }
-        manualExpanded = manualExpanded || state.selectedTarget?.id?.startsWith("manual:") == true
-        updateManualInputVisibility()
     }
 
     private fun updateManualInputVisibility() {
-        manualInputContainer.visibility = if (manualExpanded) View.VISIBLE else View.GONE
-        manualToggle.text = if (manualExpanded) "收起手动输入" else "找不到设备？手动输入地址"
+        val visible = manualExpanded && currentState?.connection?.canSelectTarget == true
+        if (!visible && manualInputContainer.visibility == View.VISIBLE) hideEndpointKeyboard()
+        manualInputContainer.visibility = if (visible) View.VISIBLE else View.GONE
+        manualToggle.text = if (visible) "收起手动输入" else "找不到设备？手动输入地址"
         manualToggle.contentDescription = manualToggle.text.toString()
+    }
+
+    private fun hideEndpointKeyboard() {
+        val field = manualInputContainer.findFocus() ?: return
+        field.clearFocus()
+        context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(field.windowToken, 0)
     }
 
     private fun scrollFieldIntoView(field: View) {
         post {
+            if (!field.isShown || !field.hasFocus()) return@post
             val rect = Rect()
             field.getDrawingRect(rect)
             offsetDescendantRectToMyCoords(field, rect)
@@ -415,14 +442,12 @@ internal class StandardSourceDashboardView(
         title: String,
         status: TextView,
         detail: TextView,
-        emphasized: Boolean = false,
     ): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         minimumHeight = dp(136)
         setPadding(dp(18), dp(17), dp(18), dp(18))
         background = rounded(
-            if (emphasized) 0xFFFFF3DF.toInt() else SuperconnectTheme.surface,
-            if (emphasized) 0xFFDCA66C.toInt() else SuperconnectTheme.outline,
+            SuperconnectTheme.surface, SuperconnectTheme.outline,
             SuperconnectTheme.radiusLarge.toFloat(),
         )
         addView(label(number, SuperconnectTheme.accent, SuperconnectTheme.captionSize, Typeface.BOLD))
@@ -452,38 +477,13 @@ internal class StandardSourceDashboardView(
         setStroke(dp(1), stroke)
     }
 
-    private fun <T : View> T.withTop(margin: Int): T = apply {
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = margin }
-    }
-
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
 }
 
-private fun IntentV2SourceTopology.displayName(): String = when (this) {
-    IntentV2SourceTopology.Extend -> "扩展屏意图"
-    IntentV2SourceTopology.Mirror -> "镜像投屏意图"
-    IntentV2SourceTopology.Primary -> "主屏意图"
-    IntentV2SourceTopology.Application -> "应用窗口意图"
-}
-
-private fun IntentV2InputPolicy.displayName(): String = when (this) {
-    IntentV2InputPolicy.ViewOnly -> "仅观看"
-    IntentV2InputPolicy.RemoteControl -> "远程控制"
-    IntentV2InputPolicy.RequestControl -> "请求控制"
-}
-
-private fun IntentV2Transport.displayName(): String = when (this) {
-    IntentV2Transport.Reliable -> "可靠链路"
-    IntentV2Transport.LowestLatency -> "最低延迟链路"
-    IntentV2Transport.Automatic -> "自动选择链路"
-}
-
-private fun IntentV2Topology.displayName(): String = when (this) {
-    IntentV2Topology.Direct -> "直连拓扑"
-    IntentV2Topology.LocalMultiPeer -> "本地多设备拓扑"
-    IntentV2Topology.Relayed -> "中继拓扑"
+private fun <T : View> T.withTop(margin: Int): T = apply {
+    layoutParams = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+    ).apply { topMargin = margin }
 }

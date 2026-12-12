@@ -3,6 +3,7 @@ package com.superconnect.receiver
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.text.TextUtils
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -22,49 +23,21 @@ internal class ReceiverPreviewChrome(
     private val density = resources.displayMetrics.density
     private val phase = TextView(context).apply {
         setTextColor(Color.WHITE)
-        textSize = SuperconnectTheme.captionSize
+        textSize = SuperconnectTheme.smallSize
         maxLines = 1
-    }
-    private val hint = TextView(context).apply {
-        text = "预览模式 · 确认画面后进入全屏协作"
-        setTextColor(0xDDFFFFFF.toInt())
-        textSize = SuperconnectTheme.captionSize
-        maxLines = 2
-        gravity = Gravity.CENTER_VERTICAL
+        ellipsize = TextUtils.TruncateAt.END
+        background = rounded(0xDD202020.toInt())
+        setPadding(px(12), px(6), px(12), px(6))
     }
 
     init {
-        background = GradientDrawable().apply {
-            setColor(Color.TRANSPARENT)
-            setStroke(px(1), 0x66FFFFFF)
-            cornerRadius = px(SuperconnectTheme.radius).toFloat()
-        }
         elevation = px(4).toFloat()
-
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(0xC0202020.toInt())
-            setPadding(px(14), px(9), px(14), px(9))
-            addView(TextView(context).apply {
-                text = "Superconnect 预览"
-                setTextColor(Color.WHITE)
-                textSize = SuperconnectTheme.bodySize
-                setTypeface(typeface, Typeface.BOLD)
-            })
-            addView(phase)
-        }
-        addView(header, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.START).apply {
-            leftMargin = px(12)
-            topMargin = px(12)
-        })
+        addView(phase, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 
         val footer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(0xD0202020.toInt())
-            setPadding(px(14), px(8), px(10), px(8))
-            addView(hint, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             addView(actionButton("设置", onOpenPanel, emphasized = false))
             addView(actionButton("进入全屏协作", onEnterFullscreen, emphasized = true).apply {
                 contentDescription = "进入全屏协作"
@@ -72,19 +45,15 @@ internal class ReceiverPreviewChrome(
                 leftMargin = px(8)
             })
         }
-        addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM).apply {
-            leftMargin = px(12)
-            rightMargin = px(12)
-            bottomMargin = px(12)
-        })
+        addView(footer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
     }
 
     fun render(snapshot: ReceiverPresentationSnapshot) {
         val copy = receiverPresentationCopy(snapshot)
-        hint.text = "默认仅查看。支持控制时，进入全屏后轻点悬浮球开启输入。"
-        phase.text = "${copy.phase} · ${copy.headline}"
-        contentDescription = "投屏预览。${copy.accessibility}"
+        if (phase.text != copy.headline) phase.text = copy.headline
+        val description = "投屏预览。" + copy.accessibility
+        if (contentDescription != description) contentDescription = description
     }
 
     private fun actionButton(label: String, action: () -> Unit, emphasized: Boolean) =
@@ -95,8 +64,10 @@ internal class ReceiverPreviewChrome(
             setTextColor(if (emphasized) Color.WHITE else 0xFFE9DFD7.toInt())
             background = rounded(if (emphasized) SuperconnectTheme.accent else 0xCC514A45.toInt())
             setPadding(px(14), px(7), px(14), px(7))
-            minHeight = 0
-            minimumHeight = 0
+            minWidth = px(64)
+            minimumWidth = px(64)
+            minHeight = px(48)
+            minimumHeight = px(48)
             setOnClickListener { action() }
         }
 

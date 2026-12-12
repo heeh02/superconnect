@@ -46,5 +46,14 @@ fun main() {
         fallbackPreview.widthPx.toFloat() / fallbackPreview.heightPx - 1.6f
     ) < 0.01f)
 
+    val narrow = receiverPreviewControls(320, 640, 1f, ReceiverPreviewLayout(100, 440))
+    check(narrow.widthPx == 296 && narrow.heightPx == 560)
+    val wide = receiverPreviewControls(640, 320, 1f, ReceiverPreviewLayout(480, 90))
+    check(wide.widthPx == 480 && wide.heightPx == 210)
+    val phone = receiverPreviewControls(1080, 2340, 2.75f, ReceiverPreviewLayout(842, 632))
+    check(phone.widthPx == 880 && phone.heightPx == 962)
+    val tiny = receiverPreviewControls(8, 8, 1f, ReceiverPreviewLayout(1, 1))
+    check(tiny == ReceiverPreviewLayout(1, 1))
+
     println("android_receiver_chrome_layout_ok")
 }

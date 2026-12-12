@@ -16,7 +16,9 @@ internal enum class StandardProjectionAction { AwaitingPermission, AwaitingTarge
 internal enum class StandardInteractionPolicy { AwaitingTarget, ViewOnly }
 
 internal enum class StandardSourceConnectionState {
-    Idle, Dialing, Authenticating, Negotiating, Recovering, Ready, Streaming, Closed, Failed,
+    Idle, Dialing, Authenticating, Negotiating, Recovering, Ready, Streaming, Closed, Failed;
+
+    val canSelectTarget: Boolean get() = this == Idle || this == Closed || this == Failed
 }
 
 internal fun StandardSourceConnectionState.toSourceTargetStatus(discoveryStatus: String): String =
@@ -60,7 +62,12 @@ internal data class StandardSourceTarget(
     val displayName: String,
     val host: String,
     val port: Int,
-)
+) {
+    val dashboardLabel: String get() {
+        val address = if (':' in host && !host.startsWith('[')) "[$host]:$port" else "$host:$port"
+        return if (id.startsWith("manual:") || displayName == address) address else "$displayName  ·  $address"
+    }
+}
 
 /** A UI projection of an existing six-axis product profile, not a negotiation reducer. */
 internal data class StandardSourceIntentSummary(
@@ -123,15 +130,57 @@ internal data class StandardSourceWorkspaceState(
     val connectionFailure: String? = null,
     val failureClass: StandardSourceSessionFailure? = null,
 ) {
+    val discoveredTargets: List<StandardSourceTarget>
+        get() = targets.filterNot { it.id.startsWith("manual:") }
+
+    fun discoveryStatus(count: Int): String = when (discovery) {
+        StandardTargetDiscoveryState.NotStarted -> "准备查找附近设备"
+        StandardTargetDiscoveryState.Searching -> "正在查找附近设备"
+        StandardTargetDiscoveryState.Settled -> "发现 $count 台附近设备"
+    }
+
+    fun targetDetail(editing: Boolean): String {
+        val failure = standardSourceFailurePresentation(failureClass, connectionFailure)
+        if (failure != null) return "${failure.message} · 下一步：${failure.primaryAction}"
+        if (selectedTarget != null && !(connection.canSelectTarget && editing)) {
+            return "目标：${selectedTarget.dashboardLabel}"
+        }
+        if (screenSource == StandardScreenSourceState.Ready && !connection.canSelectTarget) {
+            return "可随时停止本次共享。"
+        }
+        if (!connection.canSelectTarget) return "正在准备会话。"
+        return if (discoveryFailure != null) "附近设备搜索不可用，可手动输入接收端地址。"
+        else "可选择附近设备，或输入接收端地址。"
+    }
+
+    val actionStatus: String get() = when {
+        connection == StandardSourceConnectionState.Streaming -> "共享中"
+        connection == StandardSourceConnectionState.Recovering -> "正在恢复连接"
+        projectionAction == StandardProjectionAction.Ready -> "正在准备画面"
+        canRequestProjection -> "已连接，可开始投屏"
+        else -> "等待连接接收设备"
+    }
+
     val projectionAction: StandardProjectionAction
         get() = when {
-            screenSource != StandardScreenSourceState.Ready -> StandardProjectionAction.AwaitingPermission
-            selectedTarget == null -> StandardProjectionAction.AwaitingTarget
-            else -> StandardProjectionAction.Ready
+            screenSource == StandardScreenSourceState.Ready -> StandardProjectionAction.Ready
+            selectedTarget != null && connection == StandardSourceConnectionState.Ready ->
+                StandardProjectionAction.AwaitingPermission
+            else -> StandardProjectionAction.AwaitingTarget
         }
 
+    val screenDetail: String get() = when (screenSource) {
+        StandardScreenSourceState.PermissionDenied -> "本次未开始共享，可再次请求系统授权。"
+        StandardScreenSourceState.PermissionNotRequested -> "开始投屏时，Android 会请求本次共享授权。"
+        StandardScreenSourceState.Ready -> when (connection) {
+            StandardSourceConnectionState.Streaming -> "正在共享所选画面，可随时停止投屏。"
+            StandardSourceConnectionState.Recovering -> "连接中断，正在尝试恢复投屏。"
+            else -> "已获得本次共享授权，正在准备画面。"
+        }
+    }
+
     val interactionPolicy: StandardInteractionPolicy
-        get() = if (selectedTarget == null) {
+        get() = if (selectedTarget == null && screenSource != StandardScreenSourceState.Ready) {
             StandardInteractionPolicy.AwaitingTarget
         } else {
             StandardInteractionPolicy.ViewOnly
@@ -139,7 +188,7 @@ internal data class StandardSourceWorkspaceState(
 
     /** Control-plane Ready permits an explicit consent request, never implicit capture. */
     val canRequestProjection: Boolean get() =
-        workspace == StandardWorkspace.Source && connection == StandardSourceConnectionState.Ready
+        workspace == StandardWorkspace.Source && projectionAction == StandardProjectionAction.AwaitingPermission
 
     fun select(next: StandardWorkspace): StandardSourceWorkspaceState = copy(workspace = next)
 

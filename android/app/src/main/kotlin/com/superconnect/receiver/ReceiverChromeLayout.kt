@@ -46,6 +46,25 @@ internal fun receiverPreviewLayout(
     return ReceiverPreviewLayout(width.coerceAtMost(maxWidth), height.coerceAtMost(maxHeight))
 }
 
+// Keep actions usable with tall or ultrawide video. Put both rows outside
+// the picture when there is enough room without changing the video aspect.
+internal fun receiverPreviewControls(
+    viewportWidthPx: Int,
+    viewportHeightPx: Int,
+    density: Float,
+    video: ReceiverPreviewLayout,
+): ReceiverPreviewLayout {
+    require(viewportWidthPx > 0 && viewportHeightPx > 0)
+    require(density.isFinite() && density > 0f)
+    fun px(dp: Int) = (dp * density).roundToInt()
+    val width = (viewportWidthPx - px(24)).coerceAtLeast(1)
+    val height = (viewportHeightPx - px(32)).coerceAtLeast(1)
+    return ReceiverPreviewLayout(
+        maxOf(video.widthPx, px(320)).coerceAtMost(width),
+        (video.heightPx + px(120)).coerceAtMost(height),
+    )
+}
+
 internal fun receiverChromeLayout(
     viewportWidthPx: Int,
     viewportHeightPx: Int,

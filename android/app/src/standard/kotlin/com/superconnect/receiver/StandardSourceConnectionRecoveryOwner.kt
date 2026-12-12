@@ -113,11 +113,13 @@ internal class StandardSourceConnectionRecoveryOwner(
         effects: List<StandardSourceConnectionRecoveryEffect>,
         allowSameDiscovery: Boolean,
     ) {
+        // A synchronous discovery result can cancel a timer from this same
+        // batch. Install it before the result is sent back to the reducer.
+        var refresh: Long? = null
         for (effect in effects) {
             if (stopped || platformTerminal) return
             when (effect) {
-                is StandardSourceConnectionRecoveryEffect.RefreshDiscovery ->
-                    refreshDiscovery(effect.generation, allowSameDiscovery)
+                is StandardSourceConnectionRecoveryEffect.RefreshDiscovery -> refresh = effect.generation
                 is StandardSourceConnectionRecoveryEffect.WaitForPath -> Unit
                 is StandardSourceConnectionRecoveryEffect.Dial -> dial(effect)
                 is StandardSourceConnectionRecoveryEffect.CancelAttempt -> closeAttempt(effect.attempt)
@@ -129,6 +131,7 @@ internal class StandardSourceConnectionRecoveryOwner(
                 is StandardSourceConnectionRecoveryEffect.Terminal -> terminal(effect.reason)
             }
         }
+        if (!stopped && !platformTerminal) refresh?.let { refreshDiscovery(it, allowSameDiscovery) }
     }
     private fun refreshDiscovery(generation: Long, allowSame: Boolean) {
         val fingerprint = platform.discoveryFingerprint()
@@ -139,19 +142,26 @@ internal class StandardSourceConnectionRecoveryOwner(
         endpoints[nextEndpointId] = fingerprint
         execute(runtime.endpointObserved(generation, nextEndpointId), true)
     }
+    private fun failUnpublished(attempt: Long, failure: StandardSourceConnectionFailure) {
+        // A missing route has no driver to report the failure. Suppress immediate
+        // rediscovery of the same route until the retry timer permits it.
+        lastFailedDiscovery = platform.discoveryFingerprint()
+        suppressSameDiscovery = true
+        execute(runtime.dialFailed(attempt, failure), false)
+    }
     private fun dial(effect: StandardSourceConnectionRecoveryEffect.Dial) {
         val expected = endpoints[effect.endpoint]
         if (expected == null || expected != platform.discoveryFingerprint()) {
-            execute(runtime.dialFailed(effect.attempt, StandardSourceConnectionFailure.AddressChanged), false)
+            failUnpublished(effect.attempt, StandardSourceConnectionFailure.AddressChanged)
             return
         }
         val route = platform.makeTransport(effect.defaultRoute) ?: run {
-            execute(runtime.dialFailed(effect.attempt, StandardSourceConnectionFailure.NetworkUnreachable), false)
+            failUnpublished(effect.attempt, StandardSourceConnectionFailure.NetworkUnreachable)
             return
         }
         when (standardSourceValidateUnpublishedRoute(route, residualSessions, SESSION_DRAIN_TIMEOUT_MS)) {
             true -> Unit
-            false -> { execute(runtime.dialFailed(effect.attempt, StandardSourceConnectionFailure.AddressChanged), false); return }
+            false -> { failUnpublished(effect.attempt, StandardSourceConnectionFailure.AddressChanged); return }
             null -> { enterPlatformTerminal("route validation or rejected transport drain failed"); return } }
         val driver = try { createSession(route.transport) } catch (error: Throwable) { log("Standard source session creation failed: $error")
             if (!residualSessions.closeTransport(route.transport, SESSION_DRAIN_TIMEOUT_MS)) {

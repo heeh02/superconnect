@@ -47,14 +47,7 @@ internal fun Button.disabledSourceButton() {
 }
 
 internal fun Button.sourceConnectionButton(state: StandardSourceConnectionState) {
-    if (state in setOf(
-            StandardSourceConnectionState.Dialing,
-            StandardSourceConnectionState.Authenticating,
-            StandardSourceConnectionState.Negotiating,
-            StandardSourceConnectionState.Recovering,
-            StandardSourceConnectionState.Ready,
-            StandardSourceConnectionState.Streaming,
-        )) stopSourceButton() else primarySourceButton()
+    if (state.canSelectTarget) primarySourceButton() else stopSourceButton()
 }
 
 internal fun Button.sourceProjectionButton(enabled: Boolean) {

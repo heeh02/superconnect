@@ -546,6 +546,24 @@ private fun recoveryPreservesMediaOwnerAndFencesOldCallbacks() {
     check(h.platform.closed == 1)
 }
 
+private fun repeatedRediscoveryConsumesOneRetryAtATime() {
+    val h = harness(ready = { false })
+    h.platform.emit(StandardSourcePathObservation(11, "wifi-a", null, null))
+    val delays = listOf(250L, 500L, 1_000L, 2_000L, 5_000L, 10_000L)
+    for ((index, delay) in (delays + 10_000L).withIndex()) {
+        check(h.sessions.size == index + 1)
+        h.sessions.last().fail(StandardSourceSessionFailure.Network)
+        check(h.executor.live(delay) == 1 && delays.sumOf { h.executor.live(it) } == 1) {
+            "exactly one current retry must be armed at $delay ms"
+        }
+        h.executor.fire(delay)
+        check(delays.all { h.executor.live(it) == 0 }) {
+            "a synchronous endpoint must cancel the speculative next timer"
+        }
+    }
+    h.owner.close()
+}
+
 private fun sameEndpointBackoffAndHeartbeatAreFenced() {
     val h = harness(ready = { it == 0 || it >= 2 })
     h.platform.emit(StandardSourcePathObservation(11, "wifi-a", null, null))
@@ -1412,6 +1430,7 @@ private fun simultaneousHeartbeatCancellationsRetainIndependentRetryAuthority() 
 fun main() {
     sameBindingGeometryReplacementReachesWriterTwice()
     recoveryPreservesMediaOwnerAndFencesOldCallbacks()
+    repeatedRediscoveryConsumesOneRetryAtATime()
     sameEndpointBackoffAndHeartbeatAreFenced()
     canonicalByeIsTerminalButEofRecovers()
     identityEvidenceAndTerminalDrainFailClosed()

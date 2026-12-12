@@ -236,7 +236,7 @@ python3 tools/android_release_manifest_v3.py \
 The Android v3 inspector requires one pinned APK signer and APK Signature Scheme v2 or v3, rejects
 debug/wrong-package artifacts, executes the complete Standard source+receiver composition gate,
 and verifies the exact arm64 Core member. Its artifact `build` remains the real Android
-`versionCode` (`1000003` currently), while `releaseBuild` binds the cross-platform release-set build
+`versionCode` (`1000004` currently), while `releaseBuild` binds the cross-platform release-set build
 (`1` currently); neither value may be relabelled to imitate another platform.
 
 For the Harmony App Pack, never export a private DevEco `build-profile.json5`. Use

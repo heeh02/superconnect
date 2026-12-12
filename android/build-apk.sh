@@ -65,7 +65,7 @@ if [[ "$BUILD_KIND" == root ]]; then
   GRADLE_APK="$HERE/app/build/outputs/apk/root/debug/app-root-debug.apk"
   APK="$HERE/superconnect-root-debug.apk"
   EXPECTED_PACKAGE=com.superconnect.receiver.root
-  EXPECTED_VERSION_CODE=1000003
+  EXPECTED_VERSION_CODE=1000004
   EXPECTED_VERSION_NAME=1.0.0-root
   EXPECTED_LABEL=superconnect_root
   # The existing d940 root app and preserved pair data use this 5070 debug signer. A changed
@@ -76,7 +76,7 @@ else
   GRADLE_APK="$HERE/app/build/outputs/apk/standard/debug/app-standard-debug.apk"
   APK="$HERE/superconnect-standard-debug.apk"
   EXPECTED_PACKAGE=com.superconnect.receiver
-  EXPECTED_VERSION_CODE=1000003
+  EXPECTED_VERSION_CODE=1000004
   EXPECTED_VERSION_NAME=1.0.0
   EXPECTED_LABEL=Superconnect
   EXPECTED_SIGNER_SHA256="${SC_ANDROID_EXPECTED_SIGNER_SHA256:-}"

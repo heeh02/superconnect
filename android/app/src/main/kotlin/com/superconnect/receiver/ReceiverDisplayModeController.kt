@@ -150,7 +150,13 @@ internal class ReceiverDisplayModeController(
             (videoWidth * scale).toInt() to (videoHeight * scale).toInt()
         }
         updateLayout(surfaceView, targetWidth, targetHeight)
-        updateLayout(preview, targetWidth, targetHeight)
+        if (state().previewVisible) {
+            val controls = receiverPreviewControls(
+                width, height, activity.resources.displayMetrics.density,
+                ReceiverPreviewLayout(targetWidth, targetHeight),
+            )
+            updateLayout(preview, controls.widthPx, controls.heightPx)
+        }
     }
 
     private fun updateLayout(view: View, width: Int, height: Int) {

@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -82,6 +83,23 @@ internal class StandardWorkspaceChromeUi(
         switcher.addView(sourceButton)
         root.addView(switcher, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(14) })
+        switcher.setOnApplyWindowInsetsListener { view, insets ->
+            val top = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).top
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetTop
+            }
+            val params = view.layoutParams as FrameLayout.LayoutParams
+            if (params.topMargin != top + dp(8)) {
+                params.topMargin = top + dp(8)
+                view.layoutParams = params
+            }
+            insets
+        }
+        switcher.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, _ ->
+            if (bottom > 0 && dashboard.paddingTop != bottom) dashboard.setPadding(0, bottom, 0, 0)
+        }
     }
 
     fun post(action: () -> Unit) {

@@ -295,7 +295,9 @@ internal class StandardWorkspaceChrome(private val context: Context,
 
     private fun projectionStatus(status: StandardProjectionStatus) {
         state = when (status.phase) {
-            StandardProjectionPhase.Starting -> state
+            StandardProjectionPhase.Starting -> state.copy(
+                screenSource = StandardScreenSourceState.Ready,
+                connection = StandardSourceConnectionState.Negotiating, connectionFailure = null)
             StandardProjectionPhase.Recovering -> state.copy(
                 connection = StandardSourceConnectionState.Recovering, connectionFailure = null)
             StandardProjectionPhase.Streaming -> state.copy(

@@ -35,7 +35,7 @@ android {
         applicationId = "com.superconnect.receiver"
         minSdk = 24          // Android 7 — broad coverage incl. older Huawei Android tablets
         targetSdk = 35
-        versionCode = 1000003
+        versionCode = 1000004
         versionName = "1.0.0"
         testInstrumentationRunner = "com.superconnect.receiver.SecureMediaLabInstrumentation"
     }

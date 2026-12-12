@@ -28,16 +28,20 @@ SOURCE_COMMON=(
   "$STANDARD/StandardSourceDashboardLayout.kt"
 )
 
-"$KOTLINC" "${SOURCE_COMMON[@]}" \
-  "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/StandardSourceWorkspaceCheck.kt" \
-  -include-runtime -d "$TMP/source-workspace.jar"
-"$JAVA_HOME/bin/java" -jar "$TMP/source-workspace.jar"
-
 ANDROID_JAR="${SC_ANDROID_ANDROID_JAR:-${ANDROID_HOME:-$HOME/Library/Android/sdk}/platforms/android-35/android.jar}"
 [[ -f "$ANDROID_JAR" ]] || {
   printf 'android_standard_source_discovery_missing_android_jar\n' >&2
   exit 73
 }
+"$KOTLINC" -cp "$ANDROID_JAR" "${SOURCE_COMMON[@]}" \
+  "$MAIN/ReceiverExperienceCopy.kt" "$MAIN/ReceiverDisplayModeContract.generated.kt" \
+  "$STANDARD/StandardSourceDashboardStyling.kt" "$STANDARD/StandardSourceDashboardView.kt" \
+  "$STANDARD/StandardSourceEndpointInput.kt" "$STANDARD/StandardSourceAddressResolver.kt" \
+  "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/StandardSourceWorkspaceCheck.kt" \
+  -include-runtime -d "$TMP/source-workspace.jar"
+"$JAVA_HOME/bin/java" -cp "$TMP/source-workspace.jar:$ANDROID_JAR" \
+  com.superconnect.receiver.StandardSourceWorkspaceCheckKt
+
 "$KOTLINC" -cp "$ANDROID_JAR" "${SOURCE_COMMON[@]}" \
   "$STANDARD/StandardSourceReceiverDiscovery.kt" \
   "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/StandardSourceReceiverDiscoveryCheck.kt" \

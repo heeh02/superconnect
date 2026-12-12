@@ -8,13 +8,6 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-internal data class StandardSourceEndpoint(val host: String, val port: Int) {
-    init {
-        require(host.isNotBlank() && host.length <= 253) { "invalid source target host" }
-        require(port in 1..65535) { "invalid source target port" }
-    }
-}
-
 internal interface StandardSourceDialTransport : AutoCloseable {
     var onConnected: (() -> Unit)?
     var onBytes: ((ByteArray) -> Unit)?
