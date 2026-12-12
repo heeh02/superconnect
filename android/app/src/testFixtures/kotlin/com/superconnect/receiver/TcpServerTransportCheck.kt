@@ -832,6 +832,8 @@ private fun checkReceiverProgressIsReplaceableAndLowPriority() {
     check(!peer.trySendReceiverProgress("late".toByteArray())) {
         "closed peer admitted stale receiver progress"
     }
+    // writeOverride signals before the writer retires and wipes the last in-flight copy.
+    waitFor { released.size == 4 }
     check(released.size == 4 && released.all { bytes -> bytes.all { it == 0.toByte() } }) {
         "progress replacement or reliable drain retained an outbound copy"
     }
