@@ -549,9 +549,11 @@ private fun recoveryPreservesMediaOwnerAndFencesOldCallbacks() {
 private fun repeatedRediscoveryConsumesOneRetryAtATime() {
     val h = harness(ready = { false })
     h.platform.emit(StandardSourcePathObservation(11, "wifi-a", null, null))
+    val initialSessions = h.sessions.size
+    check(initialSessions > 0)
     val delays = listOf(250L, 500L, 1_000L, 2_000L, 5_000L, 10_000L)
     for ((index, delay) in (delays + 10_000L).withIndex()) {
-        check(h.sessions.size == index + 1)
+        check(h.sessions.size == initialSessions + index)
         h.sessions.last().fail(StandardSourceSessionFailure.Network)
         check(h.executor.live(delay) == 1 && delays.sumOf { h.executor.live(it) } == 1) {
             "exactly one current retry must be armed at $delay ms"
