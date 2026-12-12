@@ -744,6 +744,93 @@ void run_runtime_gate(bool recordsActive) {
     }), "unsolicited encoder output reaches terminal state");
 }
 
+void run_pacing_tests() {
+    using Pacing = superconnect::WindowsSourcePacing;
+    Pacing pacing;
+    const auto now = Pacing::Time{} + 10s;
+    pacing.reset(30);
+    require(pacing.next() <= now, "first frame is immediate");
+    pacing.admitted(now);
+    require(pacing.next() > now + 33ms && pacing.next() < now + 34ms,
+            "respect negotiated frame interval");
+    pacing.admitted(now + 1s);
+    require(pacing.next() > now + 1s, "no catch-up burst after a quiet desktop");
+
+    ScReceiverProgressWireV1 progress{};
+    progress.session_generation = 1;
+    progress.decoder_generation = 1;
+    auto advance = [&](unsigned received, unsigned submitted, unsigned rendered) {
+        progress.stage_counts[0] += received;
+        progress.stage_counts[1] += submitted;
+        progress.stage_counts[2] += rendered;
+        progress.stage_counts[3] += rendered;
+        pacing.observe(progress);
+    };
+    advance(30, 30, 30);
+    advance(30, 11, 11);
+    const auto backedOff = pacing.rate();
+    require(backedOff < 30 && backedOff >= 10, "decoder backlog slows the raw source");
+    for (int i = 0; i < 10; ++i) pacing.observe(progress);
+    require(pacing.rate() == backedOff, "duplicate progress does not affect pacing");
+    auto stale = progress;
+    stale.session_generation = 2;
+    stale.stage_counts[0] += 40;
+    pacing.observe(stale);
+    require(pacing.rate() == backedOff, "another session cannot reduce the rate");
+    for (int i = 0; i < 4; ++i) advance(20, 20, 20);
+    require(pacing.rate() > backedOff, "healthy deltas recover despite past drops");
+    for (int i = 0; i < 60; ++i) advance(20, 20, 20);
+    require(pacing.rate() == 30, "never exceed the source rate");
+    for (int i = 0; i < 16; ++i) advance(30, 20, 10);
+    require(pacing.rate() == 10, "backoff remains bounded");
+    // Linux publishes every 100 ms, so a healthy 10 fps stream often
+    // advances by only one frame per report.
+    for (int i = 0; i < 12; ++i) advance(1, 1, 1);
+    require(pacing.rate() > 10, "single-frame progress can recover from the minimum rate");
+    const auto resumed = pacing.rate();
+    for (int i = 0; i < 6; ++i) advance(2, 2, 2);
+    require(pacing.rate() > resumed, "small feedback batches continue recovering");
+    for (int i = 0; i < 18; ++i) advance(1, 0, 0);
+    require(pacing.rate() == 10, "small unsubmitted batches still signal pressure");
+    pacing.reset(30);
+    advance(1, 1, 1);
+    advance(2, 0, 0);
+    advance(0, 2, 2);
+    advance(1, 1, 1);
+    require(pacing.rate() == 30, "late submissions count towards the open feedback batch");
+    pacing.reset(5);
+    advance(10, 2, 1);
+    advance(10, 2, 1);
+    require(pacing.rate() == 5 && pacing.next() <= now, "new generation restores its own rate");
+
+    Harness harness;
+    auto config = make_config(harness);
+    config.videoConfig.refreshRate = 2;
+    WindowsSourceRuntime runtime(std::move(config));
+    start_fake_source_streaming(runtime, harness);
+    const auto generation = runtime.snapshot().generation;
+    for (std::uint64_t id : {2, 3, 4}) {
+        harness.capture(WindowsSourceFrame{generation,id,640,480,DXGI_MODE_ROTATION_IDENTITY,
+            static_cast<std::int64_t>(id * 1'000'000),{},0});
+    }
+    require(!wait_for(harness, [&] { return harness.videoSends.load() >= 2; }, 60ms),
+            "rapid raw frames are not immediately encoded");
+    require(wait_for(harness, [&] { return harness.videoSends.load() == 2; }),
+            "the last pending frame is sent even if the desktop becomes quiet");
+    {
+        std::scoped_lock lock(harness.mutex);
+        require(harness.videoFrameIds == std::vector<std::uint64_t>{1, 4},
+                "only the latest raw frame reaches the encoder");
+    }
+    harness.complete_write();
+    harness.capture(WindowsSourceFrame{generation,5,640,480,DXGI_MODE_ROTATION_IDENTITY,
+        5'000'000,{},0});
+    require(runtime.stop() && wait_for(harness,[&] { return harness.idle.load(); }),
+            "stop drains the paced source");
+    require(!wait_for(harness, [&] { return harness.videoSends.load() > 2; }, 540ms),
+            "a retired pacing timer cannot release another frame");
+}
+
 void run_deadline_tests() {
     using Timer = superconnect::WindowsSourceHandshakeDeadline;
     using Stage = superconnect::SourceHandshakeStage;
@@ -934,6 +1021,7 @@ int main() {
         exercise_controller_barrier(controlRuntime, controlHarness);
         controlRuntime.shutdown();
 
+        run_pacing_tests();
         run_deadline_tests();
         run_recovery_window_tests();
         run_media_failure_tests();

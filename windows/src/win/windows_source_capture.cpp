@@ -188,7 +188,8 @@ struct WindowsSourceCapture::Impl {
         HMONITOR monitor,
         std::uint64_t requestedGeneration,
         FrameCallback handler,
-        TerminalCallback terminalHandler
+        TerminalCallback terminalHandler,
+        std::uint32_t maximumRate
     ) {
         if (monitor == nullptr || requestedGeneration == 0 || !handler) return false;
         {
@@ -214,7 +215,21 @@ struct WindowsSourceCapture::Impl {
                 size
             );
             auto localSession = localPool.CreateCaptureSession(localItem);
-
+            // Avoid copying every monitor refresh when sharing a lower-rate stream.
+            // Older Windows versions still use the worker's latest-frame pacing.
+#if defined(NTDDI_WIN11_GE)
+            if (maximumRate) {
+                if (auto pacing = localSession.try_as<capture::IGraphicsCaptureSession5>()) {
+                    try {
+                        pacing.MinUpdateInterval(foundation::TimeSpan{10'000'000 / maximumRate});
+                    } catch (const winrt::hresult_error&) {
+                        OutputDebugStringW(L"Superconnect: WGC cadence hint unavailable\n");
+                    }
+                }
+            }
+#else
+            static_cast<void>(maximumRate);
+#endif
             {
                 std::scoped_lock lock(mutex);
                 if (running || stopping) return false;
@@ -306,29 +321,11 @@ struct WindowsSourceCapture::Impl {
                 return;
             }
 
-            direct3d::IDirect3DDevice device{nullptr};
-            bool sizeChanged = false;
-            {
-                std::scoped_lock lock(mutex);
-                if (!running || stopping || generation == 0) return;
-                sizeChanged = currentWidth != static_cast<std::uint32_t>(contentSize.Width)
-                    || currentHeight != static_cast<std::uint32_t>(contentSize.Height);
-                if (sizeChanged) {
-                    currentWidth = static_cast<std::uint32_t>(contentSize.Width);
-                    currentHeight = static_cast<std::uint32_t>(contentSize.Height);
-                    device = graphicsDevice;
-                }
-            }
-            if (sizeChanged) {
-                // Release the current frame before the documented pool recreation. The next
-                // frame is the first one delivered at the new rendered content size.
-                frame = nullptr;
-                sender.Recreate(
-                    device,
-                    winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
-                    2,
-                    contentSize
-                );
+            // A VIDEO_CONFIG fixes geometry for the generation. Do not
+            // reconfigure the pool while the encoder still expects the old size.
+            if (currentWidth != static_cast<std::uint32_t>(contentSize.Width)
+                || currentHeight != static_cast<std::uint32_t>(contentSize.Height)) {
+                report_terminal();
                 return;
             }
 
@@ -480,10 +477,11 @@ bool WindowsSourceCapture::start(
     HMONITOR monitor,
     std::uint64_t generation,
     FrameCallback callback,
-    TerminalCallback terminal
+    TerminalCallback terminal,
+    std::uint32_t maximumRate
 ) {
     return impl_->start(
-        monitor, generation, std::move(callback), std::move(terminal)
+        monitor, generation, std::move(callback), std::move(terminal), maximumRate
     );
 }
 

@@ -13,7 +13,6 @@
 #include <wmcodecdsp.h>
 
 #include <algorithm>
-#include <cstring>
 #include <future>
 #include <limits>
 #include <map>
@@ -165,26 +164,24 @@ struct MfH264SourceEncoder::Impl {
     }
 
     bool make_sample(
-        std::span<const std::uint8_t> bytes,
+        ID3D11Texture2D* texture,
         std::int64_t timestamp,
         bool keyframe,
         ComPtr<IMFSample>& sample
     ) {
         ComPtr<IMFMediaBuffer> buffer;
-        if (FAILED(MFCreateMemoryBuffer(static_cast<DWORD>(bytes.size()), &buffer))
+        const auto size = static_cast<DWORD>(converter.byte_count());
+        if (!size || FAILED(MFCreateMemoryBuffer(size, &buffer))
             || FAILED(MFCreateSample(&sample))) return false;
         BYTE* data = nullptr;
         DWORD capacity = 0;
         if (FAILED(buffer->Lock(&data, &capacity, nullptr))) return false;
-        if (capacity < bytes.size()) {
-            buffer->Unlock();
-            return false;
-        }
-        std::memcpy(data, bytes.data(), bytes.size());
-        buffer->Unlock();
+        const bool converted = data && capacity >= size
+            && converter.convert(texture, std::span<std::uint8_t>(data, size));
+        if (FAILED(buffer->Unlock()) || !converted) return fail("NV12 input conversion failed");
         const LONGLONG duration = static_cast<LONGLONG>(
             10'000'000LL * config.frameRateDenominator / config.frameRateNumerator);
-        return SUCCEEDED(buffer->SetCurrentLength(static_cast<DWORD>(bytes.size())))
+        return SUCCEEDED(buffer->SetCurrentLength(size))
             && SUCCEEDED(sample->AddBuffer(buffer.Get()))
             && SUCCEEDED(sample->SetSampleTime(timestamp))
             && SUCCEEDED(sample->SetSampleDuration(duration))
@@ -259,10 +256,6 @@ struct MfH264SourceEncoder::Impl {
     }
 
     bool process_frame(MfH264SourceQueue::Frame frame, bool forceKeyframe) {
-        std::vector<std::uint8_t> nv12;
-        if (!converter.convert(frame.texture.Get(), nv12)) {
-            return fail("BGRA source texture could not be converted to NV12");
-        }
         if (frame.rotation != config.rotation) return fail("capture rotation changed for encoder generation");
         if (!timestampOrigin) timestampOrigin = frame.compositorTime;
         if (frame.compositorTime < *timestampOrigin) return fail("capture timestamp moved backwards");
@@ -279,7 +272,7 @@ struct MfH264SourceEncoder::Impl {
             if (FAILED(result)) return fail("Microsoft H.264 encoder rejected keyframe request");
         }
         ComPtr<IMFSample> sample;
-        if (!make_sample(nv12, timestamp, forceKeyframe, sample)) return false;
+        if (!make_sample(frame.texture.Get(), timestamp, forceKeyframe, sample)) return false;
         HRESULT result = encoder->ProcessInput(0, sample.Get(), 0);
         if (result == MF_E_NOTACCEPTING) {
             if (!drain_output()) return false;

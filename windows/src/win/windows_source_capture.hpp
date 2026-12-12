@@ -46,7 +46,8 @@ public:
         HMONITOR monitor,
         std::uint64_t generation,
         FrameCallback callback,
-        TerminalCallback terminal = {}
+        TerminalCallback terminal = {},
+        std::uint32_t maximumRate = 0
     );
     /// Must be called by the owner thread, never from FrameCallback or TerminalCallback. Those
     /// callbacks count as in-flight until they return, so calling stop here would self-deadlock.

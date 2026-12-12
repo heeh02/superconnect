@@ -126,8 +126,8 @@ endforeach()
 file(READ "${version_header}" version_contents)
 foreach(required IN ITEMS
         "SC_WINDOWS_RELEASE_VERSION \"1.0.0\""
-        "SC_WINDOWS_RELEASE_BUILD \"2\""
-        "SC_WINDOWS_FILE_VERSION 1,0,0,2"
+        "SC_WINDOWS_RELEASE_BUILD \"3\""
+        "SC_WINDOWS_FILE_VERSION 1,0,0,3"
         "SC_WINDOWS_PRODUCT_VERSION_STRING \"1.0.0\\0\"")
     require_text("${version_contents}" "${required}" "windows_standard_version_missing")
 endforeach()

@@ -5,6 +5,11 @@
 #include <d3d10.h>
 
 #include <algorithm>
+#include <limits>
+
+#if defined(_M_X64) || defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 namespace superconnect {
 namespace {
@@ -13,10 +18,67 @@ std::uint8_t clamp_byte(int value) {
     return static_cast<std::uint8_t>(std::clamp(value, 0, 255));
 }
 
+#if defined(_M_X64) || defined(__SSE2__)
+// Eight pixels per row. The coefficients, floor of the 2x2 average and
+// rounding match the scalar tail. Alpha is ignored, including on HDR desktops
+// already converted by WGC to BGRA8.
+struct Channels {
+    __m128i b, g, r;
+};
+
+Channels load_channels(const std::uint8_t* row) {
+    const auto first = _mm_loadu_si128(reinterpret_cast<const __m128i*>(row));
+    const auto second = _mm_loadu_si128(reinterpret_cast<const __m128i*>(row + 16));
+    const auto mask = _mm_set1_epi32(255);
+    const auto channel = [mask](__m128i lo, __m128i hi) {
+        return _mm_packs_epi32(_mm_and_si128(lo, mask), _mm_and_si128(hi, mask));
+    };
+    return {
+        channel(first, second),
+        channel(_mm_srli_epi32(first, 8), _mm_srli_epi32(second, 8)),
+        channel(_mm_srli_epi32(first, 16), _mm_srli_epi32(second, 16)),
+    };
+}
+
+__m128i weighted(const Channels& c, short blue, short green, short red) {
+    auto value = _mm_add_epi16(_mm_set1_epi16(128), _mm_mullo_epi16(c.b, _mm_set1_epi16(blue)));
+    value = _mm_add_epi16(value, _mm_mullo_epi16(c.g, _mm_set1_epi16(green)));
+    return _mm_add_epi16(value, _mm_mullo_epi16(c.r, _mm_set1_epi16(red)));
+}
+
+void luma(const Channels& c, std::uint8_t* out) {
+    // Unsigned 16-bit sum never exceeds 56228. Only chroma uses a signed shift.
+    const auto y = _mm_add_epi16(_mm_srli_epi16(weighted(c, 16, 157, 47), 8), _mm_set1_epi16(16));
+    _mm_storel_epi64(reinterpret_cast<__m128i*>(out), _mm_packus_epi16(y, y));
+}
+
+void chroma(const Channels& top, const Channels& bottom, std::uint8_t* out) {
+    const auto average = [](__m128i a, __m128i b) {
+        const auto sums = _mm_madd_epi16(_mm_add_epi16(a, b), _mm_set1_epi16(1));
+        const auto values = _mm_srli_epi32(sums, 2);
+        return _mm_packs_epi32(values, values);
+    };
+    const Channels avg{
+        average(top.b, bottom.b), average(top.g, bottom.g), average(top.r, bottom.r)};
+    const auto u = weighted(avg, 112, -87, -26);
+    const auto v = weighted(avg, -10, -102, 112);
+    const auto uv = _mm_add_epi16(_mm_srai_epi16(_mm_unpacklo_epi16(u, v), 8), _mm_set1_epi16(128));
+    _mm_storel_epi64(reinterpret_cast<__m128i*>(out), _mm_packus_epi16(uv, uv));
+}
+#endif
+
 }  // namespace
 
+std::size_t SourceBgraToNv12::byte_count() const noexcept {
+    const auto pixels = static_cast<std::size_t>(width_) * height_;
+    return pixels + pixels / 2;
+}
+
 bool SourceBgraToNv12::configure(int width, int height) {
-    if (width <= 0 || height <= 0 || width % 2 != 0 || height % 2 != 0) return false;
+    if (width <= 0 || height <= 0 || width % 2 != 0 || height % 2 != 0
+        || static_cast<std::uint64_t>(width) * height * 3 / 2 > (std::numeric_limits<UINT>::max)()) {
+        return false;
+    }
     reset();
     width_ = width;
     height_ = height;
@@ -57,22 +119,33 @@ bool SourceBgraToNv12::ensure_staging(ID3D11Texture2D* texture) {
 
 bool SourceBgraToNv12::convert(
     ID3D11Texture2D* texture,
-    std::vector<std::uint8_t>& output
+    std::span<std::uint8_t> output
 ) {
-    if (texture == nullptr || !ensure_staging(texture)) return false;
+    if (!texture || !byte_count() || output.size() < byte_count() || !ensure_staging(texture)) {
+        return false;
+    }
     context_->CopyResource(stagingTexture_.Get(), texture);
-    context_->Flush();
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context_->Map(stagingTexture_.Get(), 0, D3D11_MAP_READ, 0, &mapped))) return false;
 
     const std::size_t width = static_cast<std::size_t>(width_);
     const std::size_t height = static_cast<std::size_t>(height_);
-    output.resize(width * height * 3 / 2);
     const auto* source = static_cast<const std::uint8_t*>(mapped.pData);
     auto* yPlane = output.data();
     auto* uvPlane = yPlane + width * height;
     for (std::size_t y = 0; y < height; y += 2) {
-        for (std::size_t x = 0; x < width; x += 2) {
+        std::size_t x = 0;
+#if defined(_M_X64) || defined(__SSE2__)
+        const auto* row0 = source + y * mapped.RowPitch;
+        for (; x + 8 <= width; x += 8) {
+            const auto top = load_channels(row0 + 4 * x);
+            const auto bottom = load_channels(row0 + mapped.RowPitch + 4 * x);
+            luma(top, yPlane + y * width + x);
+            luma(bottom, yPlane + (y + 1) * width + x);
+            chroma(top, bottom, uvPlane + (y / 2) * width + x);
+        }
+#endif
+        for (; x < width; x += 2) {
             int blue = 0;
             int green = 0;
             int red = 0;

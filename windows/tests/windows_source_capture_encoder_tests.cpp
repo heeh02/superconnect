@@ -1,4 +1,5 @@
 #include "win/h264_annex_b.hpp"
+#include "win/source_bgra_to_nv12.hpp"
 #include "win/mf_h264_source_encoder.hpp"
 #include "win/mf_h264_source_queue.hpp"
 #include "win/mf_video_decoder.hpp"
@@ -321,6 +322,64 @@ bool decode_with_bounded_microsoft_drain(const std::vector<std::uint8_t>& bytes,
     return decoded;
 }
 
+void test_conversion(ID3D11Device* device) {
+    using Byte = std::uint8_t;
+    superconnect::SourceBgraToNv12 convert;
+    require(!convert.configure(7, 6) && !convert.configure(8, 3), "reject odd geometry");
+    require(!convert.configure(131072, 65536), "reject unrepresentable MF sample length");
+    ComPtr<ID3D11DeviceContext> context;
+    device->GetImmediateContext(&context);
+    for (const int width : {2, 6, 8, 10, 14, 16, 18, 62, 130, 1920, 3840}) {
+        constexpr int height = 28;
+        const auto image = make_test_texture(device, width, height);
+        std::vector<Byte> bgra(width * height * 4);
+        std::uint32_t seed = 824;
+        for (auto& byte : bgra) {
+            seed = seed * 1664525U + 1013904223U;
+            byte = static_cast<Byte>(seed >> 24);
+        }
+        // Saturated, black, white, alpha-varying and mixed 2x2 blocks.
+        for (int y = 0; y < 8; ++y) {
+            for (int x = 0; x < width; ++x) {
+                for (int c = 0; c < 3; ++c) {
+                    bgra[(y * width + x) * 4 + c] = (((y / 2 + x / 2) >> c) & 1) ? 255 : 0;
+                }
+            }
+        }
+        context->UpdateSubresource(image.Get(), 0, nullptr, bgra.data(), width * 4, 0);
+        require(convert.configure(width, height), "valid NV12 geometry");
+        const auto size = convert.byte_count();
+        require(size == width * height * 3u / 2u, "exact MF input size");
+        std::vector<Byte> bytes(size + 2, 0x9a);
+        auto output = std::span<Byte>(bytes).subspan(1, size);
+        require(!convert.convert(image.Get(), output.first(size - 1)), "reject undersized output");
+        require(convert.convert(image.Get(), output), "convert to unaligned destination");
+        require(bytes.front() == 0x9a && bytes.back() == 0x9a, "keep guards intact");
+        for (int y = 0; y < height; y += 2) {
+            for (int x = 0; x < width; x += 2) {
+                int b = 0, g = 0, r = 0;
+                for (int row = 0; row < 2; ++row) {
+                    for (int col = 0; col < 2; ++col) {
+                        const auto at = (y + row) * width + x + col;
+                        const auto* p = bgra.data() + 4 * at;
+                        b += p[0]; g += p[1]; r += p[2];
+                        const auto luma = ((47 * p[2] + 157 * p[1] + 16 * p[0] + 128) >> 8) + 16;
+                        require(output[at] == luma, "exact luma including row padding and tails");
+                    }
+                }
+                b /= 4; g /= 4; r /= 4;
+                const auto at = width * height + y / 2 * width + x;
+                require(output[at] == ((-26 * r - 87 * g + 112 * b + 128) >> 8) + 128,
+                        "exact U average and rounding");
+                require(output[at+1] == ((112 * r - 102 * g - 10 * b + 128) >> 8) + 128,
+                        "exact V average and rounding");
+            }
+        }
+        convert.reset();
+        require(convert.byte_count() == 0 && !convert.convert(image.Get(), output), "reset drops staging");
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -353,6 +412,7 @@ int main(int argc, char** argv) {
         if (com == S_OK || com == S_FALSE) CoUninitialize();
         return result;
     }
+    test_conversion(device.Get());
     constexpr int width = 64;
     // Even visible height with coded macroblock padding exercises decoder stream change.
     constexpr int height = 50;

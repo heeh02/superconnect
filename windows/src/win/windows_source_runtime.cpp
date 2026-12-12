@@ -137,11 +137,20 @@ void WindowsSourceRuntime::worker_loop(std::stop_token token) {
                     timer = RuntimeTimer{RuntimeTimer::Kind::handshake,
                                          handshakeTimer_->token, handshakeTimer_->deadline};
                 }
+                if (pendingRawFrame_ && !encoderFrameInFlight_ && !mediaWriteInFlight_
+                    && (!timer || pacing_.next() < timer->deadline)) {
+                    timer = RuntimeTimer{RuntimeTimer::Kind::media, activeGeneration_, pacing_.next()};
+                }
                 // Queued bytes must not starve a deadline. A pending stop wins.
                 const auto now = std::chrono::steady_clock::now();
+                // Coalesce the newer raw frame if it was already queued when
+                // the pacer woke. Never postpone a connection deadline for it.
                 if (!queue_.empty() && (!timer || now < timer->deadline
                     || queue_.front().type == EventType::stop
-                    || queue_.front().type == EventType::shutdown)) {
+                    || queue_.front().type == EventType::shutdown
+                    || (timer->kind == RuntimeTimer::Kind::media
+                        && queue_.front().type == EventType::captureFrame
+                        && queue_.front().generation == activeGeneration_))) {
                     event = std::move(queue_.front());
                     queue_.pop_front();
                     haveEvent = true;
@@ -256,7 +265,11 @@ void WindowsSourceRuntime::dispatch(Event event) {
         handle_encoded(std::move(event.encoded));
         break;
     case EventType::timer:
-        handle_timer(event.token, static_cast<RuntimeTimer::Kind>(event.reason));
+        if (event.reason == static_cast<std::uint32_t>(RuntimeTimer::Kind::media)) {
+            if (event.token == activeGeneration_) submit_pending_raw_frame();
+        } else {
+            handle_timer(event.token, static_cast<RuntimeTimer::Kind>(event.reason));
+        }
         break;
     case EventType::shutdown:
         break;

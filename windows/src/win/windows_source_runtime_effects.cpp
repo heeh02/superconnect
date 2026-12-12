@@ -97,7 +97,7 @@ void WindowsSourceRuntime::install_default_effects() {
             if (!intent_ || monitor != intent_->monitor.monitor
                 || !WindowsSourceView::monitor_available(intent_->monitor)) return false;
             return capture_->start(
-                monitor, generation, std::move(callback), std::move(terminal));
+                monitor, generation, std::move(callback), std::move(terminal), config_.videoConfig.refreshRate);
         };
         effects_.stopCapture = [this] { capture_->stop_and_drain(); };
     }
@@ -198,6 +198,12 @@ SourceSessionCallbacks WindowsSourceRuntime::make_source_callbacks() {
         event.generation = sessionGeneration;
         event.reason = reason;
         static_cast<void>(post(std::move(event)));
+    };
+    // SourceSession invokes this synchronously from the worker-owned ingress path.
+    callbacks.onReceiverProgress = [this, sessionGeneration](const ScReceiverProgressWireV1& wire) {
+        if (sessionGeneration == activeGeneration_ && encoderStarted_ && !stopInFlight_) {
+            pacing_.observe(wire);
+        }
     };
     callbacks.onLog = [this](std::string message) { log(std::move(message)); };
     callbacks.onCapabilityBinding = [](const SourceCapabilityBinding& binding) {

@@ -10,6 +10,7 @@
 #include "win/mf_h264_source_encoder.hpp"
 #include "win/windows_source_capture.hpp"
 #include "win/windows_source_handshake_deadline.hpp"
+#include "win/windows_source_pacing.hpp"
 #include "win/windows_source_transport.hpp"
 
 #include <windows.h>
@@ -217,7 +218,7 @@ private:
     };
 
     struct RuntimeTimer final {
-        enum class Kind : std::uint8_t { recovery, handshake };
+        enum class Kind : std::uint8_t { recovery, handshake, media };
         Kind kind = Kind::recovery;
         std::uint64_t token = 0;
         std::chrono::steady_clock::time_point deadline{};
@@ -304,6 +305,7 @@ private:
     bool encoderFrameInFlight_ = false;
     bool mediaWriteInFlight_ = false;
     bool mediaWriteAdmission_ = false;
+    WindowsSourcePacing pacing_;
     std::optional<WindowsSourceFrame> pendingRawFrame_;
     std::optional<RustConnectionRecoveryEffect> pendingDial_;
 };

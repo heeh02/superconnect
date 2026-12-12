@@ -6,7 +6,7 @@
 #include <wrl/client.h>
 
 #include <cstdint>
-#include <vector>
+#include <span>
 
 namespace superconnect {
 
@@ -15,7 +15,9 @@ namespace superconnect {
 class SourceBgraToNv12 {
 public:
     bool configure(int width, int height);
-    bool convert(ID3D11Texture2D* texture, std::vector<std::uint8_t>& output);
+    // Write directly into the caller's locked MF input buffer.
+    [[nodiscard]] std::size_t byte_count() const noexcept;
+    bool convert(ID3D11Texture2D* texture, std::span<std::uint8_t> output);
     void reset() noexcept;
 
 private:

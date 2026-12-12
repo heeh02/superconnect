@@ -10,6 +10,7 @@ namespace superconnect {
 void WindowsSourceRuntime::handle_session_ready() {
     if (stopInFlight_ || !session_ || activeGeneration_ == 0 || !intent_) return;
     clear_media_backpressure();
+    pacing_.reset(config_.videoConfig.refreshRate);
     const auto config = MfH264SourceEncoderConfig{
         static_cast<int>(intent_->monitor.width),
         static_cast<int>(intent_->monitor.height),
@@ -72,8 +73,7 @@ void WindowsSourceRuntime::handle_capture(WindowsSourceFrame frame) {
     if (frame.generation != activeGeneration_) return;
     if (!captureStarted_ || !encoderStarted_ || !session_ || !session_->records_active()) return;
 
-    // VIDEO_CONFIG describes this entire generation. WGC can resize its pool in place,
-    // but the peer and encoder still expect the originally selected display geometry.
+    // Guard alternate capture adapters against geometry drift as well.
     if (!intent_ || frame.width != intent_->monitor.width || frame.height != intent_->monitor.height
         || frame.rotation != intent_->monitor.rotation) {
         log("Windows Source display geometry changed; select the monitor again");
@@ -81,15 +81,10 @@ void WindowsSourceRuntime::handle_capture(WindowsSourceFrame frame) {
         return;
     }
 
-    if (encoderFrameInFlight_ || mediaWriteInFlight_ || pendingRawFrame_) {
-        if (pendingRawFrame_
-            && (frame.sourceFrameId <= pendingRawFrame_->sourceFrameId
-                || frame.systemRelativeTime100ns <= pendingRawFrame_->systemRelativeTime100ns)) {
-            clear_media_backpressure();
-            begin_stop(StopMode::terminal);
-            return;
-        }
-        pendingRawFrame_ = std::move(frame);
+    if (pendingRawFrame_
+        && (frame.sourceFrameId <= pendingRawFrame_->sourceFrameId
+            || frame.systemRelativeTime100ns <= pendingRawFrame_->systemRelativeTime100ns)) {
+        begin_stop(StopMode::terminal);
         return;
     }
     pendingRawFrame_ = std::move(frame);
@@ -98,6 +93,8 @@ void WindowsSourceRuntime::handle_capture(WindowsSourceFrame frame) {
 
 void WindowsSourceRuntime::submit_pending_raw_frame() {
     if (!pendingRawFrame_ || stopInFlight_ || encoderFrameInFlight_ || mediaWriteInFlight_) return;
+    const auto now = WindowsSourcePacing::Clock::now();
+    if (now < pacing_.next()) return;
     if (!session_ || !session_->records_active() || !session_->can_accept_video()) {
         clear_media_backpressure();
         begin_stop(StopMode::terminal);
@@ -110,6 +107,7 @@ void WindowsSourceRuntime::submit_pending_raw_frame() {
     }
     auto frame = std::move(*pendingRawFrame_);
     pendingRawFrame_.reset();
+    pacing_.admitted(now);
     encoderFrameInFlight_ = true;
     if (!effects_.submitEncoderFrame(
             frame.texture.Get(), frame.sourceFrameId,
@@ -170,6 +168,7 @@ void WindowsSourceRuntime::handle_media_write_completed(bool success) {
 }
 
 void WindowsSourceRuntime::clear_media_backpressure() noexcept {
+    pacing_.reset();
     pendingRawFrame_.reset();
     encoderFrameInFlight_ = false;
     mediaWriteInFlight_ = false;
