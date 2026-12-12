@@ -22,6 +22,8 @@ struct ParsedOptions final {
     std::optional<std::string> port;
     std::optional<std::string> presentedSignal;
     std::optional<std::string> monitorIndex;
+    std::optional<std::string> soakSeconds;
+    std::optional<std::string> stopFile;
     std::string error;
 };
 
@@ -37,7 +39,10 @@ bool take_value(
         error = "duplicate " + std::string(name);
         return false;
     }
-    if (index + 1 >= argc || std::string_view(argv[index + 1]).starts_with("--")) return false;
+    if (index + 1 >= argc || std::string_view(argv[index + 1]).starts_with("--")) {
+        error = "missing value for " + std::string(name);
+        return false;
+    }
     output = argv[++index];
     return true;
 }
@@ -49,6 +54,10 @@ ParsedOptions parse(int argc, char** argv) {
         if (argument == "--run") {
             if (parsed.run) parsed.error = "duplicate --run";
             parsed.run = true;
+        } else if (argument == "--soak-seconds") {
+            take_value(index, argc, argv, parsed.soakSeconds, argument, parsed.error);
+        } else if (argument == "--stop-file") {
+            take_value(index, argc, argv, parsed.stopFile, argument, parsed.error);
         } else if (argument == "--real-wgc") {
             if (parsed.realWgc) parsed.error = "duplicate --real-wgc";
             parsed.realWgc = true;
@@ -74,7 +83,7 @@ ParsedOptions parse(int argc, char** argv) {
 bool complete(const ParsedOptions& parsed) {
     return parsed.run && parsed.host && !parsed.host->empty()
         && parsed.port && !parsed.port->empty()
-        && parsed.presentedSignal && !parsed.presentedSignal->empty()
+        && (parsed.soakSeconds || (parsed.presentedSignal && !parsed.presentedSignal->empty()))
         && (!parsed.realWgc || (parsed.monitorIndex && !parsed.monitorIndex->empty()));
 }
 
@@ -86,7 +95,7 @@ std::optional<std::uint16_t> parse_port(std::string_view value) {
     return static_cast<std::uint16_t>(parsed);
 }
 
-std::optional<std::uint32_t> parse_monitor_index(std::string_view value) {
+std::optional<std::uint32_t> parse_unsigned(std::string_view value) {
     std::uint32_t parsed = 0;
     const auto result = std::from_chars(value.data(), value.data() + value.size(), parsed);
     if (result.ec != std::errc{} || result.ptr != value.data() + value.size()) {
@@ -102,6 +111,17 @@ int main(int argc, char** argv) {
     if (!parsed.error.empty()) {
         std::cerr << "FAIL: " << parsed.error << '\n';
         return 1;
+    }
+    std::optional<std::uint32_t> duration;
+    if (parsed.soakSeconds || parsed.stopFile) {
+        if (parsed.soakSeconds) duration = parse_unsigned(*parsed.soakSeconds);
+        if (!parsed.run || !parsed.port || !duration || *duration < 15 || *duration > 3600 || !parsed.realWgc
+            || !parsed.stopFile || parsed.stopFile->empty() || parsed.presentedSignal
+            || parsed.host != "127.0.0.1" || !parsed.monitorIndex) {
+            std::cerr << "FAIL: soak requires explicit real monitor, loopback, 15-3600 seconds "
+                         "and a fresh --stop-file instead of --presented-signal\n";
+            return 1;
+        }
     }
     if (!complete(parsed)) {
         std::cout << "SKIP: requires --run --host HOST --port PORT "
@@ -120,7 +140,7 @@ int main(int argc, char** argv) {
     }
     std::optional<std::uint32_t> monitorIndex;
     if (parsed.realWgc) {
-        monitorIndex = parse_monitor_index(*parsed.monitorIndex);
+        monitorIndex = parse_unsigned(*parsed.monitorIndex);
         if (!monitorIndex) {
             std::cerr << "FAIL: invalid --monitor-index\n";
             return 1;
@@ -130,8 +150,10 @@ int main(int argc, char** argv) {
         return superconnect::windows_android_lab::run({
             .host = *parsed.host,
             .port = *port,
-            .presentedSignal = *parsed.presentedSignal,
+            .presentedSignal = parsed.presentedSignal.value_or(""),
             .realWgcMonitorIndex = monitorIndex,
+            .soakSeconds = duration,
+            .stopFile = parsed.stopFile.value_or(""),
         });
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';

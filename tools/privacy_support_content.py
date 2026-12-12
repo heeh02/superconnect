@@ -27,7 +27,7 @@ CANONICAL_FIELDS = {
     "terms/index.html": "termsUrl",
 }
 REPOSITORY = "https://github.com/heeh02/superconnect"
-PREVIEW = "v0.3.0-preview.2"
+PREVIEW = "v0.3.0-preview.3"
 PREVIEW_URL = REPOSITORY + "/releases/tag/" + PREVIEW
 ARCHIVE_URL = REPOSITORY + "/releases/tag/v0.2.2"
 EXTERNAL_LINKS = {

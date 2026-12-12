@@ -81,12 +81,12 @@ RealWgcMonitor select_real_wgc_monitor(std::uint32_t index) {
 RealWgcMarkerWindow::RealWgcMarkerWindow(const RealWgcMonitor& monitor) {
     const int monitorWidth = monitor.bounds.right - monitor.bounds.left;
     const int monitorHeight = monitor.bounds.bottom - monitor.bounds.top;
-    const int width = std::min(640, std::max(240, monitorWidth / 2));
-    const int height = std::min(320, std::max(160, monitorHeight / 3));
-    const int left = monitor.bounds.left + (monitorWidth - width) / 2;
-    const int top = monitor.bounds.top + (monitorHeight - height) / 2;
+    const int width = std::min(344, monitorWidth);
+    const int height = std::min(64, monitorHeight);
+    const int left = monitor.bounds.right - width - std::min(20, monitorWidth - width);
+    const int top = monitor.bounds.top + std::min(80, monitorHeight - height);
     window_ = CreateWindowExW(
-        WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         L"STATIC",
         L"SUPERCONNECT REAL WGC LAB - READY",
         WS_POPUP | WS_BORDER | WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE,
@@ -109,7 +109,13 @@ RealWgcMarkerWindow::~RealWgcMarkerWindow() {
 }
 
 void RealWgcMarkerWindow::advance_and_flush(std::uint64_t count) {
-    const auto label = std::wstring(L"SUPERCONNECT REAL WGC LAB - FRAME ")
+    MSG message{};
+    while (PeekMessageW(&message, window_, 0, 0, PM_REMOVE)) {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+    require(IsWindow(window_) != FALSE, "test marker closed");
+    const auto label = std::wstring(L"SC Desktop Lab  /  ")
         + std::to_wstring(count);
     require(SetWindowTextW(window_, label.c_str()) != FALSE,
             "real WGC marker update failed");

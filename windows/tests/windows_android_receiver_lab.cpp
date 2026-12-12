@@ -49,11 +49,12 @@ struct Options {
     std::wstring expected;
     bool matchId = false;
     fs::path approval;
+    unsigned soakSeconds = 0;
 };
 
 Options parse(int argc, wchar_t** argv) {
     Options out;
-    if (argc != 8 || std::wstring_view(argv[1]) != L"--run") return {};
+    if ((argc != 8 && argc != 10) || std::wstring_view(argv[1]) != L"--run") return {};
     for (int i = 2; i < argc; i += 2) {
         const std::wstring_view key(argv[i]), value(argv[i + 1]);
         if (value.empty()) return {};
@@ -68,6 +69,11 @@ Options parse(int argc, wchar_t** argv) {
             out.matchId = key == L"--expect-id";
         } else if (key == L"--approve-file" && out.approval.empty()) {
             out.approval = value;
+        } else if (key == L"--soak-seconds" && out.soakSeconds == 0) {
+            if (value.size() > 4 || value.find_first_not_of(L"0123456789") != value.npos) return {};
+            const auto duration = std::stoul(std::wstring(value));
+            if (duration < 15 || duration > 3600) return {};
+            out.soakSeconds = duration;
         } else return {};
     }
     if (out.expected.empty() || !out.approval.is_absolute() || !out.approval.has_filename()
@@ -125,7 +131,17 @@ struct Observation {
     std::atomic<unsigned> outputs = 0;
     std::atomic<unsigned> recoveryAnchors = 0;
     std::atomic<const char*> error = nullptr;
-    const Clock::time_point deadline = Clock::now() + 180s;
+    explicit Observation(unsigned requiredSeconds) :
+        required(std::chrono::seconds(requiredSeconds)), deadline(Clock::now() + 180s + required) {}
+    const std::chrono::seconds required;
+    const Clock::time_point deadline;
+    std::chrono::microseconds largestRenderGap{};
+
+    bool sustained() const {
+        return required == 0s || (lastRenderUs > firstRenderUs && firstRenderUs > 0
+            && std::chrono::microseconds(lastRenderUs - firstRenderUs) >= required
+            && largestRenderGap < 15s);
+    }
 
     void fail(const char* message) {
         const char* expected = nullptr;
@@ -168,6 +184,11 @@ struct Observation {
         const auto& n = progress.stage_counts;
         const auto& id = progress.latest_source_frame_ids;
         std::scoped_lock lock(progressMutex);
+        if (required != 0s && latest.session_generation != 0
+            && progress.session_generation != latest.session_generation) {
+            fail("session-replaced");
+            return;
+        }
         if (progress.session_generation < latest.session_generation ||
             progress.latest_event_at_us < latest.latest_event_at_us) return;
         const auto previous = latest.stage_counts[3];
@@ -184,7 +205,12 @@ struct Observation {
         // establish optical presentation or a change in the displayed pixels.
         const auto renders = n[3];
         if (!firstRenderUs) firstRenderUs = progress.latest_observed_at_us[3];
-        lastRenderUs = progress.latest_observed_at_us[3];
+        const auto observed = progress.latest_observed_at_us[3];
+        if (lastRenderUs && observed >= lastRenderUs) {
+            largestRenderGap = (std::max)(largestRenderGap,
+                std::chrono::microseconds(observed - lastRenderUs));
+        }
+        lastRenderUs = observed;
         if (renders == 1 || (previous < 10 && renders >= 10) || renders % 60 == 0) {
             line("PROGRESS complete=", n[0], " submitted=", n[1], " output=", n[2],
                  " renderCalled=", n[3], " presented=", n[4], " last=", id[3]);
@@ -200,6 +226,7 @@ struct Observation {
         const auto elapsed = lastRenderUs >= firstRenderUs ? lastRenderUs - firstRenderUs : 0;
         line("SUMMARY complete=", n[0], " submitted=", n[1], " output=", n[2],
              " renderCalled=", n[3], " presented=", n[4], " renderSpanUs=", elapsed,
+             " maxGapUs=", largestRenderGap.count(), " requiredSeconds=", required.count(),
              " recoveries=", latest.recovery_count, " resets=", latest.reset_count,
              " recoveryAnchors=", recoveryAnchors.load(), " keyframeRequests=", keyframeRequests.load(),
              " configurations=", configs.load());
@@ -286,7 +313,7 @@ int run(HWND window, const Options& options) {
     const auto& product = windows_product_composition();
     if (product.internalTest || !windows_product_profile_valid()) return 1;
     const auto identity = ephemeral_id();
-    Observation state;
+    Observation state(options.soakSeconds);
     auto auth = std::make_shared<SingleSessionAuth>(identity, options, state);
     std::unique_ptr<WindowsReceiverServer> server;
     WindowsVideoPipeline pipeline(
@@ -395,7 +422,7 @@ int run(HWND window, const Options& options) {
     teardown.join();
     auth->reset();
     state.summary();
-    if (state.error || !state.disconnected || !state.mediaReady || !state.outputs) {
+    if (state.error || !state.disconnected || !state.mediaReady || !state.outputs || !state.sustained()) {
         if (!state.error) state.fail("insufficient-media");
         return 1;
     }
@@ -407,7 +434,7 @@ int run(HWND window, const Options& options) {
 int wmain(int argc, wchar_t** argv) {
     if (argc == 1) {
         std::cerr << "SKIP: requires --run --port PORT (--expect-name NAME | --expect-id ID) "
-                     "--approve-file NEW_ABSOLUTE_PATH\n";
+                     "--approve-file NEW_ABSOLUTE_PATH [--soak-seconds 15..3600]\n";
         return 77;
     }
     try {

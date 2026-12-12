@@ -6,6 +6,8 @@
 #include "core/rust_auth_v1.hpp"
 #include "core/source_session.hpp"
 #include "win/windows_source_runtime.hpp"
+#include "win/cng_source_authenticator.hpp"
+#include "win/windows_source_view.hpp"
 
 #include <windows.h>
 #include <bcrypt.h>
@@ -135,7 +137,8 @@ public:
         {
             std::scoped_lock lock(mutex_);
             if (value.struct_size != sizeof(value) || value.api_version != SC_API_VERSION_V1
-                || value.awaiting_keyframe > 1) {
+                || value.awaiting_keyframe > 1
+                || (latestProgress_ && latestProgress_->session_generation != value.session_generation)) {
                 fail_locked(LabFailure::progressHeaderMismatch);
             } else {
                 validate_progress_locked(value);
@@ -174,6 +177,11 @@ public:
             if (latestProgress_->stage_counts[index] < expectedCount) return false;
         }
         return true;
+    }
+
+    ScReceiverProgressWireV1 progress() const {
+        std::scoped_lock lock(mutex_);
+        return latestProgress_.value_or(ScReceiverProgressWireV1{});
     }
 
     void wait_idle(Deadline deadline) {
@@ -591,7 +599,7 @@ private:
 
 WindowsSourceRuntimeConfig make_config(
     LabObserver& observer,
-    const std::shared_ptr<LabSourceAuthenticator>& authenticator,
+    const std::shared_ptr<SourceAuthenticator>& authenticator,
     std::uint32_t width,
     std::uint32_t height
 ) {
@@ -720,6 +728,136 @@ int run_synthetic(const Options& options) {
     return 0;
 }
 
+// The installed app must approve a new test peer via its ordinary prompt.
+// The driver retains no pairing between runs and never opens the production store.
+class EphemeralSource final : public SourceAuthenticator {
+public:
+    explicit EphemeralSource(const std::string& peer) : live_(peer, L".") {}
+
+    std::optional<std::array<std::uint8_t, 65>> local_enrollment_public_key() override {
+        return live_.local_enrollment_public_key();
+    }
+    CredentialState load_credential(std::string_view) override { return CredentialState::missing; }
+    bool open_enrollment(
+        std::string_view peer, std::span<const std::uint8_t> key,
+        std::span<const std::uint8_t> sealed, std::span<const std::uint8_t> salt,
+        std::span<const std::uint8_t> nonce
+    ) override {
+        return live_.open_enrollment(peer, key, sealed, salt, nonce);
+    }
+    std::optional<AuthProof> create_auth_proof(
+        std::string_view peer, std::span<const std::uint8_t> nonce
+    ) override {
+        return live_.create_auth_proof(peer, nonce);
+    }
+    bool verify_mutual_proof(
+        std::string_view peer, std::span<const std::uint8_t> nonce, std::span<const std::uint8_t> proof
+    ) override {
+        return live_.verify_mutual_proof(peer, nonce, proof);
+    }
+    std::optional<RustSecureRecordMaterial> record_material(std::string_view peer) override {
+        return live_.record_material(peer);
+    }
+    bool write_credential(std::string_view peer) override {
+        auto material = live_.record_material(peer);
+        if (!material) return false;
+        material->zeroize();
+        return true;
+    }
+    void reset() noexcept override { live_.reset(); }
+
+private:
+    CngSourceAuthenticator live_;
+};
+
+int run_desktop_soak(const Options& options) {
+    using Clock = std::chrono::steady_clock;
+    require(options.realWgcMonitorIndex && options.host == "127.0.0.1" && options.soakSeconds
+                && *options.soakSeconds >= 15 && *options.soakSeconds <= 3600
+                && options.stopFile.is_absolute() && options.stopFile.has_filename()
+                && std::filesystem::is_directory(options.stopFile.parent_path())
+                && !std::filesystem::exists(options.stopFile) && options.presentedSignal.empty(),
+            "invalid desktop soak arguments or stale stop file");
+    require_real_wgc_interactive_session();
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    const auto monitor = select_real_wgc_monitor(*options.realWgcMonitorIndex);
+    GUID guid{};
+    require(SUCCEEDED(CoCreateGuid(&guid)), "test peer identity unavailable");
+    const auto* bytes = reinterpret_cast<const unsigned char*>(&guid);
+    std::string local("wgc-lab-");
+    constexpr char hex[] = "0123456789abcdef";
+    for (std::size_t i = 0; i < sizeof(guid); ++i) {
+        local += hex[bytes[i] >> 4];
+        local += hex[bytes[i] & 15];
+    }
+    LabObserver observer(true);
+    auto auth = std::make_shared<EphemeralSource>(local);
+    auto config = make_config(observer, auth, monitor.width, monitor.height);
+    config.localPeerId = local;
+    config.deviceName = "Desktop lab " + local.substr(local.size() - 8);
+    config.videoConfig.refreshRate = 60;
+    std::cout << "PAIR_CHECK " << config.deviceName << " monitor=" << *options.realWgcMonitorIndex
+              << " width=" << monitor.width << " height=" << monitor.height << std::endl;
+    RealWgcMarkerWindow marker(monitor);
+    WindowsSourceRuntime runtime(std::move(config));
+    const WindowsSourceShareIntent intent{
+        {options.host, options.port},
+        {monitor.handle, monitor.width, monitor.height, monitor.rotation, monitor.deviceName},
+    };
+    require(runtime.share(intent, true), "source rejected desktop soak");
+    const auto startup = Clock::now();
+    auto lastReport = startup;
+    auto lastProgress = startup;
+    std::optional<Clock::time_point> first;
+    std::uint64_t count = 0, tick = 0;
+    for (;;) {
+        if (std::filesystem::exists(options.stopFile)) {
+            throw std::runtime_error("cancelled by local stop file");
+        }
+        observer.throw_if_failed();
+        marker.advance_and_flush(++tick);
+        const auto now = Clock::now();
+        const auto progress = observer.progress();
+        const auto& stages = progress.stage_counts;
+        require(first ? now - lastProgress < 15s : now - startup < 100s,
+                "receiver progress deadline expired");
+        if (stages[3] > count) {
+            require(progress.session_generation && stages[0] >= stages[1]
+                    && stages[1] >= stages[2] && stages[2] >= stages[3],
+                    "inconsistent receiver progress");
+            if (!first) first = now;
+            count = stages[3];
+            lastProgress = now;
+        }
+        // Waiting after the last report never adds to measured streaming time.
+        const auto elapsed = first ? lastProgress - *first : Clock::duration::zero();
+        const bool done = elapsed >= std::chrono::seconds(*options.soakSeconds);
+        if (done || now - lastReport >= 5s) {
+            require_real_wgc_interactive_session();
+            require(WindowsSourceView::monitor_available(intent.monitor), "display changed");
+            std::cout << "SOAK elapsedMs="
+                      << std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count()
+                      << " complete=" << stages[0] << " submitted=" << stages[1]
+                      << " output=" << stages[2] << " renderCalled=" << stages[3]
+                      << " lastId=" << progress.latest_source_frame_ids[3] << std::endl;
+            lastReport = now;
+        }
+        if (done) break;
+        std::this_thread::sleep_for(50ms);
+    }
+    require(observer.progress_at_least(kFrameCount), "insufficient frame progress");
+    observer.throw_if_failed();
+    observer.expect_normal_stop();
+    require(runtime.stop(), "desktop soak stop was not accepted");
+    observer.wait_idle(Clock::now() + 12s);
+    const auto final = runtime.snapshot();
+    require(final.state == WindowsSourceRuntimeState::idle && !final.captureRunning
+            && !final.encoderRunning && !final.transportRunning, "desktop soak did not drain");
+    auth->reset();
+    std::cout << "PASS realWgc=1 idle=1 physicalScanout=false" << std::endl;
+    return 0;
+}
+
 int run_real_wgc(const Options& options, std::uint32_t monitorIndex) {
     require_real_wgc_interactive_session();
     const auto monitor = select_real_wgc_monitor(monitorIndex);
@@ -776,6 +914,7 @@ int run_real_wgc(const Options& options, std::uint32_t monitorIndex) {
 }  // namespace
 
 int run(const Options& options) {
+    if (options.soakSeconds) return run_desktop_soak(options);
     std::error_code signalError;
     if (std::filesystem::exists(options.presentedSignal, signalError)) {
         throw std::runtime_error("presented signal already exists before the lab run");

@@ -150,7 +150,7 @@ void WindowsSourceRuntime::handle_encoded(MfH264EncodedFrame frame) {
         begin_stop(StopMode::terminal);
         return;
     }
-    pacing_.sent(frame.sourceFrameId);
+    pacing_.queued(frame.sourceFrameId);
     mediaWriteInFlight_ = true;
 }
 

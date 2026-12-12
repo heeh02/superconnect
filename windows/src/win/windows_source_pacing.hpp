@@ -19,7 +19,7 @@ public:
         maximum_ = current_ = rate;
         last_ = {};
         writeIndex_ = 0;
-        sentIds_ = {};
+        queuedIds_ = {};
         prior_ = {};
         healthy_ = 0;
     }
@@ -33,9 +33,9 @@ public:
 
     void admitted(Time now) noexcept { last_ = now; }
 
-    void sent(std::uint64_t sourceFrameId) noexcept {
-        sentIds_[writeIndex_] = sourceFrameId;
-        writeIndex_ = (writeIndex_ + 1) % sentIds_.size();
+    void queued(std::uint64_t sourceFrameId) noexcept {
+        queuedIds_[writeIndex_] = sourceFrameId;
+        writeIndex_ = (writeIndex_ + 1) % queuedIds_.size();
     }
 
     void observe(const ScReceiverProgressWireV1& progress) noexcept {
@@ -87,16 +87,16 @@ public:
 
 private:
     // A completed socket write can still be waiting in the TCP receive buffer.
-    // Compare the latest complete peer frame with actual sent IDs. Capture IDs
+    // Compare the latest complete peer frame with queued frame IDs. Capture IDs
     // can jump, and the peer's clock is deliberately never consulted.
     [[nodiscard]] bool behind(std::uint32_t completeId) const noexcept {
         if (!completeId) return false;
         const std::size_t budget = (std::clamp)(current_ / 7, 4U, 30U);
-        const auto position = (writeIndex_ + sentIds_.size() - 1 - budget) % sentIds_.size();
-        return sentIds_[position] > completeId;
+        const auto position = (writeIndex_ + queuedIds_.size() - 1 - budget) % queuedIds_.size();
+        return queuedIds_[position] > completeId;
     }
 
-    std::array<std::uint64_t, 32> sentIds_{};
+    std::array<std::uint64_t, 32> queuedIds_{};
     std::size_t writeIndex_ = 0;
     std::uint32_t maximum_ = 0;
     std::uint32_t current_ = 0;

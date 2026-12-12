@@ -756,23 +756,23 @@ void run_transport_backlog_tests() {
         for (auto& id : feedback.latest_source_frame_ids) id = 100 * received;
         pacing.observe(feedback);
     };
-    for (unsigned i = 1; i <= 4; ++i) pacing.sent(100 * i);
+    for (unsigned i = 1; i <= 4; ++i) pacing.queued(100 * i);
     report(2);
     report(3);
     require(pacing.rate() == 60, "coalesced capture IDs do not imply a network queue");
-    for (unsigned i = 5; i <= 30; ++i) pacing.sent(100 * i);
+    for (unsigned i = 5; i <= 30; ++i) pacing.queued(100 * i);
     report(8);
     require(pacing.rate() < 60, "a healthy decoder does not conceal a growing TCP backlog");
     const auto reduced = pacing.rate();
     for (unsigned i = 0; i < 8; ++i) report(8);
     require(pacing.rate() == reduced, "replayed feedback never reapplies backoff");
-    for (unsigned i = 31; i <= 300; ++i) pacing.sent(100 * i);
+    for (unsigned i = 31; i <= 300; ++i) pacing.queued(100 * i);
     report(11);
     require(pacing.rate() < reduced, "history is bounded when the receiver falls far behind");
     const auto slow = pacing.rate();
     report(300);
     for (unsigned i = 301; i <= 316; ++i) {
-        pacing.sent(100 * i);
+        pacing.queued(100 * i);
         report(i);
     }
     require(pacing.rate() > slow, "a caught-up receiver can regain throughput");

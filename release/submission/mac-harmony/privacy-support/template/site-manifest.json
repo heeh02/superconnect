@@ -1,5 +1,5 @@
 {
-  "contentSetSha256": "6f0854ed13a656ebf89576b6b99d0976ebf5fece8ea82f6fbc8d043a3b46e749",
+  "contentSetSha256": "c9570022b388e030ba294973568de21ff8d661fe3f3078e2600ebd4bb1095d3e",
   "contract": "superconnect.privacy-support-pack.v4",
   "files": [
     {
@@ -18,7 +18,7 @@
       "bytes": 15053,
       "mediaType": "text/html; charset=utf-8",
       "path": "index.html",
-      "sha256": "3cb5344bb6f080711b119e1713cf5417e35f19a5f8cd7aa1a2124960479eafd6"
+      "sha256": "f5803285fb64c0da36ef17c194343c375c0d1c75394c0863e6ed0c90667f6b81"
     },
     {
       "bytes": 2872,
@@ -42,7 +42,7 @@
       "bytes": 4506,
       "mediaType": "text/html; charset=utf-8",
       "path": "support/index.html",
-      "sha256": "94e96650e9e79c201502f2380797a75611e09047fabf2923c23dfa196262aa97"
+      "sha256": "cedea177ecf859eea1056ab3c3e8961bb66112eb7d1b2df169b98b82465faf25"
     },
     {
       "bytes": 2211,
@@ -71,7 +71,7 @@
   "scope": {
     "deviceValidation": "PENDING",
     "distribution": "free-open-source",
-    "preview": "v0.3.0-preview.2",
+    "preview": "v0.3.0-preview.3",
     "previewPlatforms": [
       "windows-x64",
       "android-arm64"
@@ -90,9 +90,9 @@
       "sha256": "5e3fa5602e11ff1f707fae137e7c3860ed8c68eefdb80e670a8b13629b0e7152"
     },
     {
-      "bytes": 2924,
+      "bytes": 3266,
       "path": "docs/SUPPORT.md",
-      "sha256": "9f3330f1449f6bc72e469aa0b1382f8035b68ee7793b6d4f3bb0679870162990"
+      "sha256": "f810d3761f7fdd366ef620d778036a4000be62feefb2ae94c8a1acdf24a60c5c"
     }
   ],
   "status": "TEMPLATE"

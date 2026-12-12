@@ -252,6 +252,59 @@ Real-WGC mode can establish desktop capture to the Android decoder/Surface callb
 neither mode establishes physical Android scanout, latency, sustained quality, normal UI
 flow or release signing.
 
+#### Sustained desktop checks with the normal Android activity
+
+Use a disposable local Android emulator, a fresh test directory, and an unlocked
+desktop containing only content you intend to share. Keep the monitor mode fixed.
+The Windows lab uses a new in-memory identity each time. Android remembers a
+successful pairing in the emulator profile. Close other receiver sessions first.
+
+Run the native lab executable directly. The short instrumentation launcher has a
+120-second timeout. These examples assume the lab executable is in the current
+directory. Supply the actual emulator serial and monitor index.
+
+```powershell
+$serial = "emulator-5554"
+$port = adb -s $serial forward tcp:0 tcp:8888
+$stop = Join-Path $env:TEMP ("sc-stop-" + [guid]::NewGuid())
+try {
+    .\superconnect_windows_android_lab_tests.exe --run --real-wgc --monitor-index 0 --host 127.0.0.1 --port $port --soak-seconds 1800 --stop-file $stop
+} finally {
+    adb -s $serial forward --remove "tcp:$port"
+}
+```
+
+Open the installed app's receiver before starting the driver. Check the displayed
+`PAIR_CHECK` name and suffix before allowing it. To abort, create the specified
+stop file or close the marker. Aborted runs fail. Record the first and last
+advancing encrypted render reports. At least 1,800 seconds must separate them.
+Failure to start, a 15-second gap without progress, a replaced session, or failure
+to drain invalidates the run. The wire stages end at `renderCalled`. Obtain
+independent display evidence when required.
+
+For the other direction, forward an emulator port to the loopback-only Windows
+receiver and start the receiver lab. Replace the device name with the name of the
+test device you control.
+
+```powershell
+$approve = Join-Path $env:TEMP ("sc-allow-" + [guid]::NewGuid())
+adb -s $serial reverse tcp:18992 tcp:18992
+try {
+    .\superconnect_windows_android_receiver_lab_tests.exe --run --port 18992 --expect-name "Google sdk_gphone64_x86_64" --approve-file $approve --soak-seconds 1800
+} finally {
+    adb -s $serial reverse --remove tcp:18992
+}
+```
+
+Enter `127.0.0.1:18992` on the isolated emulator. Only after confirming the
+expected peer and `PAIR_REQUEST matched=1`, write ASCII `APPROVE` to the fresh
+approval path from another terminal. Grant the Android system prompt, run a
+continuously changing test screen for over 30 minutes, then stop from the app.
+A static screen can legitimately stop producing frames and is unsuitable for
+this workload. Verify `renderSpanUs`, `maxGapUs`, disconnect, exit status and
+system projection release. Both tools accept 15–3600 seconds. Shorter smoke
+runs do not establish 30-minute stability.
+
 ### G1 Mac-peer test build
 
 The approved internal target is opt-in and remains separate from Standard. It uses its own visible

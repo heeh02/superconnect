@@ -8,18 +8,18 @@
 
 ## 下载免费预览版
 
-[打开 v0.3.0-preview.2 下载页](https://github.com/heeh02/superconnect/releases/tag/v0.3.0-preview.2) · [历史兼容预览 v0.2.2](https://github.com/heeh02/superconnect/releases/tag/v0.2.2)
+[打开 v0.3.0-preview.3 下载页](https://github.com/heeh02/superconnect/releases/tag/v0.3.0-preview.3) · [历史兼容预览 v0.2.2](https://github.com/heeh02/superconnect/releases/tag/v0.2.2)
 
 | 文件 | 如何使用 |
 | --- | --- |
 | Windows x64 ZIP | 解压后运行 `superconnect.exe`。此版没有 Authenticode 签名，下载后请核对 SHA-256。 |
 | Android arm64 APK | 供测试设备试用，使用调试签名。如已安装不同签名的同包名应用，先保留原有数据。 |
 
-本次更新延长了首次配对的等待时间，修复了重连过快和编码异常后画面停滞的问题。Android 支持直接粘贴带端口的地址。Windows 在显示器更换或分辨率变化后会要求重新选择。
+本次更新优化了 Windows 高分辨率投屏。发送端直接写入编码缓冲区，并根据接收进度调节帧率，减少画面越看越慢的问题。Android 沿用上一版 APK，已安装该版本的用户只需更新 Windows。
 
 将两台设备连到同一可信网络。在接收端准备接收，按需允许同网连接，再在发送端选择屏幕和接收地址。第一次连接时请核对对端，在系统提示中选择本次共享内容。先试只读镜像。只有双方都支持并同意的会话才能回传输入。停止后再切换方向。
 
-预览版不含内部 root 包、G1 或 Windows–WSL 专用程序。没有完成真机双向投屏、长时稳定性和正式签名验收。转发到回环地址的 TCP 也需要认证，旧有线版本若无法配对，请两端一起更新。详见[支持说明](docs/SUPPORT.md)。
+预览版不含内部 root 包、G1 或 Windows–WSL 专用程序。已用本机真实桌面、隔离模拟器和 WSL 做持续投屏测试。[长测方法](windows/README.md#sustained-desktop-checks-with-the-normal-android-activity)可供复验。仍待跨设备真机和正式签名验收。转发到回环地址的 TCP 也需要认证，旧有线版本若无法配对，请两端一起更新。详见[支持说明](docs/SUPPORT.md)。
 
 ## 快速构建
 
