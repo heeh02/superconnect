@@ -31,7 +31,6 @@
 #include "CoreUdpVideoNapi.h"
 #include "CoreWireNapi.h"
 #include "DecoderEventNapi.h"
-#include "CommercialGrantNapi.h"
 #include "SourceCaptureNapi.h"
 #include "SourceVideoSealNapi.h"
 
@@ -285,7 +284,7 @@ napi_value SetHdr(napi_env env, napi_callback_info info) {
     return nullptr;
 }
 
-// setLowLatency(bool): paid pro-mode → shallower decode queue (call before/with video_config).
+// setLowLatency(bool): low-latency mode → shallower decode queue (call before/with video_config).
 napi_value SetLowLatency(napi_env env, napi_callback_info info) {
     size_t argc = 1;
     napi_value args[1] = {nullptr};
@@ -349,7 +348,6 @@ napi_value Init(napi_env env, napi_value exports) {
     RegisterCoreUdpVideoNapi(env, exports);
     RegisterCoreWireNapi(env, exports);
     RegisterDecoderEventNapi(env, exports, g_ctx.decoder);
-    RegisterCommercialGrantNapi(env, exports);
     superconnect::RegisterSourceCaptureNapi(env, exports);
     napi_property_descriptor desc[] = {
         {"setVideoSize", nullptr, SetVideoSize, nullptr, nullptr, nullptr, napi_default, nullptr},

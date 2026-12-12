@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { stripTypeScriptTypes } from 'node:module';
 const root = new URL('../main/ets/', import.meta.url);
 const read = p => readFileSync(new URL(p, root), 'utf8');
 let failures = 0;
@@ -10,7 +11,7 @@ check('empty endpoint reports field error without starting capture', () => {
   const body = source.split('private start(): void {')[1].split('\n  private stop')[0].replace(/\n  }\s*$/, '');
   const js = body.replace(
     /: (number|boolean|Object|void|SourceConnectionOwner \| null|SourceCaptureSize|display\.Display)/g, '');
-  const state = { allDeviceAuthorized: true, address: '', portText: '8888', owner: {}, addressError: '', portError: '', validateEndpoint() { this.addressError = '请输入有效的设备地址'; return false; } };
+  const state = { address: '', portText: '8888', owner: {}, addressError: '', portError: '', validateEndpoint() { this.addressError = '请输入有效的设备地址'; return false; } };
   vm.runInNewContext('(function(){' + js + '})', { focusControl: {requestFocus() {} } }).call(state);
   assert.ok(state.addressError.length > 0, 'empty address silently returned');
 });
@@ -83,5 +84,87 @@ check('streaming headline does not claim control without Remote ownership', () =
   const part = source.split('case ReceiverPhase.Streaming:')[1].split('break;')[0];
   assert.match(part, /snapshot.control === ControlOwnership.Remote/);
   assert.doesNotMatch(part, /headline = '投屏与输入协作进行中'/);
+});
+// Execute the production methods with isolated session and platform stand-ins.
+function owner(file, names, globals = {}) {
+  const text = read(file);
+  const methods = names.map(name => {
+    const offset = text.search(new RegExp('^  (?:private )?' + name + '\\(', 'm'));
+    assert.notEqual(offset, -1, name);
+    const end = text.indexOf('\n  }', offset);
+    return text.slice(offset, end + 4);
+  });
+  const code = 'class Owner {\n' + methods.join('\n') + '\n}\nnew Owner()';
+  return vm.runInNewContext(stripTypeScriptTypes(code, {mode:'transform'}), globals);
+}
+check('only an authenticated ready remote-control owner can send touch or IME', () => {
+  const writes = [], resets = [];
+  let remote = true, records = true, ready = true;
+  const handshake = Object.assign(owner('session/SessionHandshakeDriver.ets', ['canReturnInput']), {
+    disposed: false, failed: false, isReady: () => ready, hasAuthenticatedRecords: () => records,
+    capability: {canReturnInput: () => remote},
+  });
+  const session = Object.assign(owner('session/Session.ets',
+    ['canReturnInput', 'sendPreparedFrame', 'sendControlBytes'], {Channel:{CONTROL: 1}}), {
+    handshake, disposed: false,
+    outbound: {
+      sendPrepared(bytes) { writes.push(bytes[0]); return true; },
+      sendOrdinary(channel, flags, payload) { resets.push(payload); return true; },
+    },
+  });
+  const socket = Object.assign(owner('transport/TcpClientSocketOwner.ets',
+    ['canReturnInput', 'sendFrame']), { currentOwnerId: 7, readyOwnerId: 5, currentSession: session, log() {} });
+  const input = () => { for (const channel of [2, 1]) socket.sendFrame(Uint8Array.of(channel)); };
+  input();
+  assert.equal(socket.canReturnInput(), false);
+  socket.readyOwnerId = 7;
+  ready = false; input();
+  ready = true; remote = false; input();
+  remote = true; records = false; input();
+  records = true; handshake.failed = true; input();
+  handshake.failed = false; handshake.disposed = true; input();
+  handshake.disposed = false; session.disposed = true; input();
+  assert.deepEqual(writes, []);
+  session.disposed = false;
+  handshake.hasAuthenticatedRecords = () => { throw new Error('invalid native state'); };
+  input();
+  assert.deepEqual(writes, []);
+  handshake.hasAuthenticatedRecords = () => true;
+  assert.equal(socket.canReturnInput(), true);
+  input();
+  assert.deepEqual(writes, [2, 1]);
+  remote = false;
+  session.sendControlBytes('reset');
+  assert.deepEqual(resets, ['reset'], 'revoking control does not block reset');
+});
+check('view-only cannot arm the native input driver or hide the pointer', () => {
+  let admitted = false;
+  const actions = [];
+  const receiver = Object.assign(owner('services/connection/role/ReceiverConnection.ets',
+    ['canReturnInput', 'setInputCaptureEnabled']), {
+    transport: {canReturnInput: () => admitted},
+    inputOwnership: {isAvailable: () => true, setCaptureEnabled: enabled => actions.push(enabled)},
+  });
+  const manager = Object.assign(owner('services/ConnectionManager.ets', ['setCaptureEnabled'],
+    {pointer:{setPointerVisibleSync: visible => actions.push(visible)}}), {
+    engine: receiver, canReturnInput: () => receiver.canReturnInput(), senderImpl: {flushAndReset() {}},
+  });
+  manager.setCaptureEnabled(true);
+  admitted = true;
+  manager.setCaptureEnabled(true);
+  manager.setCaptureEnabled(false);
+  assert.deepEqual(actions, [false,true, true,false, false,true]);
+});
+check('losing a session clears consent before a replacement peer can connect', () => {
+  let arms = 0;
+  const model = Object.assign(owner('input/ReceiverInputOwnershipDriver.ets',
+    ['connectionLost', 'transportConnected'], {CoreInputOwnershipState: {Local: 0}}), {
+    transportActive:true, captureRequested:true, state:0, generation:0,
+    wire:{dropAndReset() {}}, begin() { arms++; },
+  });
+  model.connectionLost();
+  model.transportConnected();
+  assert.equal(model.captureRequested, false);
+  assert.equal(arms, 0);
 });
 process.exitCode = failures ? 1 : 0;

@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.check_cross_platform_capabilities import ContractError, REGISTRY, validate
+from tools.check_cross_platform_capabilities import ContractError, REGISTRY, resolve_pointer, validate
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,13 +48,16 @@ class CrossPlatformCapabilityTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="sc-cross-platform.")
         root = Path(temporary.name)
         registry = json.loads((ROOT / REGISTRY).read_text(encoding="utf-8"))
-        paths = {REGISTRY}
+        paths = {REGISTRY, *(Path(v) for v in registry["platformEffectMatrix"].values())}
         for contract in registry["contracts"]:
             paths.update(
                 Path(contract[key]) for key in ("authority", "generator", "verificationGate")
             )
             authority = json.loads((ROOT / contract["authority"]).read_text(encoding="utf-8"))
-            for adoption in authority["platformAdoption"].values():
+            if "contracts" in authority:
+                portable = authority["contracts"][contract["id"]]
+                paths.update(Path(portable[field]) for field in ("rustAuthority", "cAbi", "verificationGate"))
+            for adoption in resolve_pointer(authority, contract["platformMatrixPointer"]).values():
                 paths.update(Path(value) for value in adoption.get("implementationPaths", []))
                 if "hostGate" in adoption:
                     paths.add(Path(adoption["hostGate"]))

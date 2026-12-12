@@ -34,7 +34,6 @@ from release_manifest_direct_v4_contract import (
     platform as normalize_platform,
     product as normalize_product,
     release as normalize_release,
-    runtime as normalize_runtime,
     source as normalize_source,
 )
 from release_manifest_direct_v4_files import (
@@ -44,15 +43,11 @@ from release_manifest_direct_v4_files import (
     reject_symlink_ancestors,
     safe_bound_path,
     stable_file,
+    stable_small_bytes,
 )
 from release_manifest_direct_v4_inspection import (
     CommandNativeInspector,
     NativeInspector,
-)
-from release_manifest_direct_v4_runtime import (
-    MAX_RUNTIME_BYTES,
-    resolve_runtime,
-    runtime_inputs,
 )
 from release_manifest_direct_v4_receipt import (
     inspection_receipt as normalize_inspection_receipt,
@@ -78,9 +73,7 @@ def _canonical_json(path: Path, missing_code: str) -> tuple[dict[str, Any], byte
             result[key] = value
         return result
 
-    reject_symlink_ancestors(path, missing_code)
-    digest, size = stable_file(path, missing_code, MAX_RECEIPT_BYTES)
-    raw = path.read_bytes()
+    raw, digest, size = stable_small_bytes(path, missing_code, MAX_RECEIPT_BYTES)
     try:
         value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
     except (UnicodeError, json.JSONDecodeError) as error:
@@ -89,8 +82,6 @@ def _canonical_json(path: Path, missing_code: str) -> tuple[dict[str, Any], byte
     canonical = (json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode()
     if (
         raw != canonical
-        or hashlib.sha256(raw).hexdigest() != digest
-        or len(raw) != size
         or stable_file(path, missing_code, MAX_RECEIPT_BYTES) != (digest, size)
     ):
         reject("inspection-receipt-not-canonical", str(path), "inspection receipt must use canonical JSON")
@@ -108,7 +99,7 @@ def validate_manifest(
     root = require_object(document, "$")
     keys = (
         "contract", "evidenceClass", "source", "release", "product", "compatibility",
-        "platform", "runtime", "artifact", "feed",
+        "platform", "artifact", "feed",
     )
     require_keys(root, keys, "$")
     if root["contract"] != CONTRACT:
@@ -127,7 +118,6 @@ def validate_manifest(
         reject("version-build-mismatch", "$.release", "release and native version/build differ")
     product = normalize_product(root["product"], platform["name"])
     compatibility = normalize_compatibility(root["compatibility"], platform)
-    runtime = normalize_runtime(root["runtime"], platform["name"])
     artifact = normalize_artifact(root["artifact"], platform, evidence)
     feed = normalize_feed(root["feed"], platform, release, artifact)
     normalized = {
@@ -138,24 +128,10 @@ def validate_manifest(
         "product": product,
         "compatibility": compatibility,
         "platform": platform,
-        "runtime": runtime,
         "artifact": artifact,
         "feed": feed,
     }
     root_path = manifest_path.absolute().parent
-    runtime_paths = {
-        name: hash_bound_file(
-            root_path,
-            item,
-            "$.runtime." + name,
-            MAX_RUNTIME_BYTES,
-            "runtime-hash",
-        )
-        for name, item in runtime_inputs(runtime, platform["name"]).items()
-    }
-    runtime_resolution = resolve_runtime(
-        runtime, platform["name"], runtime_paths, source_adoption_only=evidence == "fixture"
-    )
     artifact_path = hash_bound_file(
         root_path, artifact, "$.artifact", MAX_ARTIFACT_BYTES
     )
@@ -184,9 +160,7 @@ def validate_manifest(
             (
                 receipt_path,
                 artifact_path,
-                runtime_paths,
                 root_path,
-                runtime_resolution,
                 normalized_receipt,
                 normalized,
             ),
@@ -195,19 +169,6 @@ def validate_manifest(
             _source_fact,
         )
         hash_bound_file(root_path, artifact, "$.artifact", MAX_ARTIFACT_BYTES)
-        runtime_paths = {
-            name: hash_bound_file(
-                root_path,
-                item,
-                "$.runtime." + name,
-                MAX_RUNTIME_BYTES,
-                "runtime-hash",
-            )
-            for name, item in runtime_inputs(runtime, platform["name"]).items()
-        }
-        resolve_runtime(
-            runtime, platform["name"], runtime_paths, source_adoption_only=evidence == "fixture"
-        )
     return normalized
 
 
@@ -251,7 +212,7 @@ def bind_manifest(
     document = copy.deepcopy(require_object(load_json(draft_path, missing_code="draft-missing"), "$"))
     require_keys(
         document,
-        ("evidenceClass", "source", "release", "product", "compatibility", "platform", "runtime", "artifact", "feed"),
+        ("evidenceClass", "source", "release", "product", "compatibility", "platform", "artifact", "feed"),
         "$",
     )
     expected_evidence = "fixture" if fixture else "native"
@@ -276,22 +237,6 @@ def bind_manifest(
     product_value = normalize_product(document["product"], platform_value["name"])
     compatibility_value = normalize_compatibility(
         document["compatibility"], platform_value
-    )
-    runtime_value = normalize_runtime(document["runtime"], platform_value["name"])
-    runtime_paths = {
-        name: hash_bound_file(
-            output_path.parent,
-            item,
-            "$.runtime." + name,
-            MAX_RUNTIME_BYTES,
-            "runtime-hash",
-        )
-        for name, item in runtime_inputs(
-            runtime_value, platform_value["name"]
-        ).items()
-    }
-    runtime_resolution = resolve_runtime(
-        runtime_value, platform_value["name"], runtime_paths, source_adoption_only=fixture
     )
     rules = PLATFORM_RULES[platform_value["name"]]
     relative = Path("artifacts") / platform_value["name"] / (
@@ -332,7 +277,6 @@ def bind_manifest(
         "product": product_value,
         "compatibility": compatibility_value,
         "platform": platform_value,
-        "runtime": runtime_value,
         "artifact": artifact_value,
         "feed": normalize_feed(
             feed_owner, platform_value, release_value, artifact_value
@@ -349,9 +293,7 @@ def bind_manifest(
             (
                 inspection_receipt,
                 artifact_path,
-                runtime_paths,
                 output_path.parent,
-                runtime_resolution,
                 normalized_receipt,
                 normalized_preview,
             ),
@@ -379,9 +321,7 @@ def bind_manifest(
                 (
                     inspection_receipt,
                     bound,
-                    runtime_paths,
                     output_path.parent,
-                    runtime_resolution,
                     normalized_receipt,
                     normalized_preview,
                 ),

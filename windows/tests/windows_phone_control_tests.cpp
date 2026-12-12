@@ -85,6 +85,10 @@ int main() {
     };
     message(WM_LBUTTONDOWN, 0, MAKELPARAM(400, 300));
     require(sent.empty(), "default opt-out emits no INPUT");
+    facts.inputSupported = false;
+    message(WM_KEYDOWN, VK_F8, 0);
+    require(!control.opted_in(), "view-only receiver cannot opt in even when the peer offers input");
+    facts.inputSupported = true;
     facts.peer.recordActive = false;
     message(WM_KEYDOWN, VK_F8, 0);
     require(!control.opted_in(), "Ready without Record cannot opt in");

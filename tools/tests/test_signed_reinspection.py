@@ -267,7 +267,6 @@ class TypedIPadReleaseReinspectionTests(unittest.TestCase):
             "core_archive": self.root / "core.a",
             "core_receipt": self.root / "core-receipt.json",
             "core_abi_manifest": self.root / "core-abi.json",
-            "commercial_archive": self.root / "commercial.a",
         }
         for path in extras_paths.values():
             path.write_bytes(path.name.encode("utf-8"))
@@ -326,13 +325,6 @@ class TypedIPadReleaseReinspectionTests(unittest.TestCase):
             "release": {
                 "id": "fixture-ipados", "gitSha": context.source_sha, "dirty": False,
                 "createdAtUtc": "2026-08-30T00:00:00Z", "version": context.version, "build": context.build,
-            },
-            "commercial": {
-                "contractId": "SC-COMMERCIAL-OFFERINGS-v1", "edition": "standard",
-                "storefront": "app-store", "platform": "ipados", "offerId": "supporter-6",
-                "grant": "supporter", "salesModel": "one-time-digital-grant", "currency": "CNY",
-                "priceMinor": 600, "priceObservationSha256": "b" * 64,
-                "productId": "com.superconnect.commercial.supporter6.v1", "listingId": "fixture-ipados",
             },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1", "coreAbi": 1,
@@ -436,7 +428,7 @@ class TypedIPadReleaseReinspectionTests(unittest.TestCase):
         fields = {
             "baseDraft": "base.json", "exportOptions": "export.plist",
             "coreArchive": "core.a", "coreReceipt": "core-receipt.json",
-            "coreAbiManifest": "core-abi.json", "commercialArchive": "commercial.a",
+            "coreAbiManifest": "core-abi.json",
         }
         refs = {}
         files = {}

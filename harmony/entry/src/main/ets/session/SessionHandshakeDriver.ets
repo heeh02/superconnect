@@ -46,10 +46,9 @@ export class SessionHandshakeDriver {
   private ownerId: number = 0;
   private clientLocalhost: boolean = false;
   private clientInfoResolved: boolean = false;
-  private origin: CoreSessionOrigin = CoreSessionOrigin.MutualAuthenticationRequired;
+  private readonly origin: CoreSessionOrigin = CoreSessionOrigin.MutualAuthenticationRequired;
   private authGate: AuthGate | null = null;
   private peerId: string = '';
-  private corePeerId: string = '';
   private deviceName: string = 'Mac';
   private hello: ControlMsg | null = null;
   private artifacts: SessionArtifactOwner = new SessionArtifactOwner(MAX_ARTIFACTS);
@@ -84,7 +83,7 @@ export class SessionHandshakeDriver {
           peerId: (): string => this.peerId,
           origin: (): CoreSessionOrigin => this.origin,
           setPeer: (peerId: string, deviceName: string, message: ControlMsg): void => {
-            this.peerId = peerId; this.corePeerId = peerId; this.deviceName = deviceName;
+            this.peerId = peerId; this.deviceName = deviceName;
             this.hello = message;
           },
         }) : null;
@@ -111,10 +110,8 @@ export class SessionHandshakeDriver {
     this.capability = capability;
     this.effectExecutor = new SessionHandshakePlatformEffects({
       side: this.side,
-      origin: (): CoreSessionOrigin => this.origin,
       ownerId: (): number => this.ownerId,
       peerId: (): string => this.peerId,
-      corePeerId: (): string => this.corePeerId,
       deviceName: (): string => this.deviceName,
       clientLocalhost: (): boolean => this.clientLocalhost,
       isActive: (): boolean => !this.disposed && !this.failed,
@@ -158,6 +155,9 @@ export class SessionHandshakeDriver {
   /** Optional receiver media-recovery capability; absence is the reliable-only contract. */
   peerMediaRecoveryVersion(): number { return this.hello?.mediaRecoveryVersion ?? 0; }
   isReady(): boolean { return this.readyState; }
+  canReturnInput(): boolean {
+    return !this.disposed && !this.failed && this.isReady() && this.capability.canReturnInput();
+  }
   hasAuthenticatedRecords(): boolean {
     return this.runtime?.snapshot().recordsActive === true;
   }
@@ -252,8 +252,8 @@ export class SessionHandshakeDriver {
   }
   private async initialize(): Promise<void> {
     if (this.runtime !== null || this.disposed) { return; }
-    this.origin = this.clientLocalhost || this.authGate === null
-      ? CoreSessionOrigin.TrustedLocal : CoreSessionOrigin.MutualAuthenticationRequired;
+    // A loopback client may be a local process or a forwarded device.
+    if (this.authGate === null) { throw new Error('missing TCP authentication provider'); }
     this.runtime = new CoreSecureConnectionRuntime({
       generation: this.ownerId, firstOperationId: 2, localEnrollmentKey: 1,
       side: this.side, mediaRole: this.mediaRole,
@@ -288,10 +288,7 @@ export class SessionHandshakeDriver {
     if (runtime.snapshot().sessionPhase !== CoreSessionPhase.Hello) { return; }
     await this.drain(runtime.observeRecordVersion(message.recordVersion));
     this.peerId = message.peerId ?? '';
-    this.corePeerId = this.peerId;
-    if (this.corePeerId.length === 0 && this.origin === CoreSessionOrigin.TrustedLocal) {
-      this.corePeerId = 'legacy-local-' + this.ownerId;
-    }
+    if (this.peerId.length === 0) { throw new Error('peer identity required'); }
     this.deviceName = message.deviceName ?? 'Mac';
     this.peerUdpVideoVersionValue = message.udpVideoVersion ?? 0;
     this.peerFrameMetaVersionValue = message.frameMetaVersion ?? 1;
@@ -302,7 +299,7 @@ export class SessionHandshakeDriver {
       if (decoded !== null && decoded.length === 65) { peerKey = this.allocate({ bytes: decoded }); }
     }
     await this.apply({
-      kind: CoreSessionEventKind.PeerHello, peerIdentity: this.corePeerId,
+      kind: CoreSessionEventKind.PeerHello, peerIdentity: this.peerId,
       authVersion: message.authVersion, peerEnrollmentKey: peerKey,
     });
   }

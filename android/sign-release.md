@@ -54,7 +54,7 @@ authority and it cannot bypass the release signing contract.
 Increment `versionCode` and `versionName` for every release. Losing the signing key prevents updates
 to existing installs. A signed APK/AAB is still not store proof: final acceptance also requires the
 exact artifact inspector, manifest binding, real-device install/upgrade tests, and the applicable
-store review, one-time product configuration and server-side purchase verification.
+store review.
 
 The selected AppGallery upload format for version 1 is the release-signed APK produced above;
 AppGallery currently accepts both APK and AAB. Decide in AppGallery Connect whether Huawei App

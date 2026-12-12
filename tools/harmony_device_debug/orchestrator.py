@@ -38,11 +38,7 @@ from harmony_device_debug.contracts import (
     tool_paths,
     validate_debug_profile,
 )
-from harmony_device_debug.prebuilt import (
-    commercial_archive_evidence,
-    core_receipt,
-    pinned_rust_llvm_nm,
-)
+from harmony_device_debug.prebuilt import core_receipt
 from harmony_device_debug.signing import OfficialDebugHapVerifier, OfficialDebugProfileVerifier
 from harmony_device_debug.workspace import (
     publish_complete_output,
@@ -106,28 +102,6 @@ def _run(
     except (OSError, subprocess.TimeoutExpired):
         reject(phase + "-failed")
     log.record(phase, result)
-    if result.returncode != 0:
-        reject(phase + "-failed")
-    return result
-
-
-def _run_quiet_output(
-    command: Sequence[str],
-    *,
-    cwd: Path,
-    environment: dict[str, str],
-    log: SanitizedLog,
-    phase: str,
-    timeout: int,
-) -> subprocess.CompletedProcess[str]:
-    try:
-        result = subprocess.run(
-            list(command), cwd=cwd, env=environment, check=False,
-            capture_output=True, text=True, timeout=timeout,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        reject(phase + "-failed")
-    log.record_quiet(phase, result)
     if result.returncode != 0:
         reject(phase + "-failed")
     return result
@@ -207,10 +181,6 @@ def _environment(
         "HVIGOR_USER_HOME": str(request.hvigor_user_home),
         "SC_CORE_FFI_OUTPUT_ROOT": str(worktree / ".build/core-ffi"),
         "SC_CORE_CARGO_TARGET_DIR": str(worktree / ".build/core-ffi-cargo-target"),
-        "SC_COMMERCIAL_FFI_OUTPUT_ROOT": str(worktree / ".build/commercial-ffi"),
-        "SC_COMMERCIAL_CARGO_TARGET_DIR": str(
-            worktree / ".build/commercial-ffi-cargo-target"
-        ),
         "PYTHONDONTWRITEBYTECODE": "1",
     }
     for name in ("RUSTUP_HOME", "CARGO_HOME"):
@@ -349,39 +319,6 @@ def build_harmony_device_debug(
             receipt_path, archive, manifest,
             source_sha=request.source_sha, source_tree=source_tree,
         )
-        _run(
-            [
-                str(worktree / "tools/build-commercial-ffi.sh"),
-                "--target", TARGET, "--profile", CORE_PROFILE,
-            ],
-            cwd=worktree, environment=environment, log=log,
-            phase="commercial-build", timeout=1800,
-        )
-        if _git(worktree, "status", "--porcelain=v1", "--untracked-files=all"):
-            reject("source-dirty-after-commercial")
-        commercial_archive = (
-            worktree / ".build/commercial-ffi" / TARGET / CORE_PROFILE
-            / "libsuperconnect_commercial.a"
-        )
-        commercial_nm = pinned_rust_llvm_nm(worktree, environment)
-        symbol_result = _run_quiet_output(
-            [str(commercial_nm), "-gj", "--defined-only", str(commercial_archive)],
-            cwd=worktree, environment=environment, log=log,
-            phase="commercial-symbol-verification", timeout=300,
-        )
-        log.marker("commercial-symbol-tool=PINNED_RUST_SYSROOT")
-        commercial = commercial_archive_evidence(
-            commercial_archive,
-            source_sha=request.source_sha,
-            source_tree=source_tree,
-            symbols_stdout=symbol_result.stdout,
-            cargo_manifest=worktree / "commercial/rust/Cargo.toml",
-            cargo_lock=worktree / "commercial/rust/Cargo.lock",
-            build_script=worktree / "tools/build-commercial-ffi.sh",
-            public_header=worktree / "commercial/include/superconnect_commercial.h",
-            rust_toolchain=worktree / "rust-toolchain.toml",
-            symbol_tool=commercial_nm,
-        )
         temporary_profile = worktree / "harmony/build-profile.json5"
         temporary_profile.write_bytes(signing.overlay_bytes)
         temporary_profile.chmod(0o600)
@@ -444,7 +381,6 @@ def build_harmony_device_debug(
             },
             "dependencies": dependency_evidence,
             "core": core,
-            "commercial": commercial,
             "signing": {
                 "scheme": "HarmonyOS-debug",
                 "certificateSha256": signing.certificate_sha256,
@@ -465,7 +401,6 @@ def build_harmony_device_debug(
                 "provisionVerifierSha256": hash_file(tools.provision_sign_tool),
                 "hapVerifierSha256": hash_file(tools.hap_sign_tool),
                 "llvmNmSha256": hash_file(tools.llvm_nm),
-                "commercialLlvmNmSha256": hash_file(commercial_nm),
             },
             "log": {
                 "file": "build.raw.log", "sha256": hashlib.sha256(log_raw).hexdigest(),

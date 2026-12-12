@@ -269,7 +269,9 @@ check_one() {
       fail "mac_${edition}_shared_keychain_group_missing_from_signature: $expected_group"
   fi
   inspect_canonical_runtime "$app/Contents/MacOS/$EXPECTED_EXECUTABLE_NAME" "$edition"
-  if grep -Fxq _sc_commercial_sdk_abi_version_v1 "$WORK/$edition.canonical-symbols"; then
+  if [[ -e "$app/Contents/embedded.provisionprofile" ||
+        -L "$app/Contents/embedded.provisionprofile" ||
+        -s "$WORK/$key.entitlement-app-identifier" ]]; then
     local signature team entitlement_team entitlement_app_identifier expected_app_identifier
     signature="$(<"$WORK/$key.signature-kind")"
     team="$(<"$WORK/$key.team")"

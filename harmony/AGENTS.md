@@ -11,7 +11,7 @@ public-interface gap through the integration-test and Core owners; hand one revi
 manifest and scoped native evidence to the integration-test owner. G2 receives only a concrete
 Store/update consumer dependency, not routine casting progress.
 ArkTS orchestrates typed native effects; NAPI adapts to Rust. Keep feature contracts out of
-`Index.ets`; group session, media, discovery, presentation and commercial owners separately.
+`Index.ets`; group session, media, discovery, presentation and input owners separately.
 
 Use public capture consent, OH video codec, XComponent, native transports, HUKS and Asset Store.
 Preserve lossless operation/generation values across ArkTS/NAPI and real socket/decoder completions.

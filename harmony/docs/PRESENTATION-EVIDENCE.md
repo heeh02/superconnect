@@ -39,7 +39,7 @@ Harmony-only and can supplement a device-evidence run whose runtime `presented.s
 
 A qualifying dossier binds all of the following:
 
-1. one release-manifest v2 paid `standard` graph, exact source SHA, final Harmony HAP hash and bundle;
+1. one release-manifest v2 `standard` graph, exact source SHA, final Harmony HAP hash and bundle;
 2. exact session hash and nonzero receiver generation;
 3. raw independent-camera video hash and capture-media timebase;
 4. an observer binary hash and its immutable raw output hash;

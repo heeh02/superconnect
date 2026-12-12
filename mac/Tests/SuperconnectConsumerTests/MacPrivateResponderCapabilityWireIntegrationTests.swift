@@ -46,13 +46,13 @@ final class MacPrivateResponderCapabilityWireIntegrationTests: XCTestCase {
         XCTAssertTrue(legacy.sentCapabilities.isEmpty)
 
         for projection in [PortableCapabilityProjection.mirror, .primary] {
-            let paid = try Harness(projection: projection)
-            paid.start()
-            XCTAssertNoThrow(try paid.receiveHello(version: nil).get())
-            XCTAssertEqual(paid.observer.ready, 0, "legacy silently unlocked \(projection)")
-            XCTAssertEqual(paid.session.phase(), .fatal)
-            XCTAssertEqual(paid.observer.fatals.count, 1)
-            XCTAssertTrue(paid.sentCapabilities.isEmpty)
+            let candidate = try Harness(projection: projection)
+            candidate.start()
+            XCTAssertNoThrow(try candidate.receiveHello(version: nil).get())
+            XCTAssertEqual(candidate.observer.ready, 0, "legacy silently unlocked \(projection)")
+            XCTAssertEqual(candidate.session.phase(), .fatal)
+            XCTAssertEqual(candidate.observer.fatals.count, 1)
+            XCTAssertTrue(candidate.sentCapabilities.isEmpty)
         }
     }
 

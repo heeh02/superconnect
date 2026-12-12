@@ -19,57 +19,6 @@ option(SUPERCONNECT_BUILD_WINDOWS_G1_MAC_PEER_INTERNAL
 option(SUPERCONNECT_BUILD_WINDOWS_LINUX_DEVELOPMENT_INTERNAL "Build private opt-in Windows-Linux development executable" OFF)
 unset(SUPERCONNECT_WINDOWS_PRODUCT_DEFAULT)
 
-set(SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_LIBRARY_PATH "" CACHE FILEPATH
-    "Pinned commercial_sdk_ffi.lib for the Windows Direct Runtime composition")
-set(SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH "" CACHE PATH
-    "Directory containing the pinned commercial_sdk.h")
-set(SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_SOURCE_REVISION "" CACHE STRING
-    "Pinned CommercialPlatform source revision used to build the SDK package")
-set(SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_CONFIG_PATH "" CACHE FILEPATH
-    "Optional operator commercial-runtime-config.json to package beside the EXE")
-set(SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_TRUST_CONFIG_PATH "" CACHE FILEPATH
-    "Optional trusted commercial-runtime-trust-config.json to package beside the EXE")
-set(SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_ENABLED OFF)
-if(SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_LIBRARY_PATH
-   OR SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH)
-    if(NOT WIN32 OR NOT MSVC OR NOT SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
-        message(FATAL_ERROR "windows_commercial_runtime_sdk_requires_msvc_product")
-    endif()
-    if(NOT EXISTS "${SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_LIBRARY_PATH}"
-       OR NOT EXISTS "${SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH}/commercial_sdk.h")
-        message(FATAL_ERROR "windows_commercial_runtime_sdk_package_incomplete")
-    endif()
-    file(SHA256
-        "${SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH}/commercial_sdk.h"
-        SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_HEADER_SHA256)
-    if(NOT SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_HEADER_SHA256 STREQUAL
-       "a654210bef26e278a5983471de4445487756d58f625e8f5b9d22039647d08cb2")
-        message(FATAL_ERROR "windows_commercial_runtime_sdk_header_pin_mismatch")
-    endif()
-    if(NOT SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_SOURCE_REVISION STREQUAL
-       "bb1960fb3957d746f0e23bb2b319c82bcb66b344")
-        message(FATAL_ERROR "windows_commercial_runtime_sdk_source_revision_mismatch")
-    endif()
-    add_library(commercial_sdk_ffi STATIC IMPORTED GLOBAL)
-    set_target_properties(commercial_sdk_ffi PROPERTIES
-        IMPORTED_LOCATION "${SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_LIBRARY_PATH}"
-        INTERFACE_INCLUDE_DIRECTORIES
-            "${SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH}")
-    target_link_libraries(commercial_sdk_ffi INTERFACE
-        bcrypt crypt32 ntdll userenv ws2_32)
-    set(SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_ENABLED ON)
-endif()
-if(SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_CONFIG_PATH
-   OR SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_TRUST_CONFIG_PATH)
-    if(NOT SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_CONFIG_PATH
-       OR NOT SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_TRUST_CONFIG_PATH
-       OR NOT EXISTS "${SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_CONFIG_PATH}"
-       OR NOT EXISTS "${SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_TRUST_CONFIG_PATH}"
-       OR NOT SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_ENABLED)
-        message(FATAL_ERROR "windows_commercial_runtime_packaging_inputs_incomplete")
-    endif()
-endif()
-
 if(DEFINED SUPERCONNECT_ENABLE_RUST_CORE AND NOT SUPERCONNECT_ENABLE_RUST_CORE)
     if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         set(rust_required_error windows_product_requires_rust_core)
@@ -244,46 +193,6 @@ if(SUPERCONNECT_CARGO_COMMAND)
         target_link_libraries(superconnect_transport INTERFACE ntdll userenv ws2_32)
     endif()
     add_dependencies(superconnect_transport superconnect_transport_build)
-
-    set(SUPERCONNECT_COMMERCIAL_MANIFEST
-        "${CMAKE_CURRENT_SOURCE_DIR}/../commercial/rust/Cargo.toml")
-    set(SUPERCONNECT_COMMERCIAL_TARGET_DIR
-        "${CMAKE_CURRENT_BINARY_DIR}/commercial-rust-target")
-    file(GLOB_RECURSE SUPERCONNECT_COMMERCIAL_SOURCES CONFIGURE_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/../commercial/rust/src/*.rs"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../commercial/include/*.h")
-    if(WIN32)
-        set(SUPERCONNECT_COMMERCIAL_LIBRARY
-            "${SUPERCONNECT_COMMERCIAL_TARGET_DIR}/${SUPERCONNECT_RUST_TARGET}/ffi-release/superconnect_commercial.lib")
-    else()
-        set(SUPERCONNECT_COMMERCIAL_LIBRARY
-            "${SUPERCONNECT_COMMERCIAL_TARGET_DIR}/ffi-release/libsuperconnect_commercial.a")
-    endif()
-    add_custom_command(
-        OUTPUT "${SUPERCONNECT_COMMERCIAL_LIBRARY}"
-        COMMAND ${SUPERCONNECT_CARGO_COMMAND} build --locked
-            --manifest-path "${SUPERCONNECT_COMMERCIAL_MANIFEST}"
-            --profile ffi-release
-            --target-dir "${SUPERCONNECT_COMMERCIAL_TARGET_DIR}"
-            ${SUPERCONNECT_RUST_TARGET_ARGUMENTS}
-        DEPENDS
-            "${SUPERCONNECT_COMMERCIAL_MANIFEST}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../commercial/rust/Cargo.lock"
-            ${SUPERCONNECT_COMMERCIAL_SOURCES}
-        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-        COMMENT "Building Superconnect commercial grant verifier"
-        VERBATIM)
-    add_custom_target(superconnect_commercial_build
-        DEPENDS "${SUPERCONNECT_COMMERCIAL_LIBRARY}")
-    add_library(superconnect_commercial STATIC IMPORTED GLOBAL)
-    set_target_properties(superconnect_commercial PROPERTIES
-        IMPORTED_LOCATION "${SUPERCONNECT_COMMERCIAL_LIBRARY}"
-        INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../commercial/include")
-    if(WIN32)
-        target_link_libraries(superconnect_commercial INTERFACE
-            ntdll userenv ws2_32 bcrypt)
-    endif()
-    add_dependencies(superconnect_commercial superconnect_commercial_build)
 elseif(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
     message(FATAL_ERROR
         "windows_product_requires_rust_core: neither cargo nor rustup was found")
@@ -355,7 +264,6 @@ add_library(superconnect_windows_presentation
     src/presentation/receiver_layout.cpp
     src/presentation/receiver_presentation.cpp
     src/presentation/receiver_session_inspector.cpp
-    src/win/windows_activation_view.cpp
     src/win/windows_gui_projection.cpp
     src/win/windows_input_presentation.cpp
 )
@@ -407,96 +315,6 @@ add_test(
     COMMAND "${CMAKE_COMMAND}"
         "-DSUPERCONNECT_WINDOWS_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_transport_product_fixture.cmake")
-
-add_library(superconnect_windows_commercial STATIC
-    src/commercial/commercial_grant.cpp
-    src/commercial/email_activation.cpp
-    src/commercial/email_activation_json.cpp
-    src/commercial/windows_checkout_callback.cpp
-    src/commercial/windows_license_service_wire.cpp
-    src/win/windows_commercial_access.cpp
-    src/win/windows_commercial_access_platform.cpp
-    src/win/windows_commercial_checkout_reference_platform.cpp
-    src/win/windows_commercial_configuration.cpp
-    src/win/windows_commercial_account_deletion.cpp
-    src/win/windows_commercial_composition.cpp
-    src/win/windows_commercial_device_proof_platform.cpp
-    src/win/windows_commercial_fence.cpp
-    src/win/windows_commercial_runtime.cpp
-    src/win/windows_commercial_runtime_composition.cpp
-    src/win/windows_commercial_runtime_json.cpp
-    src/win/windows_commercial_runtime_platform.cpp)
-target_sources(superconnect_windows_commercial PRIVATE
-    src/win/windows_commercial_http.cpp)
-target_sources(superconnect_windows_commercial PRIVATE
-    src/win/windows_commercial_storage.cpp)
-target_include_directories(superconnect_windows_commercial PUBLIC
-    src ../commercial/include ../commercial/sdk/include)
-target_link_libraries(superconnect_windows_commercial PUBLIC superconnect_commercial)
-if(SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK_ENABLED)
-    target_compile_definitions(superconnect_windows_commercial PRIVATE
-        SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_SDK=1)
-    target_link_libraries(superconnect_windows_commercial PUBLIC commercial_sdk_ffi)
-endif()
-target_compile_features(superconnect_windows_commercial PUBLIC cxx_std_20)
-if(MSVC)
-    target_compile_options(superconnect_windows_commercial PRIVATE /W4 /permissive-)
-else()
-    target_compile_options(superconnect_windows_commercial PRIVATE
-        -Wall -Wextra -Wpedantic -Werror)
-endif()
-if(WIN32)
-    target_compile_definitions(superconnect_windows_commercial PRIVATE NOMINMAX)
-    target_link_libraries(superconnect_windows_commercial PUBLIC
-        bcrypt crypt32 gdi32 ole32 shell32 user32 winhttp)
-endif()
-add_executable(superconnect_windows_commercial_grant_tests
-    tests/commercial_grant_tests.cpp)
-target_link_libraries(superconnect_windows_commercial_grant_tests PRIVATE
-    superconnect_windows_commercial)
-add_test(NAME superconnect_windows_commercial_grant_tests
-    COMMAND superconnect_windows_commercial_grant_tests)
-add_executable(superconnect_windows_commercial_access_tests
-    tests/commercial_access_tests.cpp)
-target_link_libraries(superconnect_windows_commercial_access_tests PRIVATE
-    superconnect_windows_commercial)
-if(MSVC)
-    target_compile_options(superconnect_windows_commercial_access_tests PRIVATE /W4 /permissive-)
-else()
-    target_compile_options(superconnect_windows_commercial_access_tests PRIVATE
-        -Wall -Wextra -Wpedantic -Werror)
-endif()
-add_test(NAME superconnect_windows_commercial_access_tests
-    COMMAND superconnect_windows_commercial_access_tests)
-add_executable(superconnect_windows_commercial_composition_tests
-    tests/commercial_composition_tests.cpp)
-target_link_libraries(superconnect_windows_commercial_composition_tests PRIVATE
-    superconnect_windows_commercial)
-if(MSVC)
-    target_compile_options(superconnect_windows_commercial_composition_tests PRIVATE /W4 /permissive-)
-else()
-    target_compile_options(superconnect_windows_commercial_composition_tests PRIVATE
-        -Wall -Wextra -Wpedantic -Werror)
-endif()
-add_test(NAME superconnect_windows_commercial_composition_tests
-    COMMAND superconnect_windows_commercial_composition_tests)
-add_executable(superconnect_windows_commercial_runtime_tests
-    tests/commercial_runtime_tests.cpp)
-target_link_libraries(superconnect_windows_commercial_runtime_tests PRIVATE
-    superconnect_windows_commercial)
-if(MSVC)
-    target_compile_options(superconnect_windows_commercial_runtime_tests PRIVATE
-        /W4 /permissive- /utf-8)
-else()
-    target_compile_options(superconnect_windows_commercial_runtime_tests PRIVATE
-        -Wall -Wextra -Wpedantic -Werror)
-endif()
-add_test(NAME superconnect_windows_commercial_runtime_tests
-    COMMAND superconnect_windows_commercial_runtime_tests)
-add_test(NAME superconnect_windows_commercial_runtime_product_fixture
-    COMMAND "${CMAKE_COMMAND}"
-        "-DSUPERCONNECT_WINDOWS_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/commercial_runtime_product_fixture.cmake")
 
 foreach(codec IN ITEMS capability_intent_v2_wire capability_intent_profile_v2_wire)
     add_executable(superconnect_windows_${codec}_tests tests/${codec}_tests.cpp)
@@ -986,7 +804,6 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         src/win/windows_receiver_runtime.cpp
         src/win/windows_single_instance.cpp
         src/win/windows_receiver_view.cpp
-        src/win/windows_activation_view_native.cpp
         src/win/windows_session_inspector_mailbox.cpp
         src/win/windows_session_inspector_view.cpp
         src/win/windows_video_pipeline.cpp
@@ -999,7 +816,6 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         superconnect_windows_core
         superconnect_windows_presentation
         superconnect_core
-        superconnect_windows_commercial
         superconnect_transport
         superconnect_windows_transport_adapter
         advapi32
@@ -1289,15 +1105,6 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         set_target_properties(superconnect_windows_linux_development_internal PROPERTIES
             OUTPUT_NAME "superconnect-windows-linux-development-internal")
     endif()
-    if(SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_CONFIG_PATH)
-        install(FILES "${SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_CONFIG_PATH}"
-            DESTINATION . RENAME commercial-runtime-config.json
-            COMPONENT superconnect_standard)
-        install(FILES "${SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_TRUST_CONFIG_PATH}"
-            DESTINATION . RENAME commercial-runtime-trust-config.json
-            COMPONENT superconnect_standard)
-    endif()
-
     install(TARGETS superconnect_windows_standard
         RUNTIME DESTINATION .
         COMPONENT superconnect_standard

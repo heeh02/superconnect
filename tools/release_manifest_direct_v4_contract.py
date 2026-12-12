@@ -32,7 +32,6 @@ from release_manifest import (
     require_sorted_strings,
     require_string,
 )
-from release_manifest_direct_v4_runtime import INPUT_NAMES, RUNTIME_KINDS
 from windows_release_manifest_v3 import (
     CAPABILITIES as WINDOWS_CAPABILITIES,
     PRODUCT_MARKERS as WINDOWS_MARKERS,
@@ -274,39 +273,6 @@ def compatibility(value: Any, platform_value: Mapping[str, Any]) -> dict[str, An
         "protocol": expected_protocol,
         "coreAbis": actual,
     }
-
-
-def runtime(value: Any, platform_name: str) -> dict[str, Any]:
-    owner = require_object(value, "$.runtime")
-    names = INPUT_NAMES[platform_name]
-    require_keys(owner, ("kind", *names), "$.runtime")
-    if owner["kind"] != RUNTIME_KINDS[platform_name]:
-        reject(
-            "runtime-selection",
-            "$.runtime.kind",
-            "Runtime shape differs from the selected native consumer",
-        )
-    result: dict[str, Any] = {"kind": RUNTIME_KINDS[platform_name]}
-    for name in names:
-        path = "$.runtime." + name
-        item = require_object(owner[name], path)
-        require_keys(
-            item,
-            ("file", "kind", "sha256", "sizeBytes", "selection"),
-            path,
-        )
-        if item["kind"] != "file" or item["selection"] != "standard-public":
-            reject("runtime-selection", path, "only the public Standard runtime selection is allowed")
-        result[name] = {
-            "file": require_relative_file(item["file"], path + ".file"),
-            "kind": "file",
-            "sha256": sha256(item["sha256"], path + ".sha256"),
-            "sizeBytes": require_positive_int(item["sizeBytes"], path + ".sizeBytes"),
-            "selection": "standard-public",
-        }
-    if len(names) > 1 and len({result[name]["file"] for name in names}) != len(names):
-        reject("runtime-selection", "$.runtime", "runtime config and trust must be distinct files")
-    return result
 
 
 def package_binding(value: Any, platform_name: str) -> dict[str, Any]:

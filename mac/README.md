@@ -1,46 +1,49 @@
-# macOS build inputs
+# Superconnect for macOS
 
-`build-app.sh` assembles the Standard app from prebuilt inputs. It does not build the Rust Core,
-commercial verifier, or Direct Runtime SDK on the Mac.
+The standard target includes source and receiver, mirror, extend, primary display and low-latency video.
+All features are free. Screen capture needs macOS Screen Recording permission. A new installation
+defaults to view only. Returning input requires an explicit choice, Accessibility permission and a
+compatible peer. Bluetooth discovery remains opt-in. The standard receiver requires mutual
+authentication and uses the windowed, view-only mirror profile. The isolated device lab has
+its own identity and test input policy.
 
-Build the arm64 and x86_64 Rust archive slices on the designated server. They may be combined with
-Apple's `lipo -create` during native Mac packaging; this does not compile Rust on the Mac. Provide
-the resulting universal archive directories:
+## Wired pairing
+
+ADB and HDC are routing mechanisms. TCP traffic, including localhost, uses the same device pairing,
+mutual authentication and encrypted records as LAN sessions. Update both peers before using USB.
+A peer that omits the authentication challenge cannot connect. On the first connection, confirm
+the device on the receiver. The Mac waits up to 85 seconds including TCP setup and the 75-second
+confirmation window. The challenge starts a separate 10-second proof budget.
+
+The CLI sender uses H.264 SDR to match video_config v1. `--produce` defaults to view only.
+`--allow-control` additionally requires Accessibility and an authenticated, committed intent-v2
+remote-control binding. The GUI retains the user's explicit saved input preference.
+
+## Build
+
+Use the pinned Rust toolchain and Xcode on macOS. Create the universal Core archive first, then
+assemble the application from the repository root.
 
 ```sh
-lipo -create /path/to/server/core-arm64/libsuperconnect_core.a \
-  /path/to/server/core-x86_64/libsuperconnect_core.a \
-  -output /path/to/server/core-ffi/apple-universal/ffi-release/libsuperconnect_core.a
-lipo -create /path/to/server/commercial-arm64/libsuperconnect_commercial.a \
-  /path/to/server/commercial-x86_64/libsuperconnect_commercial.a \
-  -output /path/to/server/commercial-ffi/apple-universal/ffi-release/libsuperconnect_commercial.a
-export SC_MAC_CORE_FFI_LIBRARY_PATH=/path/to/server/core-ffi/apple-universal/ffi-release
-export SC_MAC_COMMERCIAL_FFI_LIBRARY_PATH=/path/to/server/commercial-ffi/apple-universal/ffi-release
+rustup target add --toolchain 1.97.1 aarch64-apple-darwin x86_64-apple-darwin
+bash tools/build-mac-core-ffi.sh --universal
+zsh mac/build-standard-app.sh
 ```
 
-Create the output directories first and retain each server slice's source/ABI receipt and hash.
+The default local output is `~/Desktop/Superconnect.app`. Set `SC_APP_PATH` to a new path ending in
+`Superconnect.app` to keep other builds. To reuse a prebuilt universal archive, supply the directory
+containing `libsuperconnect_core.a` through `SC_MAC_CORE_FFI_LIBRARY_PATH`. Keep both architecture
+slices and their ABI receipts together. For wired HDC support, see [third-party notices](vendor/hdc/README.md).
 
-The directories must contain regular `libsuperconnect_core.a` and
-`libsuperconnect_commercial.a` files. If the variables are unset, the app builder checks its existing
-universal defaults under `.build/core-ffi/apple-universal/ffi-release` and
-`.build/commercial-ffi/apple-universal/ffi-release`; it reports the missing input instead of
-starting a Rust build.
+## Verification
 
-For the optional Direct Runtime SDK, provide its prebuilt `lib` and `include` directories (and the
-adjacent `build.json`) with `SC_MAC_COMMERCIAL_RUNTIME_SDK_LIBRARY_PATH` and
-`SC_MAC_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH`. `SC_MAC_COMMERCIAL_RUNTIME_SDK_SOURCE` is rejected
-because selecting a source would invoke a local Rust build. Standard identity, signing, permissions,
-and commercial composition rules remain unchanged.
+```sh
+export SC_MAC_CORE_FFI_LIBRARY_PATH="$(bash tools/build-mac-core-ffi.sh --host)"
+bash mac/test-core-active.sh
+bash tools/check-mac-product-compositions.sh
+```
 
-Linking the Direct Runtime SDK requires an Apple-authorized product identity, even when its operator
-file will be selected later from Application Support. Supply the matching product-isolated
-entitlement plist through `SC_CODESIGN_ENTITLEMENTS` and its regular provisioning profile through
-`SC_MAC_PROVISIONING_PROFILE_PATH`. The entitlement plist must claim the profile's exact
-`<TeamIdentifier>.com.superconnect.mac` application identifier and matching team identifier, without
-adding a shared Keychain group. The builder embeds the profile and rejects an expired, non-macOS,
-mismatched, or wrong-signer profile before accepting the artifact. Ad-hoc and self-signed Runtime
-configuration builds fail closed; they cannot persist the Data Protection Keychain device identity.
-
-The build-script regression fixture is `tools/tests/check-mac-server-archive-inputs-fixture.sh`; run
-it on a Linux/WSL host. It uses a private stub repository and never invokes codesign or
-packages an app.
+The native gate checks one GUI product, Rust ABI and authenticated media paths. Local signing is
+for development. Distribution still requires an Apple Developer ID signature, a matching signer
+fingerprint, profile, entitlements, hardened runtime, secure timestamp and notarization. Keep
+the profile, keys and notary credentials outside the repository.

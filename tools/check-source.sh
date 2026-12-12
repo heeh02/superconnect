@@ -8,7 +8,8 @@ case "$#:${1:-}" in
   *) echo "usage: bash tools/check-source.sh [--linux-media]" >&2; exit 64 ;;
 esac
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/public-source}"
-for manifest in core/Cargo.toml transport/Cargo.toml commercial/rust/Cargo.toml services/licensing/Cargo.toml; do
+python3 tools/check-free-source.py
+for manifest in core/Cargo.toml transport/Cargo.toml; do
   cargo test --locked --all-features --manifest-path "$manifest"
 done
 bash transport/tests/abi-smoke.sh

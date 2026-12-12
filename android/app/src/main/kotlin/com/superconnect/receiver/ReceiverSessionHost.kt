@@ -48,6 +48,10 @@ class ReceiverSessionHost(
         Thread(runnable, "sc-admission-deadline").apply { isDaemon = true }
     }
     @Volatile private var activePeer: TcpPeer? = null
+    @Volatile internal var controlGeneration = 0L
+        private set
+    @Volatile internal var inputGeneration = 0L
+        private set
     private var disposed = false
 
     fun accept(peer: TcpPeer) {
@@ -97,7 +101,15 @@ class ReceiverSessionHost(
             if (activePeer?.id == peer.id) onVideoConfig?.invoke(width, height, codec, hdr, lowLatency)
         }
         session.onAuthorized = { authorized, generation ->
-            if (authorized || activePeer?.id == peer.id) onAuthorized?.invoke(authorized, generation)
+            val policy = if (authorized) session.runtimeBinding()?.inputPolicy else null
+            val active = synchronized(lock) {
+                if (disposed || activePeer !== peer) false else {
+                    inputGeneration = 0L
+                    controlGeneration = if (policy == IntentV2InputPolicy.RemoteControl) generation else 0
+                    true
+                }
+            }
+            if (active) onAuthorized?.invoke(authorized, generation)
         }
         session.onCapabilityCommitted = { projection ->
             if (activePeer?.id == peer.id) {
@@ -135,20 +147,36 @@ class ReceiverSessionHost(
         }
     }
 
-    fun trySendToActive(channel: Int, flags: Int, payload: ByteArray): Boolean {
-        val selected = synchronized(lock) {
-            val peer = activePeer ?: return@synchronized null
-            val session = sessions[peer.id] ?: return@synchronized null
-            Pair(peer, session)
-        } ?: return false
-        val sealed = selected.second.sealApplicationFrame(channel, flags, payload) ?: return false
-        return selected.first.trySend(sealed)
+    /** A peer capability never grants local consent. Stale panels cannot opt in another peer. */
+    internal fun setInputEnabled(generation: Long, enabled: Boolean): Boolean = synchronized(lock) {
+        if (disposed || generation <= 0 || generation != controlGeneration) return false
+        inputGeneration = if (enabled) generation else 0
+        true
     }
 
-    /** Reliable CONTROL reset admission for the Rust input-ownership effect executor. */
-    fun sendInputReset(reason: String): Boolean {
+    /** Bind data and release/reset traffic to the same authenticated input owner. */
+    internal fun trySendInput(generation: Long, channel: Int, flags: Int, payload: ByteArray): Boolean {
+        return sendForGeneration(generation, channel, flags, payload, reset = false)
+    }
+
+    private fun sendForGeneration(
+        generation: Long, channel: Int, flags: Int, payload: ByteArray, reset: Boolean,
+    ): Boolean {
+        val selected = synchronized(lock) {
+            if (generation <= 0 || controlGeneration != generation ||
+                (!reset && generation != inputGeneration)) return false
+            val peer = activePeer ?: return false
+            val session = sessions[peer.id]?.takeIf { it.generation == generation } ?: return false
+            Pair(peer, session)
+        }
+        val sealed = selected.second.sealApplicationFrame(channel, flags, payload) ?: return false
+        return try { selected.first.trySend(sealed) } finally { sealed.fill(0) }
+    }
+
+    internal fun sendInputReset(generation: Long, reason: String): Boolean {
         val payload = InputOwnershipNative.nativeEncodeInputReset(reason) ?: return false
-        return trySendToActive(Channel.CONTROL.value, 0, payload)
+        return try { sendForGeneration(generation, Channel.CONTROL.value, 0, payload, reset = true) }
+        finally { payload.fill(0) }
     }
 
     /** Session-owned, reliable and replaceable receiver telemetry. Stale callbacks fail closed. */
@@ -287,6 +315,8 @@ class ReceiverSessionHost(
             released = activeClosed || actions.any { it.kind == AdmissionActionKind.PendingReleased }
             if (activeClosed) {
                 check(activePeer?.id == ownerId)
+                inputGeneration = 0L
+                controlGeneration = 0L
                 activePeer = null
             }
             val snapshot = admission.snapshot()
@@ -318,6 +348,8 @@ class ReceiverSessionHost(
             }
             peers.clear()
             sessions.clear()
+            inputGeneration = 0L
+            controlGeneration = 0L
             activePeer = null
             admission.close()
         }

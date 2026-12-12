@@ -1,7 +1,6 @@
 #include "win/windows_mirror_window.hpp"
 #ifdef _WIN32
 #include "win/windows_gui_projection.hpp"
-#include "win/windows_product_admission.hpp"
 #include "win/windows_theme_tokens.generated.hpp"
 #include "win/windows_product_copy.hpp"
 #include "product/windows_product_composition.hpp"
@@ -54,8 +53,10 @@ void WindowsMirrorWindow::stop_and_hide() {
 void WindowsMirrorWindow::fullscreen(bool exit) {
     auto r=runtime_();
     if (r.inputHost) r.inputHost->release("fullscreen_changed");
-    const auto state=r.presentation ? r.presentation->snapshot().input : ReceiverInputState::local;
-    auto command=exit ? controller_.model().press_escape() : controller_.model().press_f11(state);
+    if (!exit && (!r.presentation || !r.presentation->available())) return;
+    auto command = exit ? controller_.model().press_escape()
+        : controller_.model().press_f11(r.presentation->snapshot().input,
+                                        windows_product_composition().supportsInputReturn);
     if (command==ReceiverWindowCommand::none) return;
     SetMenu(window_, command==ReceiverWindowCommand::enterFullscreen ? nullptr : menu_);
     controller_.apply(window_,command); refresh();
@@ -159,7 +160,7 @@ LRESULT WindowsMirrorWindow::message(UINT msg,WPARAM wp,LPARAM lp) {
     case WM_PAINT: {
         PAINTSTRUCT paint{}; auto dc=BeginPaint(window_,&paint); RECT bounds{}; GetClientRect(window_,&bounds);
         if(r.presentation && r.presentation->snapshot().shows_video()) view_.paint(window_,dc,bounds,r.presentation->snapshot(),r.inspectorMailbox.current(),
-            windows_product_composition(),windows_receiver_product_authorized(),
+            windows_product_composition(),
             !windowed,controller_.model().exit_affordance_visible());
         else {
             auto brush=CreateSolidBrush(RGB(247,244,239)); FillRect(dc,&bounds,brush); DeleteObject(brush);

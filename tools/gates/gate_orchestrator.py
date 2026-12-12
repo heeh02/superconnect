@@ -66,7 +66,7 @@ def require_reinspected_identity(
     if any(identity[key] != expected[key] for key in compared):
         raise GateContractError("signed-reinspection-binding:" + platform)
     if platform == "ipados" and isinstance(extras, IPadArtifactExtras):
-        expected_extra = {"exportOptionsSha256": _sha256(extras.export_options, "ipados.exportOptions"), "coreArchiveSha256": _sha256(extras.core_archive, "ipados.coreArchive"), "coreReceiptSha256": _sha256(extras.core_receipt, "ipados.coreReceipt"), "coreAbiManifestSha256": _sha256(extras.core_abi_manifest, "ipados.coreAbiManifest"), "commercialArchiveSha256": _sha256(extras.commercial_archive, "ipados.commercialArchive"), "teamId": extras.team_id}
+        expected_extra = {"exportOptionsSha256": _sha256(extras.export_options, "ipados.exportOptions"), "coreArchiveSha256": _sha256(extras.core_archive, "ipados.coreArchive"), "coreReceiptSha256": _sha256(extras.core_receipt, "ipados.coreReceipt"), "coreAbiManifestSha256": _sha256(extras.core_abi_manifest, "ipados.coreAbiManifest"), "teamId": extras.team_id}
     elif platform == "ipados":
         raise GateContractError("signed-reinspection-extra-binding:" + platform)
     else:

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fail closed when a paid Superconnect worktree targets anything except the private review remote.
+# Fail closed when an operator Superconnect worktree targets anything except the private review remote.
 set -eu
 
 remote_name="${1-}"
@@ -30,7 +30,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   case "$local_sha" in
     0000000000000000000000000000000000000000|\
     0000000000000000000000000000000000000000000000000000000000000000)
-      reject "branch deletion is not allowed by the paid-worktree hook"
+      reject "branch deletion is not allowed by the operator-worktree hook"
       ;;
     *[!0-9a-f]*) reject "invalid local object id" ;;
   esac

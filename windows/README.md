@@ -1,22 +1,25 @@
 # Superconnect for Windows
 
-Windows has one Standard product, **`superconnect.exe`**, with two authorized roles:
+The Standard app, **`superconnect.exe`**, starts directly in the device hub. Both roles
+are free and work over a local connection without an account or internet service.
 
-1. **Receiver:** receive an extension/mirror/primary stream over TCP, render it and return
-   keyboard/mouse input where the peer and grant permit remote control.
-2. **Source:** an all-device grant exposes monitor selection and Share/Stop. Public
-   Windows.Graphics.Capture supplies monitor frames; Media Foundation encodes H.264 SDR and the
-   canonical secure session sends them over TCP. This profile is mirror/view-only/direct, without
-   virtual-display extension, input injection, UDP, HEVC or HDR.
+- **Receive a screen.** Give the other device your Windows address and TCP port 8888.
+  On first connection, check the device name before approving the pairing prompt.
+  The app displays H.264 extension, mirror or primary streams in a separate window.
+  Remote input requires a negotiated control profile and explicit user action.
+- **Share a screen.** Enter the receiver address, select a monitor and choose Share.
+  Windows.Graphics.Capture and Media Foundation send H.264 SDR over authenticated TCP.
+  This role shares a view-only mirror. It cannot inject input or create a virtual display.
 
-Share drains the Receiver before starting Source. Stop, lock, logoff, suspend and grant loss stop
-Source; the Receiver can restart only after that owner is idle. These product paths and native
-fixtures are not yet physical-device or release acceptance.
+Sharing waits for the Receiver to stop. Stop, lock, logoff and suspend end sharing.
+The listener can restart once the Source is idle. Peer identity and pairing credentials
+remain in the existing Windows profile, with secrets protected by current-user DPAPI.
+The Sender and Receiver still require authentication, including over loopback.
 
-Portable code can be tested on the owned Linux/WSL host. Win32/D3D/Media Foundation builds and tests
-run on the owned Windows host; neither runs on the Mac development machine.
+Build and test the portable modules on Linux or WSL. Use Windows to verify the native
+GUI, D3D11 renderer, codecs, monitor capture and installer.
 
-## Private Windows-Linux development composition
+## Windows-Linux development build
 
 The separate `superconnect-windows-linux-development-internal.exe` is available only when the
 CMake option `SUPERCONNECT_BUILD_WINDOWS_LINUX_DEVELOPMENT_INTERNAL` is explicitly enabled. It is
@@ -55,7 +58,7 @@ Record activation, framed ingress and session effects. Source uses the transport
 for accepted Source writes; Receiver retains one native ordered scheduler and uses Rust write-through
 so final-ACK completion remains tied to local socket-write completion. The Receiver separately owns
 admission. Product composition injects
-only physically linked/authorized capability bits; the Rust
+only the supported capability bits. The Rust
 reducer validates typed offer/selection/commit ordering and never reads an edition name. CMake
 verifies the C/Rust layouts at compile time.
 
@@ -92,9 +95,9 @@ and malformed-input tests exercise those canonical adapters; no C++ codec fallba
   Source uses its bounded Rust writer; Receiver keeps one native outbound scheduler and writes
   through the Rust stream directly. Accepted streams explicitly use blocking reads, NODELAY and the
   existing one-second read poll for Stop and unauthenticated hello/proof deadlines.
-- SC-AUTH-v1 deterministic crypto is provided by Rust; Windows supplies CSPRNG and encrypts per-Mac
+- SC-AUTH-v1 deterministic crypto is provided by Rust; Windows supplies CSPRNG and encrypts per-peer
   secrets at rest with DPAPI.
-  Enrollment secrets are persisted only after the Mac proves successful decryption, and native
+  Enrollment secrets are persisted only after the peer proves successful decryption, and native
   Windows CI checks HMAC, P-256 ECDH/HKDF and AES-GCM against `proto/auth-vectors.json`.
 - H.264 Annex-B decoding implemented with the Microsoft Media Foundation decoder in low-latency mode.
 - The decoder binds an `IMFDXGIDeviceManager` only when the MFT reports D3D11 awareness. Hardware NV12
@@ -118,15 +121,8 @@ and malformed-input tests exercise those canonical adapters; no C++ codec fallba
   approval, capability commit, anchor readiness, streaming, recovery, degradation and failure.
   Listener/session/admission/capability/media/input facts carry a connection generation, so stale
   callbacks cannot repaint a new session.
-- Windows owns a strict, bounded `SC-EMAIL-ACTIVATION-v1` client DTO/state machine. It sends only
-  canonical request JSON through an injected account transport, uses the returned session as a
-  short-lived Bearer credential, and wipes the six-digit code owner after every outcome. The
-  approved direct-checkout callback carries no price, SKU, payment flag, account subject or grant.
-- `WindowsCommercialAccess` re-verifies device-bound `SC-LICENSE-v1` grants before caching them with
-  current-user DPAPI. Its listener fence is operation/generation-bound; missing, tampered, expired,
-  revoked or wrong-device cache state remains locked. The portable fake seam is tested here, while
-  the real service endpoint and device-proof exchange remain injected deployment effects.
-- F11 toggles the single borderless-fullscreen window only while input remains local. Per-monitor
+- F11 toggles local fullscreen on view-only builds. Input-capable builds also require local
+  input ownership. Per-monitor
   DPI, responsive layout, minimum client size and idempotent close semantics are explicit. Fullscreen
   hides the persistent header and exposes an edge exit affordance only after intentional approach;
   Escape remains keyboard/accessibility reachable.
@@ -171,24 +167,11 @@ portable compile or a headless fixture result.
 Current media compatibility is H.264 SDR over TCP. HEVC, HDR and UDP are deliberately not advertised
 until their Windows implementations and recovery behavior are tested.
 
-For Source, activate an all-device grant, enter the receiver's host (TCP port `8888`), select a
+For Source, enter the receiver's host (TCP port `8888`), select a
 monitor and choose Share. Approve first pairing on the receiver. Stop returns to receiving after
-capture/encoder/transport cleanup. Do not use a test grant or the headless test harness as evidence
-that this ordinary user flow has passed.
+capture, encoder and transport cleanup.
 Changing the monitor's resolution or rotation during sharing currently stops Source; choose the
 updated monitor and Share again. Live encoder reconfiguration is not implemented.
-
-## Commercial activation boundary
-
-Windows direct distribution may open only the approved provider checkout. The client does not embed
-or infer a provider URL, email normalization, server HMAC, payment result or grant claim. Email
-verification creates an account-control session; the composition root still requires provider-
-verified payment, the existing P-256 device proof and a valid signed `SC-LICENSE-v1` grant before
-the authorized role is composed. The existing legacy Windows composition is receiver-only for a Supporter grant; an all-device grant
-may also expose its implemented Source profile. This describes the current legacy implementation,
-not the current directed grant policy in [MONETIZATION](../docs/MONETIZATION.md). Windows Direct
-SDK 1.3 adoption and paid release remain deferred under PROPOSAL; do not infer them from an internal
-G1 build. Email login alone cannot start either role.
 
 ## Portable verification
 
@@ -210,12 +193,12 @@ zsh tools/check-windows-capability-intent-v2-wire.sh
 
 ### Opt-in Windows to Android lab
 
-`superconnect_windows_android_lab_tests` is a separate test executable, never the Standard app's
-authorization path. Both modes use production Runtime/SourceSession/MF/transport with in-memory
-paired test credentials. The default synthetic mode uses test-owned D3D frames; real-WGC mode uses
-the production monitor capture owner. Neither mode grants a licence to the Standard app.
+`superconnect_windows_android_lab_tests` is a separate test executable. Both modes use the
+production runtime, SourceSession, Media Foundation and transport with in-memory paired
+test credentials. The default synthetic mode uses test-owned D3D frames. The real-WGC
+mode requires an explicit monitor choice on an interactive Windows desktop.
 
-Build on the owned Windows host from the same checkout used for the Android receiver:
+Build on the Windows host from the same revision as the Android receiver.
 
 ```powershell
 cmake -S windows -B build/windows -G "Visual Studio 17 2022" -A x64 -DSUPERCONNECT_BUILD_WINDOWS_PRODUCT=ON
@@ -266,14 +249,13 @@ source of drops. Preserve the actual counts instead of relabelling a minimum-thr
 lossless playback. Default launcher/CTest invocation is SKIP and does not register a task.
 
 Real-WGC mode can establish desktop capture to the Android decoder/Surface callback chain, but
-neither mode establishes physical Android scanout, latency, sustained quality, normal account/UI
+neither mode establishes physical Android scanout, latency, sustained quality, normal UI
 flow or release signing.
 
-### Private G1 Mac-peer build
+### G1 Mac-peer test build
 
 The approved internal target is opt-in and remains separate from Standard. It uses its own visible
-identity, pairing/settings namespace and existing native Source/Receiver effects. It supplies no
-paid grant, public download or cross-peer acceptance.
+identity, separate pairing and settings storage, and the existing native Source and Receiver effects.
 
 ```powershell
 cmake -S windows -B build/windows-g1 -G "Visual Studio 17 2022" -A x64 -DSUPERCONNECT_BUILD_WINDOWS_G1_MAC_PEER_INTERNAL=ON
@@ -285,8 +267,6 @@ The artifact check reads the actual PE identities, exports and link maps of both
 The synthetic capture/encoder, Source runtime and loopback Stop tests can be selected separately
 after building their matching targets. Ordinary application/profile, interactive capture, real
 peer, signing and Store checks retain their own inputs; a selected host test set does not close them.
-Use Git Bash to install/verify the private push guard in a native checkout before private delivery;
-the tracked extensionless entrypoints must retain LF bytes even when Windows defaults to CRLF.
 
 ### Product build
 
@@ -307,12 +287,8 @@ link `/EXPORT:` options from it, and the final PE gate re-parses the same file a
 entry against the actual export table. An ephemeral fixture identity is test-only evidence and
 cannot replace trusted release signing.
 
-The planned Windows Standard offering follows the one-time **CNY 28.00 Supporter**
-and **CNY 68.00 all-device** policy, through Microsoft Store or the approved direct-checkout
-channel when its release conditions are met. Current direction availability remains governed by
-[PROPOSAL](../docs/PROPOSAL.md) and [MONETIZATION](../docs/MONETIZATION.md). It does not contain
-Free/VIP editions, subscriptions or a local entitlement switch. Reserve the
-real Partner Center package identity first, install the matching code-signing certificate in the
+For a Microsoft Store submission, reserve the real Partner Center package identity first.
+Install the matching code-signing certificate in the
 current user's certificate store, prepare exact 44x44, 150x150 and 50x50 PNG assets, and package the
 already signed Standard EXE and its trusted link map:
 
@@ -336,7 +312,7 @@ already signed Standard EXE and its trusted link map:
 The builder refuses replacement, checks the exact certificate subject and SHA-256, re-runs the PE
 artifact gate, creates the full-trust manifest, signs and verifies the MSIX, unpacks it, and confirms
 that the package contains the inspected EXE and requested Store identity. Passing it still does not
-prove Partner Center acceptance, Store re-signing, a paid purchase, install/upgrade behavior or
+prove Partner Center acceptance, Store re-signing, install/upgrade behavior or
 physical-device latency; those facts must be captured from the exact Store flight before the listing
 is marked submission-ready.
 

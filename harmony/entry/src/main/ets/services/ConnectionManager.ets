@@ -25,7 +25,7 @@ export class ConnectionManager {
   onLog?: (msg: string) => void;
   onStatus?: (s: ConnectionStatus) => void;
   onStreamInfo?: (info: StreamInfo) => void;
-  onLowLatency?: (on: boolean) => void;   // paid pro-mode → UI local-ink overlay
+  onLowLatency?: (on: boolean) => void;   // low-latency mode → UI local-ink overlay
   onPresentation?: (snapshot: ReceiverPresentationSnapshot) => void;
   onReceiverProgress?: (snapshot: ReceiverProgressSnapshot) => void;
 
@@ -70,6 +70,7 @@ export class ConnectionManager {
   }
 
   sender(): InputSender { return this.senderImpl; }
+  canReturnInput(): boolean { return this.engine.canReturnInput(); }
 
   start(): void {
     // Windowed/idle starts local; the Rust input owner arms only on explicit fullscreen capture.
@@ -89,9 +90,9 @@ export class ConnectionManager {
   // Paused (captureEnabled=false) → reveal the tablet's own cursor so the user can operate
   // HarmonyOS; capturing → hide it again.
   setCaptureEnabled(enabled: boolean, reason: string = 'local_toggle'): void {
-    this.engine.setInputCaptureEnabled(enabled, reason);
-    if (!enabled) { this.senderImpl.flushAndReset(); }
-    try { pointer.setPointerVisibleSync(!enabled); } catch (e) { /* best-effort */ }
+    const capture: boolean = this.engine.setInputCaptureEnabled(enabled, reason);
+    if (!capture) { this.senderImpl.flushAndReset(); }
+    try { pointer.setPointerVisibleSync(!capture); } catch (e) { /* best-effort */ }
   }
 
   private applyPresentation(fact: ReceiverPresentationFact): void {

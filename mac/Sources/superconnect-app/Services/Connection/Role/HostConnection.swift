@@ -55,8 +55,7 @@ final class HostConnection: ConnectionEngine, @unchecked Sendable {
         sessionOpenProbe: ((String, UInt16, ProjectionIntent) -> Void)? = nil,
         opticalEvidenceSessionLease: MacOpticalEvidenceSessionLease? = nil,
         primaryDisplayDriver: OptionalPrimaryDisplayDriver = OptionalPrimaryDisplayDriver(),
-        displayGraph: DisplayGraphMutationCoordinator = DisplayGraphMutationCoordinator(),
-        commercialDirectionAdmission: MacCommercialDirectionAdmission = .legacyAllDevice
+        displayGraph: DisplayGraphMutationCoordinator = DisplayGraphMutationCoordinator()
     ) {
         let queue = DispatchQueue(label: "superconnect.host.life")
         let displayGraphParticipant = displayGraph.makeParticipant {
@@ -74,8 +73,7 @@ final class HostConnection: ConnectionEngine, @unchecked Sendable {
         self.sessionOpenProbe = sessionOpenProbe
         self.opticalEvidenceSessionLease = opticalEvidenceSessionLease
         self.telemetryRuntime = telemetry
-        self.sessionRuntime = HostSessionRuntime(lifeQ: queue, pairingRuntime: pairingRuntime,
-                                                 commercialDirectionAdmission: commercialDirectionAdmission)
+        self.sessionRuntime = HostSessionRuntime(lifeQ: queue, pairingRuntime: pairingRuntime)
         self.sourcePipeline = HostSourcePipeline(
             lifeQ: queue, frameLock: lock, sourceConfiguration: configuration,
             telemetry: telemetry, primaryDisplayDriver: primaryDisplayDriver,
@@ -299,8 +297,8 @@ final class HostConnection: ConnectionEngine, @unchecked Sendable {
         if message.contains("auth_failed") || message.contains("auth_required") {
             finishLegacySession(.authFailed, state: .failed(.authFailed)); return
         }
-        if message.contains("commercial_direction_unauthorized") {
-            finishLegacySession(.commercialDirectionUnavailable, state: .failed(.commercialDirectionUnavailable)); return
+        if message.contains("unexpected_peer_role") {
+            finishLegacySession(.unexpectedPeerRole, state: .failed(.unexpectedPeerRole)); return
         }
         if message.contains("connect timeout") {
             consecutiveTimeouts += 1

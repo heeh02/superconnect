@@ -1,7 +1,7 @@
 # Cross-platform UI authority
 
 `ui/` owns portable visual and receiver-interaction inputs. It does not own protocol, authentication,
-transport, Store entitlement or OS effects.
+transport, distribution or OS effects.
 
 ## Authorities
 

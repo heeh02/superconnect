@@ -7,7 +7,7 @@ enum TunnelReopenResult {
     case unavailable(AppError)
 }
 
-/// Platform-neutral truth projected from the paid display-topology owner. The GUI never interprets
+/// Platform-neutral truth projected from the display-topology owner. The GUI never interprets
 /// CoreGraphics stages; it only reconciles the user's requested value with this actual outcome.
 enum PrimaryDisplayActivationState: Equatable, Sendable {
     case inactive
@@ -77,11 +77,10 @@ protocol ConnectionEngine: AnyObject {
     /// For WIRELESS/LAN targets: dial over the physical interface, excluding virtual (VPN/utun) ones,
     /// so a VPN like EasyConnect can't hijack the LAN route. Off for wired (loopback). Host-only.
     func setAvoidVirtualInterfaces(_ avoid: Bool)
-    /// Supporter low-latency (open-core, private): preference to route VIDEO over UDP. Read at
+    /// Low latency: preference to route VIDEO over UDP. Read at
     /// pipeline build; actually used only on a WIRELESS link where the peer advertised a UDP port. Host-only.
     func setLowLatencyEnabled(_ on: Bool)
-    /// Supply the already-authorized session intent before the tunnel starts. Engines never inspect
-    /// account tiers or prices; they only materialize this typed topology/transport decision.
+    /// Supply the validated topology and transport intent before the tunnel starts.
     func setProjectionIntent(_ intent: ProjectionIntent)
     @discardableResult func requestProjectionIntent(_ intent: ProjectionIntent) -> UInt64
     /// Issues a fresh immutable session revision even when the value is unchanged. Display-graph
@@ -106,7 +105,7 @@ protocol ConnectionEngine: AnyObject {
     /// half-open socket, never) to notice. The coordinator fans this out to every live link on
     /// NSWorkspace.didWake; the engine rebuilds a FRESH display + capture. No-op when not live.
     func wakeReconnect()
-    /// Paid "headless / tablet-as-primary-screen": promote this connection's virtual display to the Mac's
+    /// "headless / tablet-as-primary-screen": promote this connection's virtual display to the Mac's
     /// MAIN display (menu bar + full desktop) so a monitor-less Mac (e.g. a Mac mini) uses the tablet as
     /// its one screen. Applied at pipeline build and live; restored on teardown. Host-only.
     func setPrimaryDisplay(_ on: Bool)

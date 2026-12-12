@@ -97,14 +97,6 @@ class HarmonyReleaseManifestTests(unittest.TestCase):
                 "version": "1.0.0",
                 "build": "1",
             },
-            "commercial": {
-                "edition": "standard",
-                "storefront": "appgallery",
-                "salesModel": "paid-download",
-                "currency": "CNY",
-                "priceMinor": 600,
-                "listingId": "superconnect-cn-standard",
-            },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
                 "coreAbi": 1,
@@ -307,7 +299,7 @@ class HarmonyReleaseManifestTests(unittest.TestCase):
         bound = self.release_set / "artifacts" / "harmonyos"
         self.assertEqual([], list(bound.glob("*")) if bound.exists() else [])
 
-    def test_stale_base_price_or_version_mismatch_fails_closed(self) -> None:
+    def test_stale_base_fails_closed(self) -> None:
         stale = copy.deepcopy(self.base["artifacts"][0])
         stale.update(platform="harmonyos", name="harmony-stale")
         self.base["artifacts"].append(stale)
@@ -315,13 +307,8 @@ class HarmonyReleaseManifestTests(unittest.TestCase):
         with self.assertRaises(ReleaseSourceProvenanceError) as stale_error:
             self.bind()
         self.assertEqual("companion-artifact", stale_error.exception.code)
-        self.base["artifacts"].pop()
-        self.base["commercial"]["priceMinor"] = 601
-        self.write_base()
-        with self.assertRaises(ReleaseManifestError) as price_error:
-            self.bind()
-        self.assertEqual("commercial", price_error.exception.code)
-        self.base["commercial"]["priceMinor"] = 600
+
+    def test_base_version_mismatch_fails_closed(self) -> None:
         self.base["release"]["build"] = "4"
         self.write_base()
         with self.assertRaises(ReleaseManifestError) as version_error:

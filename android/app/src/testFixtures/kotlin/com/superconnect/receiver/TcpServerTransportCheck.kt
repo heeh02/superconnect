@@ -51,6 +51,7 @@ fun main() {
     checkSilentPeerDoesNotBlockAccept()
     checkSilentPeerDoesNotBlockAuthenticatedPeer()
     checkAuthenticationRaceAcknowledgesOneWinner()
+    checkWiredRejectsLegacyAndUnnegotiatedInput()
     checkWiredReceiverSealsApplicationInputAfterReady()
     checkWiredSurvivesLanRestarts()
     checkWiredRecoversAfterInitialBindFailure()
@@ -960,153 +961,169 @@ private fun checkSilentPeerDoesNotBlockAccept() {
     }
 }
 
+private val pairedSecret = ByteArray(32) { (it + 1).toByte() }
+
+private fun pairedHost() = ReceiverSessionHost(
+    testCaps, "Test Pad", "pad-peer",
+    intentProductProfileV2 = ProductPolicy.intentProductProfileV2,
+    trustGate = { _, _, wired, _, _, _, settle ->
+        check(wired) { "fixture must exercise loopback admission" }
+        settle(Session.TrustDecision.Steady(pairedSecret.copyOf()))
+    },
+)
+
+private fun pairedSource(
+    port: Int, id: String, control: Boolean = false,
+    input: StandardSourceInputControlPort = StandardSourceInputControlPort(),
+) = StandardSourceSessionDriver(
+    localPeerId = id, deviceName = "Paired source",
+    endpoint = StandardSourceEndpoint("127.0.0.1", port),
+    sourceProfile = ProductPolicy.sourceWorkspaceProfileV2(controlOptIn = control),
+    inputControl = input,
+    store = object : PairSecretStore {
+        override fun secret(peerId: String) = pairedSecret.copyOf().takeIf { peerId == "pad-peer" }
+        override fun storeIfAbsent(secret: ByteArray, peerId: String): PairSecretWriteResult =
+            error("steady connection unexpectedly enrolled")
+        override fun remove(peerId: String) = error("unexpected removal")
+    },
+)
+
+private fun sendAnchor(source: StandardSourceSessionDriver) {
+    val configured = CountDownLatch(1)
+    check(source.beginMedia(9, StandardSourceVideoConfiguration(640, 480, 30), configured::countDown))
+    check(configured.await(2, TimeUnit.SECONDS))
+    check(source.submitMedia(StandardEncodedAccessUnit(
+        byteArrayOf(0, 0, 0, 1, 0x65, 0x11), true, presentationTimeUs = 7_000,
+    )))
+    waitFor(3_000) { source.snapshot().phase == StandardSourceSessionPhase.Streaming }
+}
+
 private fun checkSilentPeerDoesNotBlockAuthenticatedPeer() {
-    val accepted = CountDownLatch(2)
     val activeVideo = CountDownLatch(1)
     val borrowedVideo = AtomicReference<ByteArray?>()
     val peers = CopyOnWriteArrayList<TcpPeer>()
-    val host = ReceiverSessionHost(testCaps, "Test Pad", "pad-peer")
+    val host = pairedHost()
     val videoPayload = byteArrayOf(0, 0, 0, 1, 0x65, 0x11)
     host.onVideo = { frame ->
         borrowedVideo.set(frame.payload)
         if (frame.payload.contentEquals(videoPayload) && frame.isKeyframe &&
-            frame.sourceFrameId == 77L && frame.streamEpoch == 9L) activeVideo.countDown()
-        false // latch observer borrows only; Session must release the decoded payload
+            frame.sourceFrameId > 0 && frame.streamEpoch == 9L) activeVideo.countDown()
+        false
     }
-    val harness = ListenerHarness { peer ->
-        peers += peer
-        host.accept(peer)
-        accepted.countDown()
-    }
+    val harness = ListenerHarness { peer -> peers += peer; host.accept(peer) }
     val silent = Socket("127.0.0.1", harness.port)
-    val legitimate = Socket("127.0.0.1", harness.port)
+    val source = pairedSource(harness.port, "mac-legit")
     try {
-        check(accepted.await(1, TimeUnit.SECONDS)) { "peers were not accepted" }
-        legitimate.getOutputStream().apply { write(helloFrame("mac-legit")); flush() }
-        val response = readControl(legitimate)
-        check(response.optString("type") == "hello_ack") { "legitimate peer did not receive hello_ack: $response" }
-        waitFor { host.activePeerId() == peers[1].id }
-        check(host.pendingIds() == listOf(peers[0].id)) { "silent peer should remain pending" }
+        waitFor { host.pendingIds().size == 1 }
+        source.start()
+        waitFor(5_000) { source.snapshot().phase == StandardSourceSessionPhase.Ready &&
+            host.activeBinding()?.inputPolicy == IntentV2InputPolicy.ViewOnly }
+        check(host.pendingIds() == listOf(peers[0].id))
         silent.close()
         waitFor { host.pendingIds().isEmpty() }
-        check(host.activePeerId() == peers[1].id) { "pending close released the active peer" }
-        val videoWithMeta = VideoFrameMeta.encode(VideoMetaFields(
-            isKeyframe = true, sourceFrameId = 77, accessUnitSeq = 11, streamEpoch = 9,
-        )) + videoPayload
-        legitimate.getOutputStream().apply {
-            write(FrameCodec.encode(Channel.VIDEO, 0, videoWithMeta)); flush()
-        }
-        check(activeVideo.await(1, TimeUnit.SECONDS)) { "pending close reset active media routing" }
+        check(host.activePeerId() == peers[1].id)
+        val generation = checkNotNull(host.activeBinding()).generation
+        check(!host.setInputEnabled(generation, true))
+        check(host.controlGeneration == 0L && host.inputGeneration == 0L)
+        check(!host.trySendInput(generation, Channel.INPUT.value, 0, byteArrayOf(1)))
+        check(!host.trySendInput(generation, Channel.CONTROL.value, 0,
+            checkNotNull(ControlEnvelopeNative.encodeText("local only"))))
+        sendAnchor(source)
+        check(activeVideo.await(2, TimeUnit.SECONDS))
         waitFor { borrowedVideo.get()?.all { it == 0.toByte() } == true }
     } finally {
         silent.close()
-        legitimate.close()
+        source.close()
         harness.close()
         host.dispose()
     }
 }
 
 private fun checkAuthenticationRaceAcknowledgesOneWinner() {
-    val accepted = CountDownLatch(2)
-    val peers = CopyOnWriteArrayList<TcpPeer>()
-    val host = ReceiverSessionHost(testCaps, "Test Pad", "pad-peer")
-    val harness = ListenerHarness { peer ->
-        peers += peer
-        host.accept(peer)
-        accepted.countDown()
-    }
-    val first = Socket("127.0.0.1", harness.port)
-    val second = Socket("127.0.0.1", harness.port)
+    val ready = AtomicInteger(0)
+    val host = pairedHost()
+    host.onAuthorized = { active, _ -> if (active) ready.incrementAndGet() }
+    val harness = ListenerHarness(host::accept)
+    val sources = listOf("mac-1", "mac-2").map { pairedSource(harness.port, it) }
     try {
-        check(accepted.await(1, TimeUnit.SECONDS)) { "race peers were not accepted" }
         val start = CountDownLatch(1)
-        val sent = CountDownLatch(2)
-        listOf(first to "mac-1", second to "mac-2").forEach { (socket, peerId) ->
-            thread(isDaemon = true) {
-                start.await()
-                socket.getOutputStream().apply { write(helloFrame(peerId)); flush() }
-                sent.countDown()
-            }
+        sources.forEach { source ->
+            thread(isDaemon = true) { start.await(); source.start() }
         }
         start.countDown()
-        check(sent.await(1, TimeUnit.SECONDS)) { "race hello writes stalled" }
-
-        val responses = listOf(readControl(first), readControl(second))
-        val ackCount = responses.count { it.optString("type") == "hello_ack" }
-        val busyCount = responses.count {
-            it.optString("type") == "error" && it.optString("message") == "session_busy"
+        waitFor(5_000) {
+            val phases = sources.map { it.snapshot().phase }
+            phases.count { it == StandardSourceSessionPhase.Ready } == 1 &&
+                phases.count { it == StandardSourceSessionPhase.Failed } == 1
         }
-        check(ackCount == 1) { "race produced $ackCount hello_ack frames: $responses" }
-        check(busyCount == 1) { "race produced $busyCount session_busy frames: $responses" }
-        check(host.activePeerId() in peers.map { it.id }) { "race did not retain one active owner" }
+        waitFor { host.pendingIds().isEmpty() }
+        check(ready.get() == 1 && host.activeBinding()?.activeOwnerCount == 1)
     } finally {
-        first.close()
-        second.close()
+        sources.forEach { it.close() }
+        harness.close()
+        host.dispose()
+    }
+}
+
+private fun checkWiredRejectsLegacyAndUnnegotiatedInput() {
+    val host = pairedHost()
+    val harness = ListenerHarness(host::accept)
+    try {
+        Socket("127.0.0.1", harness.port).use { socket ->
+            socket.getOutputStream().apply { write(helloFrame("unpaired-source")); flush() }
+            check(readControl(socket).optString("type") == "error")
+        }
+        waitFor { host.pendingIds().isEmpty() }
+        check(host.activePeerId() == -1 && !host.setInputEnabled(0, true))
+        val text = checkNotNull(ControlEnvelopeNative.encodeText("private"))
+        val reset = checkNotNull(InputOwnershipNative.nativeEncodeInputReset("right_alt"))
+        for (policy in listOf(null, IntentV2InputPolicy.ViewOnly, IntentV2InputPolicy.RequestControl)) {
+            check(!receiverApplicationFrameAllowed(policy, Channel.INPUT.value, byteArrayOf(1)))
+            check(!receiverApplicationFrameAllowed(policy, Channel.CONTROL.value, text))
+            check(!receiverApplicationFrameAllowed(policy, Channel.CONTROL.value, reset))
+        }
+        check(receiverApplicationFrameAllowed(IntentV2InputPolicy.RemoteControl, Channel.CONTROL.value, text))
+    } finally {
         harness.close()
         host.dispose()
     }
 }
 
 private fun checkWiredReceiverSealsApplicationInputAfterReady() {
-    val ready = CountDownLatch(1)
-    val written = CopyOnWriteArrayList<ByteArray>()
-    val host = ReceiverSessionHost(testCaps, "Test Pad", "pad-peer")
-    host.onPresentationFact = { fact ->
-        if (fact.type == 11) ready.countDown() // sessionReady
-    }
-    val peer = TcpPeer(
-        id = 9010,
-        origin = ListenerOrigin.Wired,
-        remoteAddress = "127.0.0.1",
-        socket = Socket(),
-        writeOverride = { bytes -> written += bytes.copyOf() },
-    )
-    host.accept(peer)
+    val host = pairedHost()
+    val harness = ListenerHarness(host::accept)
+    val events = CopyOnWriteArrayList<InputEvent>()
+    val resets = CopyOnWriteArrayList<String>()
+    val input = StandardSourceInputControlPort({ events += it; true }, { resets += it })
+    val source = pairedSource(harness.port, "wired-source", control = true, input = input)
+    val event = InputEvent(type = InputType.KEY_DOWN.value, timestampMs = 1, keyCode = 29)
+    val payload = InputCodec.encode(event)
     try {
-        val hello = helloFrame("wired-input-source")
-        try {
-            checkNotNull(peer.onBytes).invoke(hello)
-        } finally {
-            hello.fill(0)
-        }
-        check(ready.await(1, TimeUnit.SECONDS)) {
-            "wired trusted-local session did not reach Ready"
-        }
-
-        val input = InputCodec.encode(InputEvent(
-            type = InputType.KEY_DOWN.value,
-            timestampMs = 1,
-            keyCode = 29,
-        ))
-        try {
-            check(host.trySendToActive(Channel.INPUT.value, 0, input)) {
-                "wired ReceiverSessionHost rejected INPUT after Ready"
-            }
-            check(host.sendInputReset("right_alt")) {
-                "wired ReceiverSessionHost rejected input reset after Ready"
-            }
-            waitFor {
-                written.any { frameBytes ->
-                    val decoder = FrameDecoder()
-                    try {
-                        decoder.push(frameBytes).any { frame ->
-                            val matches = frame.channel == Channel.INPUT.value &&
-                                frame.payload.contentEquals(input)
-                            frame.payload.fill(0)
-                            matches
-                        }
-                    } finally {
-                        decoder.close()
-                    }
-                }
-            }
-        } finally {
-            input.fill(0)
-        }
+        source.start()
+        waitFor(5_000) { source.snapshot().phase == StandardSourceSessionPhase.Ready &&
+            host.controlGeneration > 0L }
+        val generation = host.controlGeneration
+        check(host.inputGeneration == 0L)
+        check(!host.setInputEnabled(generation + 1, true))
+        check(!host.trySendInput(generation, Channel.INPUT.value, 0, payload))
+        check(host.setInputEnabled(generation, true))
+        check(!host.trySendInput(generation + 1, Channel.INPUT.value, 0, payload))
+        sendAnchor(source)
+        check(host.trySendInput(generation, Channel.INPUT.value, 0, payload))
+        waitFor { events.singleOrNull()?.keyCode == event.keyCode }
+        check(host.setInputEnabled(generation, false))
+        check(!host.trySendInput(generation, Channel.INPUT.value, 0, payload))
+        check(host.sendInputReset(generation, "right_alt"))
+        waitFor { "right_alt" in resets }
+        source.close()
+        waitFor { host.activePeerId() == -1 }
+        check(!host.setInputEnabled(generation, true))
+        check(!host.sendInputReset(generation, "right_alt"))
     } finally {
+        payload.fill(0)
+        source.close()
+        harness.close()
         host.dispose()
-        peer.close()
-        written.forEach { it.fill(0) }
     }
 }
 

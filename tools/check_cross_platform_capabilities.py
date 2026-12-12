@@ -135,7 +135,6 @@ def validate(root: Path = ROOT, registry_path: Path = REGISTRY) -> None:
         "portable-core-or-wire",
         "shared-ui-behavior",
         "platform-effect",
-        "commercial-authorization",
         "release-evidence",
     }:
         raise ContractError("cross_platform_change_classes_invalid")

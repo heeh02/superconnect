@@ -1,38 +1,9 @@
 # iPadOS adapter and launch contract
 
-> Source audit baseline: `69c976be`, 2026-09-05. The Standard Xcode target contains the
-> foreground Receiver plus an iPadOS 27 system-picker Source, canonical Rust Auth/Record/session/
-> capability handling, VideoToolbox H.264 encode/decode and bounded presentation. Clean unsigned
-> iPhoneOS Release compilation passes. The repository still lacks an Apple Distribution IPA and
-> physical-device capture/presentation/latency evidence, so this is not a shipping claim.
-
-## Product and commercial boundary
-
-iPadOS joins the single `standard` product family. There is no Free/VIP target, local unlock or
-subscription. The Store shell cannot cast until StoreKit purchase/restore is validated by the
-license service and produces a signed `supporter` (CNY 28.00) or `all-device` (CNY 68.00) grant.
-Build scripts must not silently substitute nearby price points.
-
-Store receipts are local to their storefront and never grant directly. Cross-platform restoration
-requires the account, Store-server validation and signed-license backend tracked in the commercial
-launch plan. Service configuration and earlier email tests do not prove a Store purchase-to-casting run.
-
-The current source now includes a StoreKit 2 effect, a pure purchase/restore coordinator and a
-strict HTTPS Store-reference transport. It loads only the two configured non-consumables, supplies
-the server-issued `appAccountToken`, handles pending completion through `Transaction.updates`, calls
-`AppStore.sync()` only after an explicit Restore tap, and reconciles `currentEntitlements`. A
-StoreKit `.verified` value is submitted only as a transaction ID to `/v1/store/verify`; it never
-sets the runtime grant. The transaction is finished only after the Store-reference service accepts
-it, and the UI remains locked in `awaitingSignedGrant` until the canonical challenge/enroll/refresh
-device-proof exchange returns a Rust-verified SC-LICENSE token. The exchange owns a ThisDeviceOnly
-P-256 key, verifies the enrollment thumbprint, stores only a device-bound monotonic Keychain cache,
-and removes that cache on invalid token, wrong device or failed post-revocation refresh. The
-grant-change owner removes the locked view and starts the receiver only after successful Rust
-verification; grant loss first closes the session/listener/video pipeline and then restores the
-locked view. The
-checked-in app configuration is `PRODUCTION`, with a public trust key and HTTPS endpoints.
-Missing or invalid configuration and missing verified grants remain locked. Actual Store products,
-transactions and physical-device behavior require separate evidence.
+The default app offers a foreground receiver and a system-picker source on supported
+iPadOS versions. Both use the Rust session, authentication and record layers. Start capture
+only from an explicit local action. A signed distribution IPA and physical-device evidence
+are still required for release.
 
 ## Supported role order
 
@@ -79,8 +50,8 @@ contract; background continuity still requires physical-device validation. Prote
 UI and app-specific capture restrictions remain platform policy. No microphone/audio background
 mode is enabled by this video-only path.
 
-The system-picker Source is now part of the formal Xcode Sources phase and is exposed only to an
-AllDevice grant on iPadOS 27 or newer. Host tests prove canonical encrypted composition; signed-
+The system-picker Source is now part of the formal Xcode Sources phase and is available
+on iPadOS 27 or newer. Host tests prove canonical encrypted composition; signed-
 device capture, lifecycle and App Review evidence remain required before public availability.
 Public iPadOS APIs do not provide arbitrary system-wide remote input injection into other apps.
 Therefore iPad-as-source is initially view-only or uses controls inside the Superconnect app. Full
@@ -133,22 +104,9 @@ display measurement, never the renderer enqueue callback.
 
 ## App Store acceptance
 
-Before submission the project needs a selected full Xcode installation, Apple Developer membership,
-Paid Apps Agreement, banking/tax setup, permanent bundle IDs, distribution certificates and
-profiles, privacy/support URLs, local-network and capture purpose strings, screenshots and reviewer
-notes. Mainland-China availability also requires an explicit filing/qualification determination in
-App Store Connect; it must not be inferred from a successful TestFlight upload.
-The final archive must pass `xcodebuild archive`, export, signature/entitlement inspection and
-TestFlight installation. TestFlight does not exercise the paid App Store transaction; production
-availability is claimed only after both configured products can be purchased/restored as intended
-and installed by an external test account in the selected region.
-
-The product uses StoreKit one-time digital products. “Restore” reconciles current transactions with
-the license service; a local receipt, editable preference or StoreKit verification alone cannot
-grant access. The host fixture proves purchase, pending, cancellation, restore de-duplication,
-revocation update, server rejection and authentication-mutation behavior, but is not a Store
-sandbox or paid purchase result. A second Rust-generated cross-language fixture proves the iPad
-audience grant, device proof, enrollment, refresh, cache restore and cache-deletion paths.
+Verify the Apple distribution signature, provisioning profile, entitlements and installation.
+Recheck system capture approval, stop, foreground transitions and keychain continuity on a
+real device. Store availability requires independent installation and upgrade evidence.
 
 ## File transfer comes after casting
 

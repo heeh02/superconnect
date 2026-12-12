@@ -64,14 +64,6 @@ class MacReleaseManifestTests(unittest.TestCase):
                 "version": "1.0.0",
                 "build": "1",
             },
-            "commercial": {
-                "edition": "standard",
-                "storefront": "appgallery",
-                "salesModel": "paid-download",
-                "currency": "CNY",
-                "priceMinor": 600,
-                "listingId": "superconnect-cn-standard",
-            },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
                 "coreAbi": 1,
@@ -140,7 +132,7 @@ class MacReleaseManifestTests(unittest.TestCase):
         self.assertEqual("standard", artifact["edition"])
         self.assertEqual(["sender"], artifact["roles"])
         self.assertEqual(CAPABILITIES, artifact["capabilities"])
-        self.assertEqual(600, document["commercial"]["priceMinor"])
+        self.assertEqual(set(document), {"release", "artifacts", "compatibility"})
         self.assertRegex(artifact["file"], r"^artifacts/macos/superconnect-standard-[0-9a-f]{64}\.app$")
         bound = self.release_set / artifact["file"]
         self.assertEqual(hash_artifact(self.app), hash_artifact(bound))
@@ -158,13 +150,7 @@ class MacReleaseManifestTests(unittest.TestCase):
             self.bind(fixture=_ReleaseSourceFixture("1" * 40, clean=False))
         self.assertEqual("source-dirty", raised.exception.code)
 
-    def test_price_and_release_version_cannot_drift(self) -> None:
-        self.base["commercial"]["priceMinor"] = 500
-        self.write_base()
-        with self.assertRaises(Exception) as raised:
-            self.bind()
-        self.assertEqual("commercial", raised.exception.code)
-        self.base["commercial"]["priceMinor"] = 600
+    def test_release_version_cannot_drift(self) -> None:
         self.base["release"]["build"] = "2"
         self.write_base()
         with self.assertRaises(MacReleaseManifestError) as raised:

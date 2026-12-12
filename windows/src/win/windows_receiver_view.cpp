@@ -95,7 +95,6 @@ void WindowsReceiverView::paint(
     const ReceiverPresentationSnapshot& snapshot,
     const std::optional<ReceiverSessionInspectorEvidence>& inspectorEvidence,
     const WindowsProductComposition& composition,
-    bool receiverAuthorized,
     bool fullscreen,
     bool exitAffordanceVisible
 ) const {
@@ -105,12 +104,10 @@ void WindowsReceiverView::paint(
     const auto layout = receiver_window_layout(width, height, dpi, diagnosticsVisible_);
     const auto copy = receiver_presentation_copy(snapshot);
     const auto gui = project_windows_gui({
-        .activationState = EmailActivationState::locked,
         .receiverPhase = snapshot.phase,
         .wirelessState = snapshot.listenerReady
             ? WindowsWirelessSetupState::listening
             : WindowsWirelessSetupState::unavailable,
-        .receiverAuthorized = receiverAuthorized,
         .boundedPreviewAvailable = snapshot.shows_video(),
         .fullscreen = fullscreen,
         .pointerNearExitEdge = exitAffordanceVisible,

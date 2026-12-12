@@ -6,13 +6,11 @@ from __future__ import annotations
 import ipaddress
 import re
 from urllib.parse import urlsplit, urlunsplit
-from typing import Any
 
 
 BASE_PLACEHOLDER = "__SC_PUBLIC_BASE_URL__"
 EMAIL_PLACEHOLDER = "__SC_SUPPORT_EMAIL__"
-LICENSE_PLACEHOLDER = "__SC_LICENSE_SERVICE_ORIGIN__"
-PLACEHOLDERS = (BASE_PLACEHOLDER, EMAIL_PLACEHOLDER, LICENSE_PLACEHOLDER)
+PLACEHOLDERS = (BASE_PLACEHOLDER, EMAIL_PLACEHOLDER)
 EMAIL = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9._+-]{0,62}[A-Za-z0-9])?@"
     r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
@@ -61,15 +59,17 @@ def normalize_base_url(value: str) -> str:
     if (any(marker in raw for marker in PLACEHOLDERS) or not raw.isascii() or
             SECRET_TOKEN_RE.search(raw)):
         raise PublicationInputError("base-url")
-    parsed = urlsplit(raw)
+    if any(ord(c) < 33 or ord(c) == 127 for c in raw):
+        raise PublicationInputError("base-url")
     try:
+        parsed = urlsplit(raw)
         port = parsed.port
     except ValueError as error:
         raise PublicationInputError("base-url") from error
-    original_host = parsed.hostname or ""
-    host = original_host.lower()
-    if (parsed.scheme != "https" or not host or original_host != host or parsed.username or
-            parsed.password or parsed.query or parsed.fragment or port not in (None, 443)):
+    host = parsed.hostname or ""
+    if (parsed.scheme != "https" or not host or parsed.username is not None or
+            parsed.password is not None or "?" in raw or "#" in raw or
+            parsed.netloc.endswith(":") or port not in (None, 443)):
         raise PublicationInputError("base-url")
     try:
         address = ipaddress.ip_address(host)
@@ -109,22 +109,11 @@ def normalize_support_email(value: str) -> str:
     return raw
 
 
-def normalize_license_origin(value: str) -> str:
-    normalized = normalize_base_url(value)
-    parsed = urlsplit(normalized)
-    if parsed.path != "/":
-        raise PublicationInputError("license-origin")
-    return normalized[:-1]
-
-
-def publication_manifest(base: str, email: str, license_origin: str) -> dict[str, str]:
+def publication_manifest(base: str, email: str) -> dict[str, str]:
     return {
-        "accountDeletionUrl": base + "account/delete/",
         "baseUrl": base,
-        "licenseServiceOrigin": license_origin,
         "privacyUrl": base + "privacy/",
         "productUrl": base,
-        "refundPolicyUrl": base + "refunds/",
         "supportEmail": email,
         "supportUrl": base + "support/",
         "termsUrl": base + "terms/",
@@ -132,4 +121,4 @@ def publication_manifest(base: str, email: str, license_origin: str) -> dict[str
 
 
 def publication_fields() -> set[str]:
-    return set(publication_manifest("", "", ""))
+    return set(publication_manifest("", ""))

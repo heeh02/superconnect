@@ -16,8 +16,6 @@ TOOLCHAIN_LOCK="$REPOSITORY_ROOT/release/TOOLCHAINS.lock.json"
 print_usage() {
   print -- "usage: $0 [--edition standard] [--dist]"
   print -- "       SC_MAC_GUI_COMPOSITION=standard $0 [--dist]"
-  print -- "       SC_MAC_COMMERCIAL_RUNTIME_CONFIG_PATH=/abs/config.json $0"
-  print -- "       SC_MAC_COMMERCIAL_RUNTIME_SDK_PACKAGE_SET_ROOT=/abs/sdk/e682654 SC_MAC_COMMERCIAL_RUNTIME_SDK_SYMBOL_TOOL=/abs/llvm-nm $0"
   print -- "       SC_CODESIGN_ENTITLEMENTS=/abs/app.entitlements SC_MAC_PROVISIONING_PROFILE_PATH=/abs/profile $0"
 }
 
@@ -47,10 +45,6 @@ while (( $# > 0 )); do
       ;;
   esac
 done
-
-if (( DIST == 1 )) && [[ -z "${SC_MAC_COMMERCIAL_RUNTIME_CONFIG_PATH:-}" ]]; then
-  print -u2 -- 'mac_formal_runtime_config_required'; exit 1;
-fi
 
 if [[ -n "$CLI_EDITION" && -n "${SC_MAC_GUI_COMPOSITION:-}" &&
       "$CLI_EDITION" != "${SC_MAC_GUI_COMPOSITION:-}" ]]; then
@@ -105,29 +99,6 @@ fi
 if [[ "${APP:t}" != "$EXPECTED_APP_NAME.app" ]]; then
   echo "error: $GUI_COMPOSITION app path must end in $EXPECTED_APP_NAME.app: $APP" >&2
   exit 65
-fi
-
-# The selected SDK 1.3 successor is currently source-adoption input only. Formal distribution must
-# stop before inspecting signing identities, creating a keychain, compiling or assembling until a
-# separately reviewed authority replaces both explicit states below. The 1..4102444800 inspection
-# window is deliberately not treated as an approved deployment rotation schedule.
-if (( DIST == 1 )); then
-  /usr/bin/python3 - "$REPOSITORY_ROOT/commercial/sdk/config-successor-v2.json" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-try:
-    successor = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    status = successor["status"]
-    window_status = successor["verificationKeyWindow"]["status"]
-except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
-    raise SystemExit("mac_formal_runtime_release_authority_invalid")
-if status != "RELEASE_CONFIGURATION_APPROVED":
-    raise SystemExit("mac_formal_runtime_successor_not_release_approved")
-if window_status != "DEPLOYMENT_ROTATION_APPROVED":
-    raise SystemExit("mac_formal_runtime_key_window_not_release_approved")
-PY
 fi
 
 KEYCHAIN_MODE="${SC_KEYCHAIN_SHARING_MODE:-product-isolated}"
@@ -218,95 +189,13 @@ if (( DIST == 1 )); then
   }
 fi
 
-COMMERCIAL_LICENSE_CONFIG="${SC_MAC_COMMERCIAL_LICENSE_CONFIG_PATH:-app/commercial-license-config.json}"
-COMMERCIAL_RUNTIME_CONFIG="${SC_MAC_COMMERCIAL_RUNTIME_CONFIG_PATH:-}"
-if [[ -n "$COMMERCIAL_RUNTIME_CONFIG" ]]; then
-  [[ -f "$COMMERCIAL_RUNTIME_CONFIG" && ! -L "$COMMERCIAL_RUNTIME_CONFIG" ]] || {
-    print -u2 -- 'mac_runtime_config_input_must_be_regular'; exit 1;
-  }
-  /usr/bin/python3 - "$COMMERCIAL_RUNTIME_CONFIG" \
-    "$REPOSITORY_ROOT/commercial/sdk/config-successor-v2.json" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-try:
-    supplied = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    successor = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-    expected = next(
-        item["operatorConfigs"]["production"] for item in successor["directLicenseV2"]
-        if item["platform"] == "macos" and item["packageId"] == "apple-universal"
-    )
-except (OSError, UnicodeError, json.JSONDecodeError, KeyError, StopIteration, TypeError):
-    raise SystemExit("mac_runtime_config_successor_unavailable")
-if supplied != expected:
-    raise SystemExit("mac_runtime_config_not_selected_successor")
-PY
-fi
-if (( DIST == 1 )); then
-  [[ -n "$COMMERCIAL_RUNTIME_CONFIG" ]] || {
-    print -u2 -- 'mac_formal_runtime_config_required'; exit 1;
-  }
-  [[ -n "${SC_MAC_COMMERCIAL_LICENSE_CONFIG_PATH:-}" ]] || {
-    print -u2 -- 'mac_formal_production_commercial_config_required'; exit 1;
-  }
-  [[ -f "$COMMERCIAL_LICENSE_CONFIG" && ! -L "$COMMERCIAL_LICENSE_CONFIG" ]] || {
-    print -u2 -- 'mac_formal_production_commercial_config_must_be_regular'; exit 1;
-  }
-  /usr/bin/python3 - "$COMMERCIAL_LICENSE_CONFIG" \
-    "$REPOSITORY_ROOT/commercial/sdk/config-successor-v2.json" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-try:
-    document = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    successor = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-    runtime = next(
-        item["operatorConfigs"]["production"] for item in successor["directLicenseV2"]
-        if item["platform"] == "macos" and item["packageId"] == "apple-universal"
-    )
-    trust = runtime["licenseV2Trust"]
-    expected_key = {
-        "kid": trust["verificationKeys"][0]["keyId"],
-        "publicKeySEC1Base64URL": trust["verificationKeys"][0]["publicKeySec1Base64Url"],
-    }
-except (OSError, UnicodeError, json.JSONDecodeError, KeyError, StopIteration, TypeError, IndexError):
-    raise SystemExit("mac_formal_production_commercial_config_invalid")
-
-if not isinstance(document, dict) or document.get("contract") != \
-        "superconnect.mac-commercial-license-config.v1":
-    raise SystemExit("mac_formal_production_commercial_config_invalid")
-if document.get("environment") != "PRODUCTION":
-    raise SystemExit("mac_formal_production_commercial_config_not_production")
-if document.get("issuer") != trust["issuer"] or \
-        document.get("audience") != trust["audience"] or \
-        document.get("refreshUrl") != \
-            "https://commercial.geminihe.org/v1/tenants/superconnect/grants/refresh" or \
-        document.get("verificationKeys") != [expected_key] or \
-        "checkoutUrl" in document:
-    raise SystemExit("mac_formal_production_commercial_trust_mismatch")
-PY
-fi
-
 CORE_FFI_LIBRARY_PATH="${SC_MAC_CORE_FFI_LIBRARY_PATH:-$REPOSITORY_ROOT/.build/core-ffi/apple-universal/ffi-release}"
-COMMERCIAL_FFI_LIBRARY_PATH="${SC_MAC_COMMERCIAL_FFI_LIBRARY_PATH:-$REPOSITORY_ROOT/.build/commercial-ffi/apple-universal/ffi-release}"
 [[ -f "$CORE_FFI_LIBRARY_PATH/libsuperconnect_core.a" &&
    ! -L "$CORE_FFI_LIBRARY_PATH/libsuperconnect_core.a" ]] || {
   print -u2 -- "mac_core_ffi_archive_missing: $CORE_FFI_LIBRARY_PATH/libsuperconnect_core.a"
   exit 1
 }
-[[ -f "$COMMERCIAL_FFI_LIBRARY_PATH/libsuperconnect_commercial.a" &&
-   ! -L "$COMMERCIAL_FFI_LIBRARY_PATH/libsuperconnect_commercial.a" ]] || {
-  print -u2 -- "mac_commercial_ffi_archive_missing: $COMMERCIAL_FFI_LIBRARY_PATH/libsuperconnect_commercial.a"
-  exit 1
-}
-[[ -z "${SC_MAC_COMMERCIAL_RUNTIME_SDK_SOURCE:-}" ]] || {
-  print -u2 -- 'mac_runtime_sdk_source_build_forbidden: provide prebuilt library/include paths'
-  exit 1
-}
 export SC_MAC_CORE_FFI_LIBRARY_PATH="$CORE_FFI_LIBRARY_PATH"
-export SC_MAC_COMMERCIAL_FFI_LIBRARY_PATH="$COMMERCIAL_FFI_LIBRARY_PATH"
 
 if [[ "$SIGN_IDENTITY" == "$CN" ]]; then
   SIGN_KEYCHAIN="$KC"
@@ -339,90 +228,20 @@ MODULE_CACHE_ROOT="${SC_MAC_MODULE_CACHE_ROOT:-$REPOSITORY_ROOT/.build/apple-mod
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$MODULE_CACHE_ROOT/clang}"
 export SWIFTPM_MODULECACHE_OVERRIDE="${SWIFTPM_MODULECACHE_OVERRIDE:-$MODULE_CACHE_ROOT/swiftpm}"
 mkdir -p "$CLANG_MODULE_CACHE_PATH" "$SWIFTPM_MODULECACHE_OVERRIDE"
-RUNTIME_SDK_LIBRARY_PATH=""
-RUNTIME_SDK_INCLUDE_PATH=""
-RUNTIME_SDK_PACKAGE_SET_ROOT="${SC_MAC_COMMERCIAL_RUNTIME_SDK_PACKAGE_SET_ROOT:-}"
-RUNTIME_SDK_SYMBOL_TOOL="${SC_MAC_COMMERCIAL_RUNTIME_SDK_SYMBOL_TOOL:-}"
-RUNTIME_SDK_INSPECTION_RECEIPT="${SC_MAC_COMMERCIAL_RUNTIME_SDK_INSPECTION_RECEIPT:-$REPOSITORY_ROOT/.build/commercial-runtime-sdk/apple-universal-inspection.json}"
-RUNTIME_SDK_ROOT="${SC_MAC_COMMERCIAL_RUNTIME_SDK_OUTPUT:-$REPOSITORY_ROOT/.build/commercial-runtime-sdk/apple-universal}"
-if [[ -n "$RUNTIME_SDK_PACKAGE_SET_ROOT" ]]; then
-  [[ -d "$RUNTIME_SDK_PACKAGE_SET_ROOT" && ! -L "$RUNTIME_SDK_PACKAGE_SET_ROOT" ]] || {
-    print -u2 -- 'mac_runtime_sdk_package_set_root_invalid'; exit 1;
-  }
-  [[ -x "$RUNTIME_SDK_SYMBOL_TOOL" && ! -L "$RUNTIME_SDK_SYMBOL_TOOL" ]] || {
-    print -u2 -- 'mac_runtime_sdk_llvm_nm_required'; exit 1;
-  }
-  [[ -z "${SC_MAC_COMMERCIAL_RUNTIME_SDK_LIBRARY_PATH:-}" &&
-     -z "${SC_MAC_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH:-}" &&
-     -z "${SC_MAC_COMMERCIAL_RUNTIME_SDK_OUTPUT:-}" ]] || {
-    print -u2 -- 'mac_runtime_sdk_package_set_conflicts_with_manual_paths'; exit 1;
-  }
-  mkdir -p "${RUNTIME_SDK_INSPECTION_RECEIPT:h}"
-  "$REPOSITORY_ROOT/tools/check-commercial-runtime-sdk-package.sh" \
-    "$RUNTIME_SDK_PACKAGE_SET_ROOT" --package-id apple-universal \
-    --symbol-tool "$RUNTIME_SDK_SYMBOL_TOOL" \
-    --receipt "$RUNTIME_SDK_INSPECTION_RECEIPT"
-  RUNTIME_SDK_ROOT="$RUNTIME_SDK_PACKAGE_SET_ROOT/apple-universal"
-  RUNTIME_SDK_LIBRARY_PATH="$RUNTIME_SDK_ROOT/lib"
-  RUNTIME_SDK_INCLUDE_PATH="$RUNTIME_SDK_ROOT/include"
-elif [[ -n "${SC_MAC_COMMERCIAL_RUNTIME_SDK_LIBRARY_PATH:-}" ||
-        -n "${SC_MAC_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH:-}" ]]; then
-  [[ -n "${SC_MAC_COMMERCIAL_RUNTIME_SDK_LIBRARY_PATH:-}" &&
-     -n "${SC_MAC_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH:-}" ]] || {
-    print -u2 -- 'mac_runtime_sdk_library_and_include_required'; exit 1;
-  }
-  RUNTIME_SDK_LIBRARY_PATH="$SC_MAC_COMMERCIAL_RUNTIME_SDK_LIBRARY_PATH"
-  RUNTIME_SDK_INCLUDE_PATH="$SC_MAC_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH"
-elif [[ -f "$RUNTIME_SDK_ROOT/lib/libcommercial_sdk_ffi.a" ]]; then
-  RUNTIME_SDK_LIBRARY_PATH="$RUNTIME_SDK_ROOT/lib"
-  RUNTIME_SDK_INCLUDE_PATH="$RUNTIME_SDK_ROOT/include"
-fi
-
-if [[ -n "$COMMERCIAL_RUNTIME_CONFIG" && -z "$RUNTIME_SDK_PACKAGE_SET_ROOT" ]]; then
-  print -u2 -- 'mac_runtime_config_requires_inspected_sdk_package'; exit 1
-fi
-
-if [[ -n "$RUNTIME_SDK_LIBRARY_PATH" ]]; then
-  [[ -n "$COMMERCIAL_RUNTIME_CONFIG" ]] || {
-    print -u2 -- 'mac_runtime_sdk_requires_runtime_config'; exit 1;
-  }
-  RUNTIME_SDK_ARCHIVE="$RUNTIME_SDK_LIBRARY_PATH/libcommercial_sdk_ffi.a"
-  [[ -f "$RUNTIME_SDK_ARCHIVE" && ! -L "$RUNTIME_SDK_ARCHIVE" ]] || {
-    print -u2 -- 'mac_runtime_sdk_archive_missing'; exit 1;
-  }
-  [[ -f "$RUNTIME_SDK_INCLUDE_PATH/commercial_sdk.h" &&
-     -f "$RUNTIME_SDK_LIBRARY_PATH/../build.json" ]] || {
-    print -u2 -- 'mac_runtime_sdk_metadata_missing'; exit 1;
-  }
-  RUNTIME_SDK_ARCHS="$(lipo -archs "$RUNTIME_SDK_ARCHIVE" 2>/dev/null || true)"
-  [[ "$RUNTIME_SDK_ARCHS" == *arm64* && "$RUNTIME_SDK_ARCHS" == *x86_64* ]] || {
-    print -u2 -- 'mac_runtime_sdk_universal_required'; exit 1;
-  }
-  export SC_MAC_COMMERCIAL_RUNTIME_SDK_LIBRARY_PATH="$RUNTIME_SDK_LIBRARY_PATH"
-  export SC_MAC_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH="$RUNTIME_SDK_INCLUDE_PATH"
-  echo "▸ using universal commercial runtime SDK ($RUNTIME_SDK_ARCHS)"
-else
-  unset SC_MAC_COMMERCIAL_RUNTIME_SDK_LIBRARY_PATH
-  unset SC_MAC_COMMERCIAL_RUNTIME_SDK_INCLUDE_PATH
-  if [[ -n "$COMMERCIAL_RUNTIME_CONFIG" ]]; then
-    print -u2 -- 'mac_runtime_config_requires_runtime_sdk'; exit 1;
-  fi
-  echo "▸ no universal commercial runtime SDK selected; commercial composition remains locked"
-fi
 SC_MAC_GUI_COMPOSITION="$GUI_COMPOSITION" \
   "$REPOSITORY_ROOT/tools/with-apple-toolchain.sh" xcrun swift build --disable-sandbox \
     -c release --arch arm64 --arch x86_64 --product "$GUI_PRODUCT" \
     "${DEBUG_INFO_ARGS[@]}"
-if [[ -n "$RUNTIME_SDK_LIBRARY_PATH" ]]; then
+if (( DIST == 1 )) || [[ -n "$PROVISIONING_PROFILE" ]]; then
   [[ "$SIGNING_MODE" == apple-team ]] || {
-    print -u2 -- 'mac_runtime_sdk_requires_apple_team_signature'; exit 1;
+    print -u2 -- 'mac_provisioned_build_requires_apple_team_signature'; exit 1;
   }
   [[ -n "$SIGN_ENTITLEMENTS" && -f "$SIGN_ENTITLEMENTS" && ! -L "$SIGN_ENTITLEMENTS" ]] || {
-    print -u2 -- 'mac_runtime_sdk_requires_product_keychain_entitlements'; exit 1;
+    print -u2 -- 'mac_provisioned_build_requires_product_keychain_entitlements'; exit 1;
   }
   [[ -n "$PROVISIONING_PROFILE" && -f "$PROVISIONING_PROFILE" &&
      ! -L "$PROVISIONING_PROFILE" ]] || {
-    print -u2 -- 'mac_runtime_sdk_requires_provisioning_profile'; exit 1;
+    print -u2 -- 'mac_provisioned_build_requires_provisioning_profile'; exit 1;
   }
   /usr/bin/security cms -D -i "$PROVISIONING_PROFILE" 2>/dev/null | \
     /usr/bin/python3 "$REPOSITORY_ROOT/tools/check-mac-runtime-signing.py" \
@@ -446,15 +265,7 @@ PRODUCT_BINARY=".build/apple/Products/Release/$GUI_PRODUCT"
 cp "$PRODUCT_BINARY" "$APP/Contents/MacOS/$EXECUTABLE_NAME"
 echo "▸ app binary archs: $(lipo -archs "$APP/Contents/MacOS/$EXECUTABLE_NAME" 2>/dev/null || echo '?')"
 cp app/Info.plist "$APP/Contents/Info.plist"
-[[ -f "$COMMERCIAL_LICENSE_CONFIG" ]] || {
-  echo "error: commercial license config missing: $COMMERCIAL_LICENSE_CONFIG" >&2
-  exit 1
-}
-cp "$COMMERCIAL_LICENSE_CONFIG" "$APP/Contents/Resources/commercial-license-config.json"
-if [[ -n "$COMMERCIAL_RUNTIME_CONFIG" ]]; then
-  cp "$COMMERCIAL_RUNTIME_CONFIG" "$APP/Contents/Resources/commercial-runtime-config.json"
-fi
-if [[ -n "$RUNTIME_SDK_LIBRARY_PATH" ]]; then
+if (( DIST == 1 )) || [[ -n "$PROVISIONING_PROFILE" ]]; then
   cp "$PROVISIONING_PROFILE" "$APP/Contents/embedded.provisionprofile"
 fi
 plutil -replace CFBundleName -string "$APP_NAME" "$APP/Contents/Info.plist"
@@ -584,7 +395,7 @@ else
 fi
 
 # --deep signs the bundled hdc/adb + libusb too. Shared mode receives its explicit group-bearing
-# entitlements; Runtime-enabled product-isolated builds receive only their profile-authorized
+# entitlements; provisioned product-isolated builds receive only their profile-authorized
 # app/team identity so the Data Protection Keychain remains private to this product.
 SIGN_ARGS=(--force --deep --sign "$SIGN_IDENTITY")
 [[ -n "$SIGN_KEYCHAIN" ]] && SIGN_ARGS+=(--keychain "$SIGN_KEYCHAIN")

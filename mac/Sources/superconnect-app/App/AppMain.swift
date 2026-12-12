@@ -3,7 +3,6 @@ import SwiftUI
 import Combine
 import Darwin
 import SuperconnectAppStandardComposition
-import SuperconnectBaselineEntitlement
 import SuperconnectCoreFFI
 import SuperconnectPrivateMirrorPrimary
 import SuperconnectPrivateUdp
@@ -67,8 +66,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
     private var bag = Set<AnyCancellable>()
     private var wakeObserver: NSObjectProtocol?
-    private var applicationActiveObserver: NSObjectProtocol?
-    private var pendingCheckoutURLs = [URL]()
     private let shutdownCoordinator = AppShutdownCoordinator(totalDeadline: 1.5)
     private let opticalEvidenceSessionLease: MacOpticalEvidenceSessionLease?
     #if SC_MAC_PRIVATE_RECEIVER
@@ -82,27 +79,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         env = AppEnvironment(opticalEvidenceSessionLease: opticalEvidenceSessionLease)
-        applicationActiveObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification,
-            object: NSApp,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.env?.commercialRuntimeDidBecomeActive()
-            }
-        }
         buildMainMenu()
 
         // Main window hosting the unified dashboard.
         #if !SC_MAC_PRIVATE_RECEIVER
-        let dashboard = DashboardView(
-            vm: env.viewModel,
-            commercialAccess: env.commercialAccessViewModel
-        )
+        let dashboard = DashboardView(vm: env.viewModel)
         #else
         let dashboard = DashboardView(
             vm: env.viewModel,
-            commercialAccess: env.commercialAccessViewModel,
             receiverModel: env.receiverViewModel,
             receiverMirrorPresenter: env.receiverMirrorPresenter
         )
@@ -111,15 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let win = NSWindow(contentViewController: content)
         win.title = AppWindowTitle.resolve(infoDictionary: Bundle.main.infoDictionary)
         win.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-        #if SC_INTERNAL_ROOT_TEST_ACCESS
-        // The root app now keeps the product home at desktop size. The phone stream owns a
-        // separate mirror window so the main navigation never shrinks to the stream's portrait ratio.
         win.setContentSize(NSSize(width: 960, height: 680))
         win.minSize = NSSize(width: 720, height: 520)
-        #else
-        win.setContentSize(NSSize(width: 960, height: 680))
-        win.minSize = NSSize(width: 720, height: 520)
-        #endif
         win.center()
         win.setFrameAutosaveName("SuperconnectMain")
         win.isReleasedWhenClosed = false
@@ -166,25 +143,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.updateStatusItem(connected: sourceConnected || receiverConnected)
         }
         .store(in: &bag)
-        // No receiver capability exists until a verified legacy/internal all-device grant is
-        // projected here. A downgrade tears down both the path observer and listener; upgrading
-        // may rebuild a stopped service through AppEnvironment. Signed-v2 incoming directions stay
-        // closed until the receiver has a trustworthy source-platform binding.
-        env.entitlements.publisher
-            .receive(on: RunLoop.main)
-            .sink { [weak self] entitlements in
-                self?.reconcileReceiverAccess(entitlements)
-            }
-            .store(in: &bag)
+        env.startPrivateReceiver()
         env.receiverViewModel.$lifecycle
             .receive(on: RunLoop.main)
             .sink { [weak self] lifecycle in
                 guard let self else { return }
                 if lifecycle == .running {
                     self.startReceiverNetworkObserverIfNeeded()
-                } else if lifecycle == .stopped,
-                          self.env.entitlements.current.receiverRoleAuthorized {
-                    self.env.startPrivateReceiver()
                 }
             }
             .store(in: &bag)
@@ -200,32 +165,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 self?.env.coordinator.reconnectAllForWake()
             }
-        }
-
-        if !pendingCheckoutURLs.isEmpty {
-            let urls = pendingCheckoutURLs
-            pendingCheckoutURLs.removeAll(keepingCapacity: false)
-            consumeCheckoutURLs(urls)
-        }
-    }
-
-    /// AppKit delivers URL-scheme returns through the application delegate. Hop to the main actor
-    /// before handing the untrusted URL to the commercial owner; the owner parses it and performs
-    /// the existing account-session, server-verification and device-proof exchange.
-    func application(_ application: NSApplication, open urls: [URL]) {
-        Task { @MainActor [weak self] in
-            self?.consumeCheckoutURLs(urls)
-        }
-    }
-
-    @MainActor
-    private func consumeCheckoutURLs(_ urls: [URL]) {
-        guard env != nil else {
-            pendingCheckoutURLs.append(contentsOf: urls)
-            return
-        }
-        for url in urls {
-            env.commercialAccessViewModel.consumeCheckoutCallback(url)
         }
     }
 
@@ -263,18 +202,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
                     self.wakeObserver = nil
                 }
-                if let applicationActiveObserver {
-                    NotificationCenter.default.removeObserver(applicationActiveObserver)
-                    self.applicationActiveObserver = nil
-                }
                 bag.removeAll()
         #if SC_MAC_PRIVATE_RECEIVER
                 receiverNetworkObserver?.stop()
                 receiverNetworkObserver = nil
                 receiverWirelessAdapter = nil
         #endif
-                env.commercialAccessViewModel.shutdown()
-                env.shutdownCommercialRuntime()
                 env.store.stop()
             },
             takeDeferredWork: { [self] in
@@ -303,19 +236,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if SC_MAC_PRIVATE_RECEIVER
-    @MainActor
-    private func reconcileReceiverAccess(_ entitlements: Entitlements) {
-        guard entitlements.receiverRoleAuthorized else {
-            receiverNetworkObserver?.stop()
-            receiverNetworkObserver = nil
-            receiverWirelessAdapter = nil
-            env.stopPrivateReceiver()
-            return
-        }
-        env.startPrivateReceiver()
-        startReceiverNetworkObserverIfNeeded()
-    }
-
     @MainActor
     private func startReceiverNetworkObserverIfNeeded() {
         guard receiverNetworkObserver == nil,

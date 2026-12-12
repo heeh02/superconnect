@@ -1,8 +1,7 @@
 /**
- * PairingStore — durable, visible and revocable peer state for WIRELESS SC-AUTH. SecretStore owns
+ * PairingStore — durable, visible and revocable peer state for wired and LAN sessions.
  * the cryptographic credential, but a secret is accepted only with a matching durable visible record;
- * pending/cleanup records fail closed and remain removable in the UI. Wired localhost clients never
- * reach this gate. Part of the isolated services/wireless/ module.
+ * pending/cleanup records fail closed and remain removable in the UI.
  */
 import preferences from '@ohos.data.preferences';
 import hilog from '@ohos.hilog';

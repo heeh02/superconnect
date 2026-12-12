@@ -29,7 +29,6 @@ class CloudflareStaticDeploymentTests(unittest.TestCase):
             self.pack,
             "https://superconnect.geminihe.org/",
             "support@superconnect.geminihe.org",
-            "https://commercial.geminihe.org",
         )
 
     def tearDown(self) -> None:
@@ -56,6 +55,17 @@ class CloudflareStaticDeploymentTests(unittest.TestCase):
         (headers / "_headers").write_text("/*\n", encoding="utf-8")
         with self.assertRaisesRegex(DeploymentError, "deployment:headers-drift"):
             validate_deployment(headers, self.pack)
+
+    def test_extra_directory_and_symlink_are_rejected(self) -> None:
+        deployment = self.root / "exact"
+        generate(self.pack, deployment)
+        (deployment / "unexpected").mkdir()
+        with self.assertRaisesRegex(DeploymentError, "deployment:exact-set"):
+            validate_deployment(deployment, self.pack)
+        (deployment / "unexpected").rmdir()
+        (deployment / "redirect").symlink_to(self.pack)
+        with self.assertRaisesRegex(DeploymentError, "deployment:exact-set"):
+            validate_deployment(deployment, self.pack)
 
     def test_existing_output_is_not_replaced(self) -> None:
         output = self.root / "existing"

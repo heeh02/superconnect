@@ -65,13 +65,6 @@ class IPadReleaseManifestV3Tests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.release_set = self.root / "release-set"
         self.release_set.mkdir()
-        self.authority = json.loads(
-            (ROOT / "architecture/commercial-offerings-v1.json").read_text(encoding="utf-8")
-        )
-        for product in self.authority["plannedStoreProducts"]:
-            product["pricePointStatus"] = "VERIFIED"
-            product["supporterPriceObservationSha256"] = "b" * 64
-            product["allDevicePriceObservationSha256"] = "c" * 64
         self.empty = self.release_set / "empty-v3.json"
         self.empty.write_text(json.dumps({
             "release": {
@@ -81,20 +74,6 @@ class IPadReleaseManifestV3Tests(unittest.TestCase):
                 "createdAtUtc": "2026-08-27T00:00:00Z",
                 "version": "1.0.0",
                 "build": "1",
-            },
-            "commercial": {
-                "contractId": "SC-COMMERCIAL-OFFERINGS-v1",
-                "edition": "standard",
-                "storefront": "app-store",
-                "platform": "ipados",
-                "offerId": "supporter-6",
-                "grant": "supporter",
-                "salesModel": "one-time-digital-grant",
-                "currency": "CNY",
-                "priceMinor": 2800,
-                "priceObservationSha256": "b" * 64,
-                "productId": "com.superconnect.commercial.supporter6.v1",
-                "listingId": "superconnect-cn-ipados",
             },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
@@ -118,7 +97,6 @@ class IPadReleaseManifestV3Tests(unittest.TestCase):
             self.mac,
             self.mac_base,
             FakeMacVerifier(),
-            commercial_authority=self.authority,
             _source_fixture=_ReleaseSourceFixture("4" * 40),
         )
         self.ipa = self.root / "SuperconnectIPad.ipa"
@@ -128,13 +106,12 @@ class IPadReleaseManifestV3Tests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def bind(self, verifier=None, authority=None):
+    def bind(self, verifier=None):
         return bind_ipados_release_manifest_v3(
             self.mac_base,
             self.ipa,
             self.output,
             FakeIPadVerifier() if verifier is None else verifier,
-            commercial_authority=self.authority if authority is None else authority,
             _source_fixture=_ReleaseSourceFixture("4" * 40),
         )
 
@@ -162,13 +139,14 @@ class IPadReleaseManifestV3Tests(unittest.TestCase):
         self.assertEqual(3, len(verifier.calls))
         self.assertIn("release-manifest-v3-created", message)
 
-    def test_real_unverified_price_blocks_ipados_binding(self) -> None:
-        current = json.loads(
-            (ROOT / "architecture/commercial-offerings-v1.json").read_text(encoding="utf-8")
-        )
+    def test_unknown_base_field_rejected_before_binding(self) -> None:
+        draft = json.loads(self.mac_base.read_text(encoding="utf-8"))
+        draft["unexpected"] = {}
+        self.mac_base.write_text(json.dumps(draft), encoding="utf-8")
         with self.assertRaises(ReleaseManifestError) as raised:
-            self.bind(authority=current)
-        self.assertEqual("store-price-unverified", raised.exception.code)
+            self.bind()
+        self.assertEqual("base-draft", raised.exception.code)
+        self.assertFalse(self.output.exists())
 
     def test_mutated_bound_ipa_and_signer_drift_roll_back(self) -> None:
         for verifier in (FakeIPadVerifier(mutate_bound=True), FakeIPadVerifier(signer_drift=True)):

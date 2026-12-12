@@ -72,7 +72,6 @@ export struct SourceSharePanel {
   environment: AppEnvironment | null = null;
   @Prop sourceState: string = 'idle';
   @Prop sourceDetail: string = '';
-  @Prop allDeviceAuthorized: boolean = false;
   onLog?: (message: string) => void;
   @State private active: boolean = false;
   @State private addressError: string = '';
@@ -96,11 +95,6 @@ export struct SourceSharePanel {
   }
 
   build(): void {
-    if (this.allDeviceAuthorized) { this.panelContent(); }
-  }
-
-  @Builder
-  private panelContent() {
     Column({ space: 10 }) {
       Text('本机 → 接收设备').fontSize(20).fontWeight(FontWeight.Bold)
         .fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
@@ -143,7 +137,6 @@ export struct SourceSharePanel {
   }
 
   private start(): void {
-    if (!this.allDeviceAuthorized) { return; }
     if (!this.validateEndpoint()) {
       focusControl.requestFocus(this.addressError !== '' ? 'source-address' : 'source-port');
       return;

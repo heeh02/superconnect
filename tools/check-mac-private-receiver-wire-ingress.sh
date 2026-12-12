@@ -31,7 +31,7 @@ rg -Fq 'private var decoder: FrameDecoder?' "$SOURCE/ReceiverWireIngressDecoder.
     exit 1
 }
 for call in 'VideoFrameMeta.hasMagic' 'VideoFrameMeta.parse'; do
-    rg -Fq "$call" "$SOURCE/ReceiverWireIngressDecoder.swift" || {
+    rg -Fq "$call" "$SOURCE/ReceiverWireIngressModels.swift" || {
         printf 'mac_private_receiver_wire_ingress_video_meta_abi_missing: %s\n' "$call" >&2
         exit 1
     }
@@ -53,10 +53,10 @@ rg -Fq 'releaseWireIngressOwned(client)' \
 }
 rg -Fq '@_cdecl("sc_mac_private_receiver_wire_ingress_marker")' \
     "$SOURCE/CompositionMarker.swift" || {
-    printf 'mac_private_receiver_wire_ingress_paid_marker_missing\n' >&2
+    printf 'mac_private_receiver_wire_ingress_marker_missing\n' >&2
     exit 1
 }
-printf 'ok: Mac paid receiver wire ingress is owner-scoped and transport-only\n'
+printf 'ok: Mac receiver wire ingress is owner-scoped and transport-only\n'
 printf 'ok: FrameDecoder and VideoFrameMeta remain the active Rust wire boundaries\n'
 
 if [[ "$MODE" == "full" ]]; then

@@ -1,28 +1,18 @@
 # Superconnect architecture
 
-This document is the current code and product boundary. Historical Free/VIP build graphs are not
-architecture contracts. Approved interface proposals, current work allocation and evidence-qualified
-API adoption live in [PROPOSAL.md](PROPOSAL.md); this document describes the implemented architecture,
-not a second task board. Current execution and the single-platform ownership model follow
-[PROJECT_MANAGEMENT_PLAN.md](PROJECT_MANAGEMENT_PLAN.md). Platform activation and deferral follow
-PROPOSAL, including the scoped Windows–WSL development goal; source availability is not release
-availability. Paid ¥28/¥68/¥666 policy and
-the 2026-09-23 FOSS-P1 free-preview exception are in `docs/MONETIZATION.md`;
-the payment owner migrates `architecture/commercial-offerings-v1.json` and its consumers. Commercial
-prices and provider selection remain outside the portable protocol and runtime.
+The public implementation is free for every supported direction. `standard` remains the
+default package identity. Platform support is determined by the operating system, negotiated
+session policy and current user consent. See [source scope](SOURCE.md).
 
-## 1. One Standard product
-
-The implemented paid product graph is `standard`; the bounded FOSS-P1 composition is approved for
-implementation in PROPOSAL, not claimed implemented by the table below:
+## 1. Applications
 
 | Artifact | Identity | Implemented role | Included capabilities |
 |---|---|---|---|
-| macOS `Superconnect.app` | `com.superconnect.mac` | receiver/source | authenticated records, TCP/UDP source, input return and all-device reverse sink |
+| macOS `Superconnect.app` | `com.superconnect.mac` | receiver/source | authenticated records, TCP/UDP source, input return and reverse sink |
 | HarmonyOS `superconnect-standard` | `com.superconnect.pad` | receiver/source | authenticated records, TCP/UDP receiver and consented TCP screen source |
 | Android `superconnect-standard` | `com.superconnect.receiver` | receiver/source | TCP receiver and explicit-consent MediaProjection source |
 | iPadOS `SuperconnectIPad` | `com.superconnect.ipad` | receiver/source | Network.framework receiver plus iPadOS 27 system-picker screen source |
-| Windows `superconnect.exe` | Partner Center identity pending | receiver/source | TCP receiver, authorized input return and all-device view-only monitor source |
+| Windows `superconnect.exe` | Partner Center identity pending | receiver/source | TCP receiver, authorized input return and view-only monitor source |
 
 This table records implemented product roles, not completed release acceptance. Superconnect's
 long-term product direction is for supported Mac, Windows, Android, HarmonyOS and iPadOS devices to
@@ -30,22 +20,6 @@ participate as sources or receivers wherever public operating-system APIs allow 
 decode, render and input effects. A direction is not release-ready until its native adapter,
 signed artifact and physical-device evidence are complete. Early release subsets follow the current
 PROPOSAL/FORMAL_LAUNCH_PLAN rather than the historical Mac-to-HarmonyOS-only launch baseline.
-
-Store and direct-download builds share that `standard` family. Mac/Windows direct distribution
-does not depend on Mac App Store/Microsoft Store launch; Android supports distinct Store/direct
-purchase composition. Installation is a zero-capability acquisition state, not a Free edition.
-A verified one-time ¥28 grant authorizes macOS/Windows sources to HarmonyOS/Android receivers;
-a verified one-time ¥68 grant inherits them and permits the active four-platform bidirectional scope.
-The complete direction and migration policy is in MONETIZATION section 2. Only directions with signed-device proof may
-be advertised as release-ready. ¥666 is a separate
-requirement-review service and never an in-app capability. Price, purchase and account state do not
-enter the core, session protocol, peer capability exchange or platform OS capability facts. The Mac
-companion consumes only a signed commercial grant at its composition root and contains no local
-self-grant.
-
-The repository remains MIT-licensed and can be self-built. FOSS-P1 is a separate explicit maintainer
-release decision, not a consequence of MIT licensing or a new Store SKU. Reuse shared modules;
-do not weaken or duplicate the portable secure-session implementation to provide it.
 
 All five platforms have Source and Receiver implementations in their product graphs, with iPadOS
 Source requiring the supported OS version. The capability matrix derives candidate directions,
@@ -56,8 +30,8 @@ bound each direction. Historical host/product-pair fixtures are not a formal lau
 
 The opt-in Windows Linux-development executable has its own identity, settings and credential
 namespace. It reuses native Windows capture, Media Foundation and D3D effects with an honest
-Windows peer identity and a view-only mirror profile; it does not grant Standard or impersonate
-the Mac-peer product. The Linux development application uses the existing Core Rust API for
+Windows peer identity and a view-only mirror profile. The Linux development application uses
+the existing Core Rust API for
 authentication, records, session/admission and capability negotiation. Native effects are explicit
 X11 window capture, FFmpeg H.264 and WSLg window painting. Its identity and credentials are
 ephemeral for one process; the scoped recovery boundary is in PROPOSAL.
@@ -162,23 +136,18 @@ contracts. It forces every shared change to account for all five maintained plat
 implementation, host verification, current-SHA device verification, signed-device verification and
 Store verification as distinct claims. It indexes authorities; it does not duplicate their logic.
 
-## 3. Mac sender and all-device receiver
+## 3. Mac sender and receiver
 
 The only SwiftPM product graph used for the formal app is `superconnect-app-standard`. It links:
 
 - `SuperconnectCore` and `SuperconnectCoreFFI`;
 - `SuperconnectProducer` and `SuperconnectMacPlatform`;
-- `SuperconnectBaselineEntitlement`, the composition-root seam that will project only verified
-  `supporter` or `all-device` grants into generic local product capabilities;
-- `SuperconnectPrivateMirrorPrimary` and `SuperconnectPrivateUdp`, which are product capabilities,
-  not paid overlays or hidden tiers;
-- `SuperconnectPrivateReverseSink`, the canonical secure receiver and bounded preview path exposed
-  only by a verified all-device grant;
+- `SuperconnectPrivateMirrorPrimary` and `SuperconnectPrivateUdp` for display and media effects,
+- `SuperconnectPrivateReverseSink` for secure receiving and preview,
 - `SuperconnectAppStandardComposition` and the Standard app target.
 
 The Mac receiver/reverse-sink is now part of the Standard dependency closure and product link map.
-It uses the same signed commercial composition root as the sender: a Supporter grant keeps the Mac
-source-only, while an all-device grant may start the receiver listener and preview. Host fixtures
+Either role can be selected without an online account. Host fixtures
 prove the canonical encrypted receiver data path, Bonjour publication and fullscreen edge-exit
 interaction. Signed artifacts and physical Android-to-Mac evidence remain open; those release
 claims must stay pending until their own gates execute.
@@ -218,10 +187,10 @@ reimplement crypto or activation policy. `SessionHandshakeDriver`, `Session`, th
 and UDP video receiver route authenticated bytes through `CoreSecureConnectionRuntime` before
 parsing or effect dispatch. The direct component Record NAPI is excluded from the product graph.
 
-The AllDevice-only Source uses the public system capture prompt, native H.264 encoder and TCP
+The Source uses the public system capture prompt, native H.264 encoder and TCP
 initiator. Video configuration completes before media starts; encoded access units are sealed by
 the canonical secure connection on a bounded asynchronous path before the ordered writer sends
-them. Supporter and unauthenticated states cannot expose the Source entry. Host HAP compilation is
+them. First-time peers must complete pairing. Host HAP compilation is
 an ArkTS/native composition check, while signing, AppGallery review and physical-device capture
 remain separate evidence.
 
@@ -272,10 +241,10 @@ completion. Timeout, socket replacement, send failure and server stop all fail c
 gate proves source/host behavior, `SCR1` ciphertext and plaintext-downgrade rejection. Native MSVC
 builds and headless fixtures are distinct from signed EXE/MSIX and final Windows device acceptance.
 
-The Standard Source profile is MIRROR / TCP / VIEW_ONLY / WINDOWED / RELIABLE / DIRECT. A verified
-all-device grant and the current commercial fence expose display selection and Share/Stop controls.
+The Standard Source profile is MIRROR / TCP / VIEW_ONLY / WINDOWED / RELIABLE / DIRECT.
+Display selection and Share/Stop live in the normal device hub.
 The composition drains the Receiver before starting Source and waits for Source to become idle
-before restarting the Receiver. Supporter and locked states cannot start Source.
+before restarting the Receiver.
 
 `SourceSession` adapts the canonical Rust initiator, Record owner and capability-intent v2 reducer.
 An actual `video_config` writer completion precedes capture/encode startup. Windows.Graphics.Capture
@@ -302,7 +271,7 @@ idempotent byte overwrite. iPadOS is included in the global 500-line production-
 typecheck/runtime/Xcode integration can establish source and unsigned composition only; signed IPA,
 App Store profile and final iPad device evidence remain unexecuted release gates.
 
-On iPadOS 27 or newer, an AllDevice grant may expose the explicit Source entry. The system
+On iPadOS 27 or newer, the user can choose to share their screen. The system
 `SCContentSharingPicker` supplies the selected content, VideoToolbox emits H.264, and the initiator
 uses the same canonical Auth -> Record -> capability -> Ready composition as the other sources.
 The Source is view-only. `SCContentSharingPicker.present()` requests user-approved full-display
@@ -373,58 +342,16 @@ event sequence before adding retries or changing a Core policy.
 
 ## 6. Release set
 
-Approved but not yet implemented: PROPOSAL [G2-S1](PROPOSAL.md#g2-s1-approved-harmony-store-runtime-extension)
-places the new Harmony Store facade/provider in the existing CommercialPlatform, outside casting
-Core; [G2-R1](PROPOSAL.md#g2-r1-approved-direct-release-and-update-profile) adds an explicit Direct
-release/update profile to the existing evidence family. The following v3 description remains the
-current Store implementation until the corresponding owners deliver and verify the new consumers.
-
-The current generic contract is `qa/contracts/release-manifest-v3.schema.json`. Platform binders
-build one Store-specific release set in two stages:
-
-1. `tools/mac_release_manifest_v3.py` accepts one clean, notarized Developer-ID Standard app, pins
-   its leaf certificate, copies it to a content-addressed directory, emits an immutable inspection
-   receipt and creates the physical Mac v3 base.
-2. Exactly one Store-platform binder accepts that base plus one verified Standard receiver:
-   `tools/harmony_release_manifest_v3.py`, `tools/android_release_manifest_v3.py`,
-   `tools/windows_release_manifest_v3.py` or `tools/ipados_release_manifest_v3.py`. Each binds the
-   platform-native build separately from the release-set build, records the generated target Core
-   ABI identity, reinspects the content-addressed copy and publishes without replacement.
-
-The v2 schema and binders remain for historical evidence compatibility only. They are not current
-release authority and cannot be used to bypass v3 price-point, Core ABI or inspection-receipt gates.
-
-Each final manifest fixes `edition=standard`, the commercial contract identity, the selected
-storefront and purchased grant, the Mac sender plus exactly the matching receiver platform, Core
-ABI v1, SC-AUTH-v1, SC-RECORD-v1 and physical hashes/signers. A ¥28 receipt cannot be relabelled as
-¥68; AppGallery, App Store and Microsoft Store receipts cannot be relabelled or mixed; ¥666 is never
-a release-manifest entitlement. A dirty source tree, ad-hoc Mac signature, missing notarization,
-debug receiver, wrong signer, changed copy, wrong capability/role or old product marker fails
-closed.
-
-The current Mac packaging/release metadata still declares a sender-only artifact. The Standard
-runtime's all-device receiver therefore needs a reviewed release profile and corresponding device
-acceptance before that role can be included in a release claim. Runtime target membership alone
-does not update the release manifest.
-Likewise, the Windows v3 Store binder still describes a receiver-only artifact. Its newly linked
-Source requires a reviewed release profile and direction-specific device evidence before release
-metadata may claim that role; this implementation wave does not change the signed-artifact contract.
+Standard packages use the same casting protocol and public Rust Core. An artifact must
+declare the right native composition and retain its platform-specific signature, identity,
+exact source revision and inspection evidence. Older build tags retain their original inputs.
+See [RELEASING.md](RELEASING.md) for the Store pair and standalone Direct checks.
 
 ## 7. Remaining release work
 
-Code and host composition are not the end state. Formal release still requires:
-
-- Apple Developer ID signing and notarization credentials;
-- platform release certificates/profiles and applicable AppGallery/App Store listing IDs;
-  Mac App Store and Microsoft Store are optional for first direct distribution;
-- privacy policy, support contact, permissions/data-safety disclosures and listing media;
-- exact signed Mac/receiver clean-install, upgrade, pairing, wired/Wi-Fi, input where supported,
-  rotation, foreground/background, recovery and 30-minute stability evidence;
-- measured first-frame/input/recovery distributions on the real pair;
-- one successful paid test purchase/install/upgrade in each storefront before that platform's
-  production rollout.
-
-Any byte change after evidence creates a new build, manifest, device-evidence set and store upload.
+Test actual device pairs for display updates, granted input and revocation, replay rejection,
+cancellation, sleep and recovery. A development APK or unsigned EXE is a preview artifact.
+Only promote signed packages after native inspection, user-flow and upgrade testing.
 
 ## 8. All-device convergence
 
@@ -434,8 +361,7 @@ state authority; each adapter advertises only effects the OS and store policy ac
 
 Implementation remains receiver-first, then source, then role symmetry where public APIs permit it.
 iPadOS 27 Source, HarmonyOS Source and Windows Source have host implementations; physical-device
-evidence remains open. Android and Windows enter paid listings only after their signed artifacts and
-device evidence match the same Standard security contract.
+evidence remains open. Distribution requires the appropriate signed artifacts and device checks.
 `IPADOS-ADAPTER.md` owns the iPadOS constraints.
 
 File transfer is not part of the casting wire today. After capture-to-presentation, input and
@@ -450,7 +376,7 @@ authority; a directory rename does not reduce coupling. Placement rules and owne
 are in `REPOSITORY_MAP.md` and the nearest `AGENTS.md`.
 
 ```text
-Native GUI ── user intent ──> App composition <── verified commercial grant
+Native GUI ── user intent ──> App composition <── OS permissions and local consent
     ^                            |
     | typed presentation         v
     +────────────────── Native effect/lifecycle owners
@@ -462,7 +388,6 @@ Native GUI ── user intent ──> App composition <── verified commercia
                       Recovery / Progress / Input / Wire
 
 Website <── public availability + artifact references ── Release owner
-License service ──> provider/account ledger ──> device-bound grant
 ```
 
 Runtime dependencies do not flow back from Core into GUI, commerce, platform SDKs or website.
@@ -487,7 +412,6 @@ has its own queue/worker. Configuration and tests inject effects through existin
 | Media → transport | Typed frame → sealed bytes → actual write completion | Rust data plane plus ordered native writer, per session |
 | Decoder → progress | Submitted/output/presented facts → typed progress/recovery | Native decoder/render plus Rust progress, per media generation |
 | Runtime → GUI | Snapshot → preview/status/fullscreen controls | Native UI, attached to the current session |
-| License → composition | Verified device grant → permitted local intent | Commercial owner; never changes OS support or wire semantics |
 
 Changing an internal implementation behind these boundaries should not require editing the other
 four platforms. Changing the shared meaning of an input/output does require consumer review.

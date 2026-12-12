@@ -10,14 +10,4 @@ enum Endpoint: Hashable, Codable {
     case wiredAdb(serial: String, port: UInt16)
     /// Reached directly over TCP (LAN / Wi-Fi); dialed as-is, no tunnel.
     case tcp(host: String, port: UInt16)
-
-    /// Platform fact owned by the native discovery/tunnel adapter. A generic TCP endpoint carries
-    /// no trustworthy OS identity; authenticated self-report may confirm, but never create, it.
-    var trustedCommercialPeerPlatform: String? {
-        switch self {
-        case .wiredHdc: return "harmonyos"
-        case .wiredAdb: return "android"
-        case .tcp: return nil
-        }
-    }
 }

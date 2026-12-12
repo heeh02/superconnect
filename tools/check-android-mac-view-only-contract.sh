@@ -12,7 +12,6 @@ root = Path(sys.argv[1])
 android_policy = root / "android/app/src/standard/kotlin/com/superconnect/receiver/ProductPolicy.kt"
 android_state = root / "android/app/src/standard/kotlin/com/superconnect/receiver/StandardSourceWorkspaceState.kt"
 android_view = root / "android/app/src/standard/kotlin/com/superconnect/receiver/StandardSourceDashboardView.kt"
-mac_authorization = root / "mac/Sources/superconnect-app/ViewModels/MacPrivateReceiverViewModel.swift"
 mac_composition = root / "mac/Sources/superconnect-app/Services/Connection/Role/MacPrivateReceiverComposition.swift"
 mac_loopback = root / "mac/Tests/SuperconnectConsumerTests/MacSourcePrivateReceiverLoopbackHarness.swift"
 
@@ -144,15 +143,10 @@ for needle in (
     "intentProductProfile: viewOnlyIntentProductProfile",
 ):
     require(configuration, needle, "mac_standard_receiver_contract_not_in_active_composition")
-authorization = mac_authorization.read_text(encoding="utf-8")
-standard_authorization = between(
-    authorization,
-    "static let standardAllDevice = Self(capabilities: [",
-    "])",
-    "mac_standard_receiver_authorization_block_missing",
-)
-for capability in (".projectionExtend", ".projectionMirror"):
-    require(standard_authorization, capability, "mac_standard_receiver_projection_authorization_missing")
+allowed = between(configuration, "authorizedCapabilities: [", "]",
+                  "mac_standard_receiver_capabilities_missing")
+for capability in (".mediaReceiver", ".projectionExtend", ".projectionMirror", ".transportTCP"):
+    require(allowed, capability, "mac_standard_receiver_projection_authorization_missing")
 
 loopback = mac_loopback.read_text(encoding="utf-8")
 for needle in (

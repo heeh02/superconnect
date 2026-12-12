@@ -168,7 +168,6 @@ class DirectReleaseManifestV4Tests(unittest.TestCase):
                 self.read(manifest),
                 manifest,
                 verify_artifacts=False,
-                commercial_authority={},
             )
         self.assertIn(raised.exception.code, {"missing-field", "unknown-field"})
 
@@ -231,7 +230,7 @@ class DirectReleaseManifestV4Tests(unittest.TestCase):
                     validate_manifest(value, manifest)
                 self.assertEqual(code, raised.exception.code)
 
-    def test_tamper_root_debug_secret_signer_runtime_and_core_fail_closed(self) -> None:
+    def test_tamper_root_debug_secret_signer_and_core_fail_closed(self) -> None:
         manifest = self.fixture.bind("android", "1")
         self.rejected(
             manifest,
@@ -265,10 +264,7 @@ class DirectReleaseManifestV4Tests(unittest.TestCase):
         self.assertEqual("artifact-hash", raised.exception.code)
 
         fresh = self.fixture.bind("android", "2")
-        self.fixture.config.write_text('{"profile":"root"}\n', encoding="utf-8")
-        with self.assertRaises(ReleaseManifestError) as raised:
-            load_and_validate_manifest(fresh)
-        self.assertEqual("runtime-hash", raised.exception.code)
+        self.rejected(fresh, lambda value: value.update(runtime={}), "unknown-field")
 
     def test_receipt_tamper_and_unsafe_paths_fail_closed(self) -> None:
         manifest = self.fixture.bind("windows", "1")

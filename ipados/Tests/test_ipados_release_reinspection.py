@@ -49,7 +49,6 @@ class IPadReleaseReinspectionFixture(unittest.TestCase):
                     "--core-archive", str(root / "core.a"),
                     "--core-receipt", str(root / "core-receipt.json"),
                     "--core-abi-manifest", str(root / "core-abi.json"),
-                    "--commercial-archive", str(root / "commercial.a"),
                     "--expected-team-id", TEAM,
                     "--expected-version", "1.0.0",
                     "--expected-build", "1",

@@ -1,8 +1,7 @@
 #include "win/windows_phone_control.hpp"
 #ifdef _WIN32
 #include "presentation/receiver_content_geometry.hpp"
-#include "win/windows_gui_projection.hpp"
-#include "win/windows_product_admission.hpp"
+#include "product/windows_product_composition.hpp"
 #include "../../../ui/generated/windows/receiver_display_mode_contract.generated.hpp"
 #include <algorithm>
 #include <windowsx.h>
@@ -12,7 +11,7 @@ namespace superconnect {
 WindowsPhoneControlFacts windows_phone_control_facts(
     HWND window, WindowsReceiverRuntimeContext runtime, bool windowed) {
     WindowsPhoneControlFacts result;
-    result.authorized = windows_receiver_product_authorized();
+    result.inputSupported = windows_product_composition().supportsInputReturn;
     result.focused = GetForegroundWindow() == window && GetFocus() == window;
     result.windowed = windowed;
     if (!runtime.server || !runtime.presentation || !runtime.video) return result;
@@ -50,12 +49,12 @@ bool WindowsPhoneControl::handle_message(HWND window, UINT message, WPARAM wPara
     }
     const bool sourceAttestation = facts.peer.binding && windows_phone_control_binding(*facts.peer.binding);
     const bool geometry = facts.geometryRevision != 0 && facts.width > 0 && facts.height > 0;
-    const bool sessionReady = facts.authorized && facts.windowed && facts.peer.ready;
+    const bool sessionReady = facts.inputSupported && facts.windowed && facts.peer.ready;
     const bool eligible = receiver_display::desktopInteractiveMirrorEnabled
         && sessionReady && facts.peer.recordActive && sourceAttestation && geometry && facts.focused;
     if (optedIn_ && (receiver_display::requiresInteractiveMirrorRelease(optedIn_, sessionReady,
         facts.peer.recordActive, sourceAttestation, sourceAttestation, sourceAttestation,
-        geometry, facts.focused, facts.peer.generation == 0, !facts.authorized)
+        geometry, facts.focused, facts.peer.generation == 0, !facts.inputSupported)
         || generation_ != facts.peer.generation || geometryRevision_ != facts.geometryRevision)) {
         cancel(window, host, "phone_control_facts_changed");
     }

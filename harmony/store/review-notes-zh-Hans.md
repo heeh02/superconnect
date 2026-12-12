@@ -10,16 +10,12 @@
 - macOS companion SHA-256：`<BLOCKED_COMPANION_SHA256>`
 - 公开隐私政策 URL：`<BLOCKED_PUBLIC_PRIVACY_HTTPS_URL>`
 - 公开支持 URL：`<BLOCKED_PUBLIC_SUPPORT_HTTPS_URL>`
-- 公开账号删除 URL：`<BLOCKED_PUBLIC_ACCOUNT_DELETION_HTTPS_URL>`
 - 本次提交源码 SHA：`<BLOCKED_SOURCE_SHA>`
 - HarmonyOS App Pack SHA-256：`<BLOCKED_ARTIFACT_SHA256>`
 
 ## 产品与能力边界
 
-- Standard 产品没有免费投屏档、广告、订阅、试用档位或本地解锁；已公开的 FOSS 预览是
-  独立发行，不授予 Standard 权益。支持档与全设备互联档的目标价格为 CNY 28.00 / 68.00，
-  均为一次性；但当前 AppGallery 中国区价格与币种尚未取得独立核验，因此新购买保持关闭。
-  历史购买仍可通过账号或 AppGallery 恢复；本地收据不直接授权，必须经服务端验单并恢复签名授权。
+- 所有功能均免费开放，无需登录即可选择投出本机或接收画面。系统许可与设备配对仍需用户确认。
 - HarmonyOS bundle 为 `com.superconnect.pad`；正式源码根、产物标记和发布清单均为
   `standard`。
 - 本次唯一审核方向是 Mac source → HarmonyOS receiver：Mac 选择画面，HarmonyOS 应用在
@@ -41,8 +37,6 @@
 5. 每台已批准 Mac 的配对密钥保存在 HarmonyOS Asset 安全存储中。用户移除设备时，应用先
    等待密钥删除成功，再从已配对列表移除记录。
 6. 应用不保存屏幕录像，不上传遥测；配对状态禁止随应用备份恢复。
-7. 已验证账号可在应用内“账户设置”二次确认“删除账号与授权数据”。只有许可服务返回 204 后才清除邮箱
-   会话、设备授权与 AppGallery 本地购买状态并停止接收；删除不自动退款。
 
 ## Wi-Fi 配对步骤
 
@@ -69,9 +63,8 @@
 
 ## 仍未完成的外部材料
 
-- AppGallery listing/稳定商品 ID、CNY 28.00 与 CNY 68.00 精确价格点、币种及中国区配置；
-  在对应商品均核验为有效 NONCONSUMABLE 前，新购买保持关闭；
+- AppGallery 应用标识与地区配置。
 - 正式发布证书、profile、签名 App Pack 与发布回执；
-- 可公开访问的 companion、隐私、支持和 `/account/delete` URL；
+- 可公开访问的 companion、隐私及支持 URL。
 - 与最终源码和产物绑定的实体 HarmonyOS 设备截图及验收证据；
-- 付费测试账号的购买、恢复、退款/撤销、安装和升级记录；全设备档还需逐方向真机证据。
+- 安装、升级和逐方向真机记录。

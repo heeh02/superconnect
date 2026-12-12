@@ -113,20 +113,6 @@ print('core-ffi-receipt-valid target=aarch64-unknown-linux-ohos artifactSha256=f
             0o700,
         )
         self._write(
-            self.repo / "tools" / "build-commercial-ffi.sh",
-            """#!/bin/sh
-set -eu
-mode=$(sed -n '1p' fixture-mode)
-[ "$mode" = dirty-commercial ] && printf '\n' >> harmony/AppScope/app.json5
-[ "$mode" = missing-commercial ] && { printf 'fixture omitted commercial archive\n'; exit 0; }
-out="$SC_COMMERCIAL_FFI_OUTPUT_ROOT/aarch64-unknown-linux-ohos/ffi-release"
-mkdir -p "$out"
-printf 'commercial fixture archive' > "$out/libsuperconnect_commercial.a"
-printf 'fake commercial build complete\n'
-""",
-            0o700,
-        )
-        self._write(
             self.repo / "tools" / "with-rust-toolchain.sh",
             """#!/bin/sh
 set -eu
@@ -139,15 +125,7 @@ esac
             0o700,
         )
         self._write(self.repo / "tools" / "lib" / "rust-toolchain.sh", "# fixture\n")
-        self._write(
-            self.repo / ".fixture-rust/lib/rustlib/fixture-host/bin/llvm-nm",
-            "#!/bin/sh\nprintf 'sc_commercial_grant_verify_v1\\n'\n",
-            0o700,
-        )
         for relative, content in (
-            ("commercial/rust/Cargo.toml", "[package]\nname='fixture'\nversion='0.1.0'\n"),
-            ("commercial/rust/Cargo.lock", "version = 4\n"),
-            ("commercial/include/superconnect_commercial.h", "#pragma once\n"),
             ("rust-toolchain.toml", "[toolchain]\nchannel='1.97.1'\n"),
         ):
             self._write(self.repo / relative, content)
@@ -253,7 +231,6 @@ esac
 set -eu
 grep -q 'SUPERCONNECT_CORE_ARCHIVE_MODE=verified-prebuilt' entry/build-profile.json5 || exit 81
 grep -q 'signingConfigs' build-profile.json5 || exit 82
-test -f ../.build/commercial-ffi/aarch64-unknown-linux-ohos/ffi-release/libsuperconnect_commercial.a || exit 83
 mkdir -p entry/build/default/outputs/default
 mode=$(sed -n '1p' ../fixture-mode)
 printf 'unsigned debug fixture hap' > entry/build/default/outputs/default/superconnect-standard-unsigned.hap
@@ -372,10 +349,6 @@ printf 'fake hvigor debug signed build complete\n'
         self.assertEqual(["phone", "tablet"], receipt["product"]["deviceTypes"])
         self.assertEqual(["receiver", "sender"], receipt["product"]["roles"])
         self.assertEqual("VERIFIED", receipt["core"]["receiptStatus"])
-        self.assertEqual("VERIFIED", receipt["commercial"]["receiptStatus"])
-        self.assertEqual(
-            "libsuperconnect_commercial.a", receipt["commercial"]["archiveFile"]
-        )
         self.assertEqual("STAGED_AND_LOCK_BOUND", receipt["dependencies"]["status"])
         self.assertEqual(
             "ACCOUNTED_NOT_PUBLISHED",
@@ -441,8 +414,6 @@ printf 'fake hvigor debug signed build complete\n'
 
         for mode, error in (
             ("dirty-source", "source-dirty-after-core"),
-            ("dirty-commercial", "source-dirty-after-commercial"),
-            ("missing-commercial", "commercial-archive-missing"),
             ("extra-hap", "unexpected-debug-hap"),
             ("unsigned-only", "signed-debug-hap-missing"),
             ("mutate-dependencies", "dependency-tree-changed"),

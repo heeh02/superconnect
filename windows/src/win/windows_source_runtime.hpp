@@ -61,7 +61,6 @@ struct WindowsSourceRuntimeSnapshot final {
     std::uint32_t lifecyclePhase = 0;
     std::uint32_t recoveryPhase = 0;
     bool sourceStartQueued = false;
-    bool authorizationAllowed = false;
     bool transportRunning = false;
     bool encoderRunning = false;
     bool captureRunning = false;
@@ -144,7 +143,6 @@ struct WindowsSourceRuntimeConfig final {
     std::string deviceName;
     SourceVideoConfig videoConfig;
     std::shared_ptr<SourceAuthenticator> authenticator;
-    std::function<bool()> allDeviceAuthorized;
     WindowsSourceRuntimeCallbacks callbacks;
     WindowsSourceRuntimeEffects effects;
     std::uint64_t firstLifecycleGeneration = 1;
@@ -244,7 +242,6 @@ private:
     void apply_recovery(RustConnectionRecoveryEffects& effects);
     void set_state(WindowsSourceRuntimeState state);
     void log(std::string message);
-    [[nodiscard]] bool authorized() const noexcept;
     [[nodiscard]] bool active_transport(
         const WindowsSourceTransportIdentity& identity
     ) const noexcept;

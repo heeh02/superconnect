@@ -5,7 +5,7 @@ Standard receiver and consented screen source. The receiver accepts a supported 
 negotiates caps (`hello_ack`), decodes the active H.264/SDR stream on the hardware
 `OH_VideoDecoder` and renders it onto an `XComponent` surface, and sends touch / pen /
 keyboard / trackpad input back over the INPUT channel. Launches in a small windowed
-preview with an explicit fullscreen action and edge/notification exit. The all-device Source
+preview with an explicit fullscreen action and edge/notification exit. The Source
 uses system capture consent, native H.264 and canonical encrypted TCP. Host compilation does not
 prove release signing or physical-device behavior.
 
@@ -51,52 +51,12 @@ The native CMake target builds the portable Rust core with the `ffi-release` pro
 The current SC-VIDEO-CONFIG-v1 product wire advertises H.264/SDR only; native HEVC/HDR entry
 points remain reserved for a separately evidenced future wire revision.
 
-## Commercial acquisition boundary
+## Using the app
 
-The only product graph is `standard`. Current authority targets one-time ¥28 Supporter and ¥68
-all-device grants, but new AppGallery purchase remains fail-closed until both exact CNY price points
-are independently verified. The separate ¥666 feasibility service produces no runtime grant; there
-is no Free/VIP or subscription graph. The AppGallery adapter preserves the two configured
-non-consumables for historical restore, binds both signed `developerPayload` and
-`applicationUserName` to the authenticated
-account, restores current and unfinished purchases, and submits only
-`purchaseOrderId + purchaseToken + productId` to the authenticated license service. It calls
-`finishPurchase` only after that service accepts the provider reference; an unfinished restore keeps
-that delivery obligation through reconciliation even when AppGallery reports the same token in both
-restore queries. It then asks for a separate device-bound signed grant. IAP data, decoded JWS fields
-and local preferences cannot unlock casting. A bounded native adapter routes candidate SC-LICENSE
-tokens into the Rust commercial verifier; ArkTS only selects a configured `kid` and clears its owned
-token/header buffers.
-The device identity uses a permanent, non-exportable HUKS P-256 signing key; the signed grant cache
-uses device-first-unlocked Asset Store storage, monotonically preserves authenticated server time,
-and is removed on invalid token or device mismatch. These owners receive the production grant
-configuration only after an authenticated account session, so the checked-in public trust anchor
-cannot grant access by itself.
-The email activation adapter uses strict `SC-EMAIL-ACTIVATION-v1` request/session DTOs and a
-short-lived Bearer account-session owner. A verified code only moves the composition to
-`account-authenticated`; AppGallery purchase/restore and device proof must still complete before
-`authorized` can be published. Request generations reject late responses and leave no email/code in
-casting state.
-The production composition reads only the non-secret
-`rawfile/superconnect-commercial-config.json`. The checked-in Standard composition contains the
-non-secret production HTTPS service origin, issuer, exact Harmony audience and P-256 verification
-key; all email, Store, grant and account deletion endpoints are derived from that one origin. The
-private signing key and provider credentials remain outside the HAP and repository. The client
-strictly decodes the opaque
-`emailv1` payload subject only as AppGallery `applicationUserName`/`developerPayload` correlation.
-It cannot verify the HMAC and never treats that subject as account authority: every provider and
-grant request carries the complete Bearer session, whose signature and subject the service verifies.
-The license exchange obtains a fresh one-time challenge for every enrollment and refresh, signs the
-canonical SC-DEVICE-PROOF-v1 message inside HUKS, checks the enrollment thumbprint, sends strict
-account-free DTOs over authenticated no-redirect HTTPS, and accepts the returned token only through
-the Rust verifier. A request identity prevents late refresh success/failure from replacing newer
-commercial state.
-
-The checked-in app intentionally has no production account session or AppGallery purchase fact.
-Consequently the public endpoint and trust anchor cannot unlock the product: a verified email
-session, provider-verified purchase, device proof and signed grant are still required. The host
-fixture is source/logic evidence, not an AppGallery sandbox purchase, signed HAP, refund
-notification or physical-device result.
+Open the devices page, select a direction and start receiving or enter the receiver address.
+The listener starts only after an explicit request. Confirm new peers, allow screen capture
+through the system picker and enable input only for devices you trust. The normal build
+includes low-latency rendering where the negotiated transport supports it.
 
 ## Formal AppGallery App Pack
 
@@ -177,14 +137,13 @@ through an independent review channel, then bind later review to it:
 ```
 
 Only that invocation reports `assurance=EXTERNAL_RECEIPT_SHA256_BOUND`; neither assurance is Store
-signature, device, purchase or submission evidence. Use the verifier from the dossier's exact source
+signature, device or submission evidence. Use the verifier from the dossier's exact source
 SHA so its exact authority-file schema matches the producing builder.
 
 The dossier is explicitly `LOCAL_BOUND`, `NOT_CLEAN_ROOM` and `NOT_STORE_EVIDENCE` because
 DevEco/JBR/SDK families and the host remain externally provisioned. The App Pack is still **not
 Store evidence**. AppGallery
-must accept that exact App Pack, and an independently attested paid account must complete purchase,
-install and upgrade on a physical device before the Store gate can pass.
+must accept that exact App Pack, with physical installation and upgrade evidence.
 
 USB debugging is required only for the HDC wired path. Wireless mode does not use HDC or USB
 debugging. The receiver keeps `127.0.0.1:8888` for wired forwarding and, when wireless is enabled,

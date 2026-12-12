@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Unstrippable paid-product proof for the receiver-only dashboard and its value projection.
+/// Unstrippable product proof for the receiver-only dashboard and its value projection.
 @_cdecl("sc_mac_private_receiver_dashboard_marker")
 @inline(never)
 public func macPrivateReceiverDashboardCompositionMarker() -> UInt32 {

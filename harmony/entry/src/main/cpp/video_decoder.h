@@ -69,7 +69,7 @@ public:
     // Enable 10-bit HDR (HEVC Main10 + BT.2020 PQ) before start(). Off = SDR (default).
     void setHdr(bool on);
 
-    // Paid pro-mode: keep the pending/decode windows bounded for freshness while retaining a small
+    // low-latency mode: keep the pending/decode windows bounded for freshness while retaining a small
     // callback-jitter bubble. Off (reliable TCP) uses a wider bounded allowance.
     void setLowLatency(bool on);
 
@@ -133,7 +133,7 @@ private:
     OHNativeWindow* window_ = nullptr;
     std::string codecMime_ = OH_AVCODEC_MIMETYPE_VIDEO_AVC;
     bool hdr_ = false;   // 10-bit HEVC Main10 + BT.2020 PQ when true
-    bool lowLatency_ = false;   // paid pro-mode: bounded 3-AU pending cap vs reliable 8-AU cap
+    bool lowLatency_ = false;   // low-latency mode: bounded 3-AU pending cap vs reliable 8-AU cap
     int32_t width_ = 0;
     int32_t height_ = 0;
     bool started_ = false;

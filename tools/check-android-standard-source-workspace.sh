@@ -58,7 +58,7 @@ done
   printf 'android_main_activity_too_large\n' >&2; exit 1
 }
 
-grep -Fq 'createWorkspaceChrome(this)' "$MAIN/MainActivity.kt"
+grep -Fq 'createWorkspaceChromeForRuntime()' "$MAIN/MainActivity.kt"
 grep -Fq 'workspaceChrome.attach(root)' "$MAIN/MainActivity.kt"
 grep -Fq 'workspaceChrome.consumeBackPress()' "$MAIN/MainActivity.kt"
 grep -Fq 'StandardSourceWorkspaceState.initial(ProductPolicy.sourceWorkspaceProfileV2)' \
@@ -68,10 +68,11 @@ grep -Fq 'sc_view_only_contract_v1:mirror:windowed:view_only:reliable:direct' \
 grep -Fq 'StandardInteractionPolicy.ViewOnly' "$STANDARD/StandardSourceWorkspaceState.kt"
 grep -Fq 'AndroidStandardSourceReceiverDiscoveryDriver(context, ::log)' \
   "$STANDARD/StandardWorkspaceChrome.kt"
-grep -Fq 'receiverDiscovery.setAuthorized(authorized)' "$STANDARD/StandardWorkspaceChrome.kt"
-grep -Fq 'dashboard.onTargetSelected = ::selectTarget' "$STANDARD/StandardWorkspaceChrome.kt"
-grep -Fq 'workspaceChrome.setCommercialAuthorized(true)' "$MAIN/MainActivity.kt"
-grep -Fq 'workspaceChrome.setCommercialAuthorized(false)' "$MAIN/MainActivity.kt"
+grep -Fq 'receiverDiscovery.setSourceWorkspaceActive(state.workspace == StandardWorkspace.Source)' "$STANDARD/StandardWorkspaceChrome.kt"
+grep -Fq 'dashboard = StandardSourceDashboardView(' "$STANDARD/StandardWorkspaceChromeUi.kt"
+grep -Fq 'onTargetSelected = callbacks.onTargetSelected' "$STANDARD/StandardWorkspaceChromeUi.kt"
+grep -Fq 'receiverDiscovery.close()' "$STANDARD/StandardWorkspaceChrome.kt"
+grep -Fq 'workspaceChrome.close(finishing = isFinishing)' "$MAIN/MainActivity.kt"
 grep -Fq '当前仅支持查看，不会请求或启用远程控制。' \
   "$STANDARD/StandardSourceDashboardView.kt"
 
@@ -96,7 +97,7 @@ grep -Fq '!StandardProjectionPermissionHandoff.hasCurrent()' "$STANDARD/Standard
 grep -Fq 'val endpoint = standardSourceEndpointFromInput(host, port)' "$STANDARD/StandardWorkspaceChrome.kt"
 endpoint_line="$(grep -nF 'val endpoint = standardSourceEndpointFromInput(host, port)' \
   "$STANDARD/StandardWorkspaceChrome.kt" | cut -d: -f1)"
-disconnect_line="$(grep -nF 'disconnectSource()' "$STANDARD/StandardWorkspaceChrome.kt" | \
+disconnect_line="$(grep -nF 'disconnectSource(resetControlConsent = false)' "$STANDARD/StandardWorkspaceChrome.kt" | \
   awk -F: -v start="$endpoint_line" '$1 > start { print $1; exit }')"
 [[ -n "$endpoint_line" && -n "$disconnect_line" && "$endpoint_line" -lt "$disconnect_line" ]] || {
   printf 'android_standard_source_invalid_target_replaces_live_owner\n' >&2

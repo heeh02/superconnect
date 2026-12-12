@@ -159,17 +159,6 @@
       "timeoutSeconds": 120
     },
     {
-      "id": "commercial-offerings",
-      "owner": "commercial-licensing",
-      "platform": "all",
-      "stage": "integration",
-      "required": true,
-      "kind": "command",
-      "argv": ["python3", "tools/check-commercial-offerings.py"],
-      "requires": {"commands": ["python3"]},
-      "timeoutSeconds": 120
-    },
-    {
       "id": "release-manifest-v3-contract",
       "owner": "qa-release",
       "platform": "all",
@@ -201,28 +190,6 @@
       "argv": ["zsh", "tools/check-harmony-appgallery-update.sh"],
       "requires": {"commands": ["zsh", "node"]},
       "timeoutSeconds": 120
-    },
-    {
-      "id": "commercial-license",
-      "owner": "commercial-licensing",
-      "platform": "portable",
-      "stage": "integration",
-      "required": true,
-      "kind": "command",
-      "argv": ["zsh", "tools/check-commercial-license.sh"],
-      "requires": {"commands": ["zsh", "rustup", "python3", "clang", "clang++", "nm"]},
-      "timeoutSeconds": 1200
-    },
-    {
-      "id": "commercial-license-service",
-      "owner": "commercial-licensing",
-      "platform": "service-domain",
-      "stage": "integration",
-      "required": true,
-      "kind": "command",
-      "argv": ["zsh", "tools/check-commercial-license-service.sh"],
-      "requires": {"commands": ["zsh", "rustup", "python3", "rg"]},
-      "timeoutSeconds": 1200
     },
     {
       "id": "module-size",
@@ -502,7 +469,7 @@
       "timeoutSeconds": 1800
     },
     {
-      "id": "paid-store-acceptance",
+      "id": "store-acceptance",
       "owner": "store-compliance",
       "platform": "all",
       "stage": "store-all",

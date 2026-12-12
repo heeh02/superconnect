@@ -1,7 +1,6 @@
 #if SC_MAC_PRIVATE_RECEIVER
 import AppKit
 import Combine
-import SuperconnectBaselineEntitlement
 import SuperconnectCore
 import SuperconnectPrivateReverseSink
 
@@ -25,33 +24,6 @@ struct MacPrivateReceiverCredentialRecoveryPresentation: Identifiable, Equatable
     let removalFailed: Bool
 
     var id: String { "\(serviceLifetimeID):\(offerID)" }
-}
-
-/// Typed role facts admitted by the Standard all-device composition before any receiver exists.
-/// Commercial policy decides whether this pre-constructed service may start at runtime.
-struct MacPrivateReceiverProductAuthorization: Equatable {
-    let capabilities: PortableCapabilityAuthorization
-
-    private init(capabilities: PortableCapabilityAuthorization) {
-        self.capabilities = capabilities
-    }
-
-    private static let standardAllDevice = Self(capabilities: [
-        .mediaReceiver,
-        .mediaHost,
-        .projectionExtend,
-        .projectionMirror,
-        .transportTCP,
-    ])
-
-    /// The current listener cannot bind a generic TCP source to the platform asserted by a signed
-    /// v2 direction. Create receiver capability only for the retained v1/internal all-device path;
-    /// v2 stays closed until a trustworthy native source-platform fact reaches this boundary.
-    static func verifiedRuntimeGrant(_ entitlements: Entitlements) -> Self? {
-        guard entitlements.receiverRoleAuthorized,
-              entitlements.effectiveDirectionCapabilities == nil else { return nil }
-        return .standardAllDevice
-    }
 }
 
 @MainActor
@@ -160,7 +132,7 @@ final class MacPrivateReceiverViewModel: ObservableObject {
     func attach(_ service: any MacPrivateReceiverServiceDriving) -> Bool {
         guard service.videoView === videoView else { return false }
         if let current = self.service {
-            // A receiver service owns one terminal lifetime. After a grant loss the composition
+            // A receiver service owns one terminal lifetime. On restart the composition
             // root may replace only a fully stopped service; an active service can never be hidden
             // or swapped underneath a live listener.
             guard current.lifecycle == .stopped else { return false }

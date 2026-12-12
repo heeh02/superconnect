@@ -9,7 +9,6 @@ from typing import Any, Iterable
 
 STATIC_INVENTORY_NAMES = (
     "protocol-cases.txt",
-    "commercial-tests.txt",
     "android-tests.txt",
     "harmony-tests.txt",
     "windows-tests.txt",

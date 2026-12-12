@@ -41,19 +41,6 @@ internal enum class StandardSourceSessionFailure {
     Network, Timeout, AuthenticationRejected, ProtocolIncompatible, UserCancelled,
 }
 
-/**
- * Composition-root access facts for the Standard workspace. A supporter may run the receiver,
- * while only an all-device grant may expose the source workspace and its capture path.
- */
-internal data class StandardCommercialRuntimeAccess(
-    val castingAuthorized: Boolean,
-    val sourceAuthorized: Boolean,
-) {
-    val receiverRuntimeAllowed: Boolean get() = castingAuthorized
-    val sourceWorkspaceAllowed: Boolean get() = castingAuthorized && sourceAuthorized
-    val sourceCaptureAllowed: Boolean get() = sourceWorkspaceAllowed
-}
-
 internal data class StandardSourceSessionSnapshot(
     val generation: Long,
     val phase: StandardSourceSessionPhase,
@@ -214,14 +201,8 @@ internal fun standardWorkspaceNeedsStopConfirmation(
 ): Boolean = target == StandardWorkspace.Receiver &&
     current != StandardWorkspace.Receiver && sourceSessionActive
 
-internal fun standardBackDestination(
-    current: StandardWorkspace,
-    sourceSessionActive: Boolean,
-): StandardWorkspace? = when {
-    current == StandardWorkspace.Source -> StandardWorkspace.Home
-    sourceSessionActive && current != StandardWorkspace.Home -> StandardWorkspace.Home
-    else -> null
-}
+internal fun standardBackDestination(current: StandardWorkspace): StandardWorkspace? =
+    if (current == StandardWorkspace.Home) null else StandardWorkspace.Home
 
 internal data class StandardSourceFailurePresentation(
     val message: String,

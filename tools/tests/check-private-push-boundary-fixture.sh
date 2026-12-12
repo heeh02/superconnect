@@ -29,15 +29,15 @@ verify_checkout_bytes() {
   test "$actual" = "$expected" || fail "checkout-bytes:$path"
 }
 
-REF_LINE="refs/heads/codex/paid-fixture aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/codex/paid-fixture 0000000000000000000000000000000000000000"
+REF_LINE="refs/heads/codex/operator-fixture aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/codex/operator-fixture 0000000000000000000000000000000000000000"
 if printf '%s\n' "$REF_LINE" | "$HOOK" origin https://github.com/heeh02/superconnect.git; then fail public-remote-accepted; fi
 printf '%s\n' "$REF_LINE" | "$HOOK" private https://github.com/heeh02/superconnect-private.git
 if printf '%s\n' "$REF_LINE" | "$HOOK" origin https://github.com/heeh02/superconnect-private.git; then fail wrong-remote-name-accepted; fi
 if printf '%s\n' "refs/heads/main aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/main 0000000000000000000000000000000000000000" |
   "$HOOK" private https://github.com/heeh02/superconnect-private.git; then fail non-codex-branch-accepted; fi
-if printf '%s\n' "refs/heads/codex/paid-fixture aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/codex/other 0000000000000000000000000000000000000000" |
+if printf '%s\n' "refs/heads/codex/operator-fixture aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/codex/other 0000000000000000000000000000000000000000" |
   "$HOOK" private https://github.com/heeh02/superconnect-private.git; then fail renamed-branch-accepted; fi
-if printf '%s\n' "refs/heads/codex/paid-fixture 0000000000000000000000000000000000000000 refs/heads/codex/paid-fixture aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
+if printf '%s\n' "refs/heads/codex/operator-fixture 0000000000000000000000000000000000000000 refs/heads/codex/operator-fixture aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
   "$HOOK" private https://github.com/heeh02/superconnect-private.git; then fail branch-deletion-accepted; fi
 
 # Force checkout to the platform-native CRLF mode. The three extensionless
@@ -88,7 +88,7 @@ cp "$HOOK" "$FIXTURE_REPO/tools/git/hooks/pre-push"
 cp "$ROOT/tools/git/install-private-push-guard.sh" "$FIXTURE_REPO/tools/git/"
 cp "$ROOT/tools/git/push-private-review-branch.sh" "$FIXTURE_REPO/tools/git/"
 chmod 0755 "$FIXTURE_REPO/tools/git/hooks/pre-push" "$FIXTURE_REPO/tools/git/"*.sh
-git -C "$FIXTURE_REPO" init -q -b codex/paid-fixture
+git -C "$FIXTURE_REPO" init -q -b codex/operator-fixture
 git -C "$FIXTURE_REPO" config user.name 'Superconnect Fixture'
 git -C "$FIXTURE_REPO" config user.email fixture@example.invalid
 git -C "$FIXTURE_REPO" add .gitattributes tools

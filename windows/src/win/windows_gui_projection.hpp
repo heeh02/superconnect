@@ -1,6 +1,5 @@
 #pragma once
 
-#include "commercial/email_activation.hpp"
 #include "presentation/receiver_presentation.hpp"
 
 #include <cstdint>
@@ -9,14 +8,8 @@
 
 namespace superconnect {
 
-struct WindowsCommercialAccessSnapshot;
-
 enum class WindowsGuiState : std::uint8_t {
-    locked,
-    requestingEmailCode,
-    awaitingEmailCode,
-    accountAuthenticated,
-    activatedDisconnected,
+    disconnected,
     preview,
     connecting,
     presenting,
@@ -33,10 +26,8 @@ enum class WindowsWirelessSetupState : std::uint8_t {
 };
 
 struct WindowsGuiFacts final {
-    EmailActivationState activationState = EmailActivationState::locked;
     ReceiverPhase receiverPhase = ReceiverPhase::idle;
     WindowsWirelessSetupState wirelessState = WindowsWirelessSetupState::disabled;
-    bool receiverAuthorized = false;
     bool boundedPreviewAvailable = false;
     bool fullscreen = false;
     bool pointerNearExitEdge = false;
@@ -45,7 +36,7 @@ struct WindowsGuiFacts final {
 };
 
 struct WindowsGuiProjection final {
-    WindowsGuiState state = WindowsGuiState::locked;
+    WindowsGuiState state = WindowsGuiState::disconnected;
     WindowsWirelessSetupState wirelessState = WindowsWirelessSetupState::disabled;
     bool boundedPreviewVisible = false;
     bool topToolbarVisible = true;
@@ -55,10 +46,6 @@ struct WindowsGuiProjection final {
     bool wirelessEntryAvailable = false;
     bool runtimeWorkOnUiThread = false;
 };
-
-[[nodiscard]] bool windows_gui_receiver_access_allowed(
-    const WindowsCommercialAccessSnapshot& commercial
-) noexcept;
 
 [[nodiscard]] WindowsGuiProjection project_windows_gui(
     const WindowsGuiFacts& facts

@@ -60,11 +60,14 @@ grep -Fq 'side: .offerer' "$CORE/RustCapabilityNegotiationDriver.swift" || {
     printf 'mac_active_offerer_not_migrated_to_portable_binding\n' >&2
     exit 1
 }
-grep -Fq 'PortableCapabilityWireCodec.fields' "$CORE/RustCapabilityNegotiationDriver.swift" || {
-    printf 'mac_active_offerer_capability_wire_schema_not_shared\n' >&2
-    exit 1
-}
-for proof in 'case "capability"' 'decodeCapability' 'PortableCapabilityWireCodec.message'; do
+for proof in 'PortableCapabilityWireCodec.decode(payload)' 'PortableCapabilityWireCodec.encodeData(message)'; do
+    grep -Fq "$proof" "$CORE/RustCapabilityNegotiationDriver.swift" || {
+        printf 'mac_active_offerer_capability_wire_schema_not_shared: %s\n' "$proof" >&2
+        exit 1
+    }
+done
+for proof in 'case "capability": throw' 'PortableCapabilityWireCodec.decode(payload)' \
+    'PortableCapabilityWireCodec.encodeData(message)'; do
     grep -Fq "$proof" "$wire" || {
         printf 'mac_responder_strict_capability_wire_missing: %s\n' "$proof" >&2
         exit 1

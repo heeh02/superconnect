@@ -1,11 +1,7 @@
 import Foundation
 
 public enum IPadReceiverGUIState: String, CaseIterable, Equatable, Sendable {
-    case locked
-    case requestingEmailCode
-    case awaitingEmailCode
-    case accountAuthenticated
-    case activatedDisconnected
+    case disconnected
     case preview
     case connecting
     case presenting
@@ -42,22 +38,7 @@ public struct IPadGUIProjection: Equatable, Sendable {
         self.hasBoundedPreview = hasBoundedPreview
     }
 
-    public static func activation(
-        _ state: IPadCommercialActivationState
-    ) -> IPadReceiverGUIState {
-        switch state {
-        case .locked: .locked
-        case .requestingEmailCode: .requestingEmailCode
-        case .awaitingEmailCode: .awaitingEmailCode
-        case .accountAuthenticated: .accountAuthenticated
-        case .verifyingPaymentOrRestore, .enrollingDevice, .refreshingGrant:
-            .accountAuthenticated
-        case .authorized: .activatedDisconnected
-        }
-    }
-
     public static func receiver(
-        authorized: Bool,
         hasSession: Bool,
         hasDecodedFrame: Bool,
         fullscreen: Bool,
@@ -66,8 +47,7 @@ public struct IPadGUIProjection: Equatable, Sendable {
     ) -> IPadReceiverGUIState {
         if terminal { return .terminal }
         if recovering { return .recovering }
-        if !authorized { return .locked }
-        if !hasSession { return .activatedDisconnected }
+        if !hasSession { return .disconnected }
         if !hasDecodedFrame { return .connecting }
         if fullscreen { return .presenting }
         return .preview

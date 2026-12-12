@@ -75,8 +75,8 @@ int main() {
             && std::wstring_view(receiver.windowClassName)
                 == L"SuperconnectWindowsLinuxDevelopmentInternalWindow",
         "visible executable or window identity mismatch");
-    valid &= require(runtime.authorization
-                             == superconnect::WindowsProductAuthorization::windowsLinuxDevelopmentInternal
+    valid &= require(runtime.profile
+                             == superconnect::WindowsRuntimeProfile::windowsLinuxDevelopmentInternal
                          && std::wstring_view(runtime.peerSettingsRegistryPath)
                              == L"Software\\Superconnect\\Internal\\WindowsLinuxDevelopment"
                          && std::wstring_view(runtime.peerSettingsValueName) == L"PeerId"

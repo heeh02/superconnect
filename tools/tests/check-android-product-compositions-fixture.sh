@@ -11,8 +11,7 @@ DEX_TOKENS=(
   nativeEncodeVideoMeta nativeDecodeVideoMeta AuthNative nativeValidatePeerId nativeCreateProof
   nativeVerifyProof nativePublicFromPrivate nativeDerivePairKey nativeSealPairSecret nativeOpenPairSecret
   AdmissionNative SessionNative SessionReducer nativeSecureAbiVersion nativeObserveRecordVersion
-  'Lcom/superconnect/receiver/CommercialGrantNative;'
-  CommercialAccessGate nativeVerify CommercialVerifiedGrant
+  'Lcom/superconnect/protocol/AuthNative;'
   nativeRecordMaterialPrepared nativeRecordsActivated nativeDrainEffects nativeSealFrame nativePush
   SecureRecordMaterialOwner SecureInboundFrame CapabilityNative CapabilityNegotiation
   CapabilityIntentV2Native CapabilityIntentV2Reducer nativeEncodeWire nativeDecodeWire
@@ -50,7 +49,6 @@ DEX_TOKENS=(
 )
 NATIVE_TOKENS=(
   sc_android_core_abi_observe_fd_v1 sc_android_wire_active_marker_v1 sc_core_abi_version_v1
-  sc_commercial_grant_verify_v1
   sc_core_abi_identity_v1 sc_frame_encode_v1 sc_frame_decoder_new_v1 sc_frame_decoder_push_v1
   sc_input_encode_v1 sc_input_decode_v1 sc_input_sequenced_encode_v1
   sc_input_sequenced_decode_v1 sc_video_meta_encode_v1 sc_video_meta_decode_v1
@@ -88,7 +86,6 @@ NATIVE_TOKENS=(
   sc_control_udp_aux_wire_encode_v1
   sc_capability_wire_encode_v1 sc_capability_wire_decode_v1
   Java_com_superconnect_receiver_AdmissionNative_nativeNew
-  Java_com_superconnect_receiver_CommercialGrantNative_nativeVerify
   Java_com_superconnect_receiver_SessionNative_nativeNew
   Java_com_superconnect_receiver_SessionNative_nativeSecureAbiVersion
   Java_com_superconnect_receiver_SessionNative_nativeObserveRecordVersion
@@ -141,36 +138,24 @@ NATIVE_TOKENS=(
   ${SC_ANDROID_RECOVERY_JNI[@]} ${SC_ANDROID_RECOVERY_RAW[@]}
 )
 
+# Use one deterministic writer so repeated mutations never retain earlier archive entries.
 make_apk() {
-  local apk="$1" dex="$2" native="$3"
-  local root="$TMP/root"
-  rm -rf "$root"; mkdir -p "$root/lib/arm64-v8a"
-  cp "$dex" "$root/classes.dex"
-  cp "$native" "$root/lib/arm64-v8a/libsuperconnect_wire.so"
-  (cd "$root" && zip -q -r "$apk" classes.dex lib)
-}
+  python3 - "$@" <<'PYTHON'
+from pathlib import Path
+import sys
+import zipfile
 
-make_multidex_apk() {
-  local apk="$1" dex="$2" native="$3"
-  local root="$TMP/root"
-  rm -rf "$root"; mkdir -p "$root/lib/arm64-v8a"
-  cp "$dex" "$root/classes.dex"
-  print -- 'multi-dex-sentinel' > "$root/classes2.dex"
-  cp "$native" "$root/lib/arm64-v8a/libsuperconnect_wire.so"
-  (cd "$root" && zip -q -r "$apk" classes.dex classes2.dex lib)
-}
-
-make_long_tail_apk() {
-  local apk="$1" dex="$2" native="$3" index
-  local root="$TMP/root"
-  local filler='xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
-  rm -rf "$root"; mkdir -p "$root/lib/arm64-v8a" "$root/zz-long-tail"
-  cp "$dex" "$root/classes.dex"
-  cp "$native" "$root/lib/arm64-v8a/libsuperconnect_wire.so"
-  for index in {1..512}; do
-    : > "$root/zz-long-tail/${index}-${filler}"
-  done
-  (cd "$root" && zip -q -r "$apk" classes.dex lib zz-long-tail)
+apk, dex, native, *flags = sys.argv[1:]
+with zipfile.ZipFile(apk, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+    archive.writestr("classes.dex", Path(dex).read_bytes())
+    if "multidex" in flags:
+        archive.writestr("classes2.dex", b"multi-dex-sentinel")
+    if "no-native" not in flags:
+        archive.writestr("lib/arm64-v8a/libsuperconnect_wire.so", Path(native).read_bytes())
+    if "long-tail" in flags:
+        for index in range(512):
+            archive.writestr(f"zz-long-tail/{index}-" + "x" * 160, b"")
+PYTHON
 }
 
 expect_failure() {
@@ -186,15 +171,14 @@ print -l -- ${DEX_TOKENS[@]} > "$TMP/good.dex"
 print -l -- ${NATIVE_TOKENS[@]} > "$TMP/good.native"
 make_apk "$TMP/good.apk" "$TMP/good.dex" "$TMP/good.native"
 SC_ANDROID_NATIVE_FIXTURE=1 "$CHECKER" "$TMP/good.apk"
-make_multidex_apk "$TMP/good-multidex.apk" "$TMP/good.dex" "$TMP/good.native"
+make_apk "$TMP/good-multidex.apk" "$TMP/good.dex" "$TMP/good.native" multidex
 SC_ANDROID_NATIVE_FIXTURE=1 "$CHECKER" "$TMP/good-multidex.apk"
-make_long_tail_apk "$TMP/good-long-tail.apk" "$TMP/good.dex" "$TMP/good.native"
+make_apk "$TMP/good-long-tail.apk" "$TMP/good.dex" "$TMP/good.native" long-tail
 SC_ANDROID_NATIVE_FIXTURE=1 "$CHECKER" "$TMP/good-long-tail.apk"
 
 for token in sc_android_standard_composition_v1 sc_android_standard_source_session_v1 \
-  CapabilityIntentV2Native 'Lcom/superconnect/receiver/CommercialGrantNative;' \
-  CommercialAccessGate nativeVerify \
-  CommercialVerifiedGrant StandardMediaProjectionService StandardSourceConnectionRecoveryRuntime \
+  CapabilityIntentV2Native 'Lcom/superconnect/protocol/AuthNative;' \
+  StandardMediaProjectionService StandardSourceConnectionRecoveryRuntime \
   SecureRecordMaterialOwner StandardSourceSecureIngress nativeSealFrame \
   'Lcom/superconnect/receiver/ControlEnvelopeNative;' \
   nativeDecode nativeEncodeText nativeEncodeError \
@@ -209,13 +193,12 @@ for token in 'Lcom/superconnect/receiver/ControlEnvelopeNative;' nativeDecode na
   make_apk "$TMP/bad.apk" "$TMP/bad.dex" "$TMP/good.native"
   expect_failure "android_standard_missing_dex_contract: $token" "$CHECKER" "$TMP/bad.apk"
 done
-for token in 'Lcom/superconnect/receiver/CommercialGrantNative;' nativeVerify; do
+for token in 'Lcom/superconnect/protocol/AuthNative;' nativeVerifyProof; do
   sed "s|^${token}$|${token}Spoof|" "$TMP/good.dex" > "$TMP/bad.dex"
   make_apk "$TMP/bad.apk" "$TMP/bad.dex" "$TMP/good.native"
   expect_failure "android_standard_missing_dex_contract: $token" "$CHECKER" "$TMP/bad.apk"
 done
 for token in sc_frame_encode_v1 sc_capability_intent_wire_encode_v2 \
-  sc_commercial_grant_verify_v1 \
   sc_secure_connection_seal_frame_v1 sc_secure_connection_push_v1 \
   sc_receiver_progress_wire_encode_v1 \
   sc_keyframe_request_wire_encode_v1 \
@@ -231,7 +214,6 @@ for token in sc_frame_encode_v1 sc_capability_intent_wire_encode_v2 \
   sc_control_error_wire_encode_v1 sc_control_session_fatal_error_wire_encode_v1 \
   sc_control_udp_aux_wire_encode_v1 \
   Java_com_superconnect_receiver_ControlEnvelopeNative_nativeDecode \
-  Java_com_superconnect_receiver_CommercialGrantNative_nativeVerify \
   Java_com_superconnect_receiver_SessionNative_nativeSealFrame \
   Java_com_superconnect_receiver_SessionNative_nativePush \
   Java_com_superconnect_receiver_ControlEnvelopeNative_nativeEncodeText \
@@ -265,6 +247,14 @@ for retired in sc_android_free_composition_v1 sc_android_vip_composition_v1; do
   make_apk "$TMP/bad.apk" "$TMP/bad.dex" "$TMP/good.native"
   expect_failure "android_standard_contains_retired_authority: $retired" "$CHECKER" "$TMP/bad.apk"
 done
+for descriptor in 'Lcom/huawei/hms/iap/Api;' 'Lcom/superconnect/receiver/CommercialAccessGate;'; do
+  { cat "$TMP/good.dex"; print -r -- "$descriptor"; } > "$TMP/bad.dex"
+  make_apk "$TMP/bad.apk" "$TMP/bad.dex" "$TMP/good.native"
+  expect_failure android_standard_contains_retired_authority "$CHECKER" "$TMP/bad.apk"
+done
+{ cat "$TMP/good.native"; print -- 'sc_commercial_grant_verify_v1'; } > "$TMP/bad.native"
+make_apk "$TMP/bad.apk" "$TMP/good.dex" "$TMP/bad.native"
+expect_failure android_standard_contains_billing_symbol "$CHECKER" "$TMP/bad.apk"
 { cat "$TMP/good.dex"; print -- 'RenamedVipSourceFallback'; } > "$TMP/bad.dex"
 make_apk "$TMP/bad.apk" "$TMP/bad.dex" "$TMP/good.native"
 expect_failure android_standard_contains_retired_tier_name "$CHECKER" "$TMP/bad.apk"
@@ -272,8 +262,7 @@ expect_failure android_standard_contains_retired_tier_name "$CHECKER" "$TMP/bad.
   > "$TMP/bad.native"
 make_apk "$TMP/bad.apk" "$TMP/good.dex" "$TMP/bad.native"
 expect_failure android_standard_native_contains_retired_tier_name "$CHECKER" "$TMP/bad.apk"
-rm -rf "$TMP/no-native"; mkdir -p "$TMP/no-native"; cp "$TMP/good.dex" "$TMP/no-native/classes.dex"
-(cd "$TMP/no-native" && zip -q "$TMP/no-native.apk" classes.dex)
+make_apk "$TMP/no-native.apk" "$TMP/good.dex" "$TMP/good.native" no-native
 expect_failure android_standard_missing_native_library "$CHECKER" "$TMP/no-native.apk"
 
 print -- 'ok: Android Standard artifact gate rejects missing, retired-tier, and spoofed closures'

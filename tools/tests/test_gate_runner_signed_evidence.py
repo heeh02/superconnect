@@ -159,14 +159,6 @@ class SignedEvidenceValidatorTests(unittest.TestCase):
                 "version": "1.0.0",
                 "build": "1",
             },
-            "commercial": {
-                "edition": "standard",
-                "storefront": "appgallery",
-                "salesModel": "paid-download",
-                "currency": "CNY",
-                "priceMinor": 600,
-                "listingId": "fixture-listing",
-            },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
                 "coreAbi": 1,

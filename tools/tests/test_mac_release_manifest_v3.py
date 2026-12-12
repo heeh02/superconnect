@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Fail-closed tests for the Mac commercial v3 release-base binder."""
+"""Fail-closed tests for the Mac v3 release-base binder."""
 
 from __future__ import annotations
 
-import copy
 import contextlib
 import hashlib
 import io
@@ -50,13 +49,6 @@ class MacReleaseManifestV3Tests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.release_set = self.root / "release-set"
         self.release_set.mkdir()
-        self.authority = json.loads(
-            (ROOT / "architecture/commercial-offerings-v1.json").read_text(encoding="utf-8")
-        )
-        for product in self.authority["plannedStoreProducts"]:
-            product["pricePointStatus"] = "VERIFIED"
-            product["supporterPriceObservationSha256"] = "b" * 64
-            product["allDevicePriceObservationSha256"] = "c" * 64
         self.base = {
             "release": {
                 "id": "fixture-standard-release-1",
@@ -65,20 +57,6 @@ class MacReleaseManifestV3Tests(unittest.TestCase):
                 "createdAtUtc": "2026-08-27T00:00:00Z",
                 "version": "1.0.0",
                 "build": "1",
-            },
-            "commercial": {
-                "contractId": "SC-COMMERCIAL-OFFERINGS-v1",
-                "edition": "standard",
-                "storefront": "appgallery",
-                "platform": "harmonyos",
-                "offerId": "supporter-6",
-                "grant": "supporter",
-                "salesModel": "one-time-digital-grant",
-                "currency": "CNY",
-                "priceMinor": 2800,
-                "priceObservationSha256": "b" * 64,
-                "productId": "com.superconnect.commercial.supporter6.v1",
-                "listingId": "superconnect-cn-harmony",
             },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
@@ -93,7 +71,6 @@ class MacReleaseManifestV3Tests(unittest.TestCase):
             },
             "artifacts": [],
         }
-        self.original_base = copy.deepcopy(self.base)
         self.base_path = self.release_set / "empty-base-v3.json"
         self.output = self.release_set / "mac-standard-base-v3.json"
         self.write_base()
@@ -111,17 +88,16 @@ class MacReleaseManifestV3Tests(unittest.TestCase):
             json.dumps(self.base, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
 
-    def bind(self, verifier: FakeVerifier | None = None, authority: dict | None = None):
+    def bind(self, verifier: FakeVerifier | None = None):
         return bind_mac_release_base_v3(
             self.base_path,
             self.app,
             self.output,
             FakeVerifier() if verifier is None else verifier,
-            commercial_authority=self.authority if authority is None else authority,
             _source_fixture=_ReleaseSourceFixture("1" * 40),
         )
 
-    def test_mac_base_binds_artifact_receipt_core_abi_and_commercial_product(self) -> None:
+    def test_mac_base_binds_artifact_receipt_core_abi(self) -> None:
         verifier = FakeVerifier()
         document, message = self.bind(verifier)
         artifact = document["artifacts"][0]
@@ -140,30 +116,19 @@ class MacReleaseManifestV3Tests(unittest.TestCase):
         inspection = json.loads(receipt.read_text(encoding="utf-8"))
         self.assertEqual("superconnect.mac-release-inspection", inspection["contract"]["name"])
         self.assertEqual(artifact["sha256"], inspection["artifact"]["sha256"])
-        self.assertEqual("supporter", document["commercial"]["grant"])
+        self.assertEqual(set(document), {"release", "artifacts", "compatibility"})
         self.assertIn("mac-release-base-v3-created", message)
         self.assertEqual(document, json.loads(self.output.read_text(encoding="utf-8")))
 
-    def test_unverified_real_price_authority_blocks_binding(self) -> None:
+    def test_rejects_unknown_base_keys(self) -> None:
+        self.base["unexpected"] = {}
+        self.write_base()
         with self.assertRaises(ReleaseManifestError) as raised:
-            self.bind(authority=json.loads(
-                (ROOT / "architecture/commercial-offerings-v1.json").read_text(encoding="utf-8")
-            ))
-        self.assertEqual("store-price-unverified", raised.exception.code)
+            self.bind()
+        self.assertEqual("base-draft", raised.exception.code)
         self.assertFalse(self.output.exists())
 
-    def test_product_platform_and_version_cannot_be_relabelled(self) -> None:
-        for field, value, code in (
-            ("productId", "com.superconnect.commercial.all-device66.v1", "store-product-id"),
-            ("platform", "ipados", "commercial"),
-        ):
-            with self.subTest(field=field):
-                self.base["commercial"][field] = value
-                self.write_base()
-                with self.assertRaises(ReleaseManifestError) as raised:
-                    self.bind()
-                self.assertEqual(code, raised.exception.code)
-                self.base = copy.deepcopy(self.original_base)
+    def test_release_build_cannot_be_relabelled(self) -> None:
         self.base["release"]["build"] = "2"
         self.write_base()
         with self.assertRaises(ReleaseManifestError) as raised:
@@ -195,7 +160,6 @@ class MacReleaseManifestV3Tests(unittest.TestCase):
                 self.app,
                 fresh,
                 FakeVerifier(),
-                commercial_authority=self.authority,
                 _source_fixture=_ReleaseSourceFixture("1" * 40),
             )
         self.assertEqual("input-symlink", raised.exception.code)

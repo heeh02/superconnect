@@ -131,8 +131,8 @@ bool WindowsSourceView::create_controls(HWND parent, ShareHandler share, StopHan
     stopHandler_ = std::move(stop);
 
     const auto& runtime = windows_product_runtime_composition();
-    const wchar_t* endpointLabel = runtime.authorization
-            == WindowsProductAuthorization::windowsLinuxDevelopmentInternal
+    const wchar_t* endpointLabel = runtime.profile
+            == WindowsRuntimeProfile::windowsLinuxDevelopmentInternal
         ? L"Linux 接收地址（例如 127.0.0.1:8891）"
         : L"接收设备地址（端口可选，默认 8888）";
     endpointLabel_ = create_child(
@@ -224,23 +224,11 @@ void WindowsSourceView::layout_controls() {
 
 void WindowsSourceView::update_controls(
     const WindowsSourceRuntimeSnapshot& snapshot,
-    bool sourceAuthorized,
     bool waitingReceiverStopped
 ) {
     if (shareButton_ == nullptr) return;
     const bool idle = snapshot.state == WindowsSourceRuntimeState::idle;
-    const bool canShare = sourceAuthorized && idle && !waitingReceiverStopped;
-    const bool sourceVisible = sourceAuthorized && !receiverFullscreen_;
-    const bool stopVisible = !receiverFullscreen_
-        && (sourceVisible || waitingReceiverStopped || !idle);
-    const HWND sourceControls[] = {
-        endpointLabel_, endpointEdit_, monitorLabel_, monitorCombo_,
-        shareButton_, statusStatic_,
-    };
-    for (const auto control : sourceControls) {
-        if (control != nullptr) ShowWindow(control, sourceVisible ? SW_SHOW : SW_HIDE);
-    }
-    ShowWindow(stopButton_, stopVisible ? SW_SHOW : SW_HIDE);
+    const bool canShare = idle && !waitingReceiverStopped;
     EnableWindow(shareButton_, canShare ? TRUE : FALSE);
     EnableWindow(endpointEdit_, canShare ? TRUE : FALSE);
     EnableWindow(monitorCombo_, canShare ? TRUE : FALSE);
@@ -251,8 +239,6 @@ void WindowsSourceView::update_controls(
         SetWindowTextW(statusStatic_, windows_product_copy(receiver_display::copyKeyInvalidAddress));
     } else if (waitingReceiverStopped) {
         SetWindowTextW(statusStatic_, L"正在停止接收，随后开始投出本机");
-    } else if (!sourceAuthorized) {
-        SetWindowTextW(statusStatic_, L"当前授权不能投出本机，请恢复已有购买");
     } else {
         SetWindowTextW(statusStatic_, windows_source_state_text(snapshot.state));
     }

@@ -118,7 +118,6 @@ struct Harness final {
     std::atomic<int> captureCallbacks{0};
     std::atomic<int> encoderSubmissions{0};
     std::atomic<int> videoSends{0};
-    std::atomic<bool> authorized{false};
     std::atomic<bool> prematureSubmit{false};
     std::atomic<bool> captureOnMta{false};
     std::atomic<bool> streaming{false};
@@ -218,7 +217,7 @@ bool wait_for(
     return harness.changed.wait_for(lock, timeout, std::move(predicate));
 }
 
-WindowsSourceRuntimeConfig make_config(Harness& harness, bool authorized) {
+WindowsSourceRuntimeConfig make_config(Harness& harness) {
     WindowsSourceRuntimeConfig config;
     config.localPeerId = "windows-source-runtime-test";
     config.deviceName = "test-source";
@@ -228,8 +227,6 @@ WindowsSourceRuntimeConfig make_config(Harness& harness, bool authorized) {
     config.videoConfig.streamEpoch = 1;
     config.firstLifecycleGeneration = 100;
     config.firstRecoveryRequestId = 200;
-    harness.authorized.store(authorized);
-    config.allDeviceAuthorized = [&harness] { return harness.authorized.load(); };
     config.callbacks.onIdle = [&harness] {
         harness.idleNotifications.fetch_add(1);
         harness.idle.store(true);
@@ -473,26 +470,11 @@ void exercise_controller_barrier(WindowsSourceRuntime& runtime, Harness& harness
     require(GetDlgItem(parent, superconnect::WindowsSourceView::stopControl) != nullptr,
             "Stop BUTTON exists");
     const bool parentVisible = IsWindowVisible(parent) != FALSE;
-    const auto idleBeforeLockedReconcile = harness.idleNotifications.load();
-    const auto stopsBeforeLockedReconcile = harness.transportStops.load();
-    controller.on_commercial_changed(false);
-    if (parentVisible) {
-        require(!IsWindowVisible(
-                    GetDlgItem(parent, superconnect::WindowsSourceView::endpointControl)),
-                "unauthorized Source controls are hidden");
-        require(!IsWindowVisible(
-                    GetDlgItem(parent, superconnect::WindowsSourceView::shareControl)),
-                "unauthorized Share control is hidden");
-        require(!IsWindowVisible(
-                    GetDlgItem(parent, superconnect::WindowsSourceView::stopControl)),
-                "idle unauthorized Stop control is hidden");
-    }
-    controller.on_commercial_changed(false);
-    require(harness.idleNotifications.load() == idleBeforeLockedReconcile
-                && harness.transportStops.load() == stopsBeforeLockedReconcile,
-            "repeated idle commercial reconcile does not enqueue stop");
-    require(!controller.blocks_receiver_start(), "idle locked reconcile stays unblocked");
-    controller.on_commercial_changed(true);
+    require(IsWindowEnabled(GetDlgItem(parent, superconnect::WindowsSourceView::shareControl)),
+            "Source controls are available on first launch");
+    require(!IsWindowEnabled(GetDlgItem(parent, superconnect::WindowsSourceView::stopControl)),
+            "Stop is disabled before sharing");
+    require(!controller.blocks_receiver_start(), "idle Source allows receiving");
     SetWindowPos(parent, nullptr, 0, 0, 320, 640, SWP_NOMOVE | SWP_NOZORDER);
     controller.layout_controls();
     RECT field{};
@@ -502,7 +484,7 @@ void exercise_controller_barrier(WindowsSourceRuntime& runtime, Harness& harness
     if (parentVisible) {
         require(IsWindowVisible(
                     GetDlgItem(parent, superconnect::WindowsSourceView::endpointControl)),
-                "authorized Source controls are restored");
+                "Source controls are visible by default");
     }
     controller.set_receiver_fullscreen(true);
     if (parentVisible) {
@@ -613,8 +595,9 @@ void exercise_controller_barrier(WindowsSourceRuntime& runtime, Harness& harness
 
 void run_runtime_gate(bool recordsActive) {
     Harness harness;
-    WindowsSourceRuntime runtime(make_config(harness, true));
+    WindowsSourceRuntime runtime(make_config(harness));
     require(runtime.share(test_intent(), true), "runtime accepts receiver-stopped Source intent");
+    require(!runtime.share(test_intent(), true), "duplicate Share cannot replace an in-flight start");
     require(wait_for(harness, [&] { return harness.transportStarts.load() == 1; }),
             "recovery dial reaches injected transport");
 
@@ -735,13 +718,12 @@ void run_runtime_gate(bool recordsActive) {
     require(wait_for(harness, [&] { return harness.mediaWriteCompletions.load() == 2; }),
             "next media write also completes");
 
-    harness.authorized.store(false);
     std::function<void(MfH264EncodedFrame)> encoded;
     {
         std::scoped_lock lock(harness.mutex);
         encoded = harness.encoder;
     }
-    require(encoded != nullptr, "encoded callback remains available for authority fencing");
+    require(encoded != nullptr, "encoded callback remains available for ordering check");
     encoded(MfH264EncodedFrame{
         identity.generation,
         10,
@@ -750,27 +732,29 @@ void run_runtime_gate(bool recordsActive) {
         {0, 0, 0, 1, 0x65},
     });
     require(wait_for(harness, [&] { return harness.transportStops.load() == 1; }),
-            "encoded authority loss starts worker-owned terminal stop");
+            "unsolicited encoder output starts worker-owned terminal stop");
     require(wait_for(harness, [&] {
         return runtime.snapshot().state == superconnect::WindowsSourceRuntimeState::terminal;
-    }), "encoded authority loss reaches terminal state");
+    }), "unsolicited encoder output reaches terminal state");
 }
 
 void run_rejected_share() {
     Harness harness;
-    WindowsSourceRuntime runtime(make_config(harness, false));
-    require(runtime.share(test_intent(), true), "rejected Source request is queued");
-    require(wait_for(harness, [&] {
-        const auto snapshot = runtime.snapshot();
-        return !snapshot.sourceStartQueued
-            && snapshot.state == superconnect::WindowsSourceRuntimeState::idle;
-    }), "authorization-rejected Source request clears its start barrier");
+    WindowsSourceRuntime runtime(make_config(harness));
+    require(!runtime.share(test_intent(), false), "reject Share until receiver teardown completes");
+    auto invalid = test_intent();
+    invalid.monitor.monitor = nullptr;
+    require(!runtime.share(invalid, true), "reject missing capture target");
+    const auto snapshot = runtime.snapshot();
+    require(!snapshot.sourceStartQueued
+                && snapshot.state == superconnect::WindowsSourceRuntimeState::idle,
+            "rejected requests preserve the idle receiver barrier");
     require(harness.transportStarts.load() == 0, "rejected Source request never starts transport");
 }
 
 void run_stale_session_callbacks() {
     Harness harness;
-    WindowsSourceRuntime runtime(make_config(harness, true));
+    WindowsSourceRuntime runtime(make_config(harness));
     require(runtime.share(test_intent(), true), "first Source generation is queued");
     require(wait_for(harness, [&] { return harness.transportStarts.load() == 1; }),
             "first Source generation reaches transport");
@@ -843,7 +827,7 @@ void run_stale_session_callbacks() {
 int main() {
     try {
         Harness controlHarness;
-        WindowsSourceRuntime controlRuntime(make_config(controlHarness, true));
+        WindowsSourceRuntime controlRuntime(make_config(controlHarness));
         exercise_controller_barrier(controlRuntime, controlHarness);
         controlRuntime.shutdown();
 

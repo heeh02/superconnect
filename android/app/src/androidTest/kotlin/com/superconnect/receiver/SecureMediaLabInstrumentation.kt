@@ -10,9 +10,9 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Device-only secure-media lab runner. It exercises the production receiver/session/decoder
- * objects without changing the production Activity, commercial gate, or exported component graph.
+ * objects without changing the production Activity or exported component graph.
  * The runner reports only observed callbacks; its test-owned Surface is not physical scanout evidence,
- * and it never publishes a device or license receipt.
+ * and it never publishes a device receipt.
  */
 class SecureMediaLabInstrumentation : Instrumentation() {
     override fun onCreate(arguments: Bundle?) {

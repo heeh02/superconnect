@@ -16,7 +16,7 @@ TCC presence is not capture permission. Keep permissions bound to the actual app
 Private CoreGraphics display interfaces need explicit distribution/compatibility evidence.
 
 Use `test-core-active.sh` and affected `Tests/` first. It runs native Swift tests without building
-Rust. Supply `SC_MAC_CORE_FFI_LIBRARY_PATH` (and the commercial archive path when needed) from the
+Rust. Supply `SC_MAC_CORE_FFI_LIBRARY_PATH` from the
 verified server build; the existing package default is usable only when that archive is present.
 Standard composition is checked by `../tools/check-mac-product-compositions.sh`; follow the root
 execution-host rule and inspect nested build steps before running broader gates.

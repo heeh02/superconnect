@@ -205,7 +205,6 @@ def _identity(
             "coreArchiveSha256": file_sha256(extras.core_archive, "ipados.coreArchive"),
             "coreReceiptSha256": file_sha256(extras.core_receipt, "ipados.coreReceipt"),
             "coreAbiManifestSha256": file_sha256(extras.core_abi_manifest, "ipados.coreAbiManifest"),
-            "commercialArchiveSha256": file_sha256(extras.commercial_archive, "ipados.commercialArchive"),
             "teamId": extras.team_id,
         },
     }
@@ -228,7 +227,6 @@ def official_platform_reinspect(
         "--output", str(output), "--export-options", str(extras.export_options),
         "--core-archive", str(extras.core_archive), "--core-receipt", str(extras.core_receipt),
         "--core-abi-manifest", str(extras.core_abi_manifest),
-        "--commercial-archive", str(extras.commercial_archive),
         "--expected-team-id", extras.team_id, "--expected-version", context.version,
         "--expected-build", context.build, "--expected-certificate-sha256", context.signer_sha256,
     ]

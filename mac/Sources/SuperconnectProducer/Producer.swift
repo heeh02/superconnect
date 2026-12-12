@@ -51,7 +51,7 @@ public final class Producer {
     let keyframeIntervalNs: UInt64                   // force a keyframe at least this often while active (fast smear/late-join recovery)
     let idleResendNs: UInt64 = 800_000_000           // if idle >0.8s, resend last frame
     let idleSyncWindowNs: UInt64 = 2_000_000_000     // stop forcing keyframes after 2s static; P-frame resends then refine+hold the image
-    var forceNextKeyframe = false   // set by forceKeyframe() (Supporter UDP loss recovery); consumed next submit
+    var forceNextKeyframe = false   // set by forceKeyframe() (UDP loss recovery); consumed next submit
     /// External admission gate consulted by pumpLatest() BEFORE encoding (nil = always open, original
     /// behavior). The TCP video path uses it to extend the 1-in-flight bound across the network link:
     /// while the previous frame's send hasn't drained, the newest capture keeps coalescing in

@@ -39,7 +39,6 @@ internal class StandardWorkspaceChromeUi(
     private var root: FrameLayout? = null
     private var settings: View? = null
     private var attached = false
-    private var receiverFullscreen = false
 
     fun attach(root: FrameLayout) {
         if (attached) return
@@ -89,9 +88,9 @@ internal class StandardWorkspaceChromeUi(
         if (attached) dashboard.post(action)
     }
 
-    fun render(state: StandardSourceWorkspaceState, sourceAllowed: Boolean, fullscreen: Boolean) {
+    fun render(state: StandardSourceWorkspaceState, fullscreen: Boolean) {
         if (!attached) return
-        dashboard.visibility = if (state.workspace == StandardWorkspace.Source && sourceAllowed) {
+        dashboard.visibility = if (state.workspace == StandardWorkspace.Source) {
             View.VISIBLE
         } else View.GONE
         home.visibility = if (state.workspace == StandardWorkspace.Home) View.VISIBLE else View.GONE
@@ -99,17 +98,11 @@ internal class StandardWorkspaceChromeUi(
         dashboard.render(state)
         styleButton(receiverButton, state.workspace == StandardWorkspace.Receiver)
         styleButton(sourceButton, state.workspace == StandardWorkspace.Source)
-        sourceButton.visibility = if (sourceAllowed) View.VISIBLE else View.GONE
-        sourceButton.isEnabled = sourceAllowed
         switcher.visibility = if (state.workspace != StandardWorkspace.Home &&
             receiverWorkspaceSwitcherVisible(
                 receiverWorkspaceSelected = state.workspace == StandardWorkspace.Receiver,
                 receiverFullscreen = fullscreen,
             )) View.VISIBLE else View.GONE
-    }
-
-    fun setReceiverFullscreen(fullscreen: Boolean) {
-        receiverFullscreen = fullscreen
     }
 
     fun close() {

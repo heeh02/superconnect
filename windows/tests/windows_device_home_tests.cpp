@@ -16,15 +16,17 @@ int main() {
     require(source.create_controls(home.send_panel(),[&](auto){++shares;},[]{ }),"Source form belongs to home task panel");
     ReceiverPresentationSnapshot receiving{};
     receiving.listenerReady = true;
-    home.refresh(true, true, receiving, WindowsSourceRuntimeState::idle);
+    home.refresh(receiving, WindowsSourceRuntimeState::idle);
     home.command(WindowsDeviceHome::sendCommand);
     require(std::wstring_view(home.summary_text()).find(L"选择接收设备地址") != std::wstring_view::npos,
         "send summary uses Source task, not ready Receiver listener");
-    home.refresh(true, true, receiving, WindowsSourceRuntimeState::streaming);
+    home.refresh(receiving, WindowsSourceRuntimeState::streaming);
     require(std::wstring_view(home.summary_text()) == L"正在投屏 · 仅查看",
         "send summary projects actual Source streaming fact");
-    home.refresh(true, true, receiving, WindowsSourceRuntimeState::idle);
-    source.update_controls({}, true, false); // Explicit fixture authorization; not product grant evidence.
+    home.refresh(receiving, WindowsSourceRuntimeState::idle);
+    source.update_controls({}, false);
+    require(IsWindowEnabled(GetDlgItem(home.send_panel(), WindowsSourceView::shareControl)),
+        "Share is enabled on the first launch");
     const auto edit = GetDlgItem(home.send_panel(), WindowsSourceView::endpointControl);
     std::cout << "address style=" << std::hex << GetWindowLongPtrW(edit, GWL_STYLE)
         << " exstyle=" << GetWindowLongPtrW(edit, GWL_EXSTYLE) << std::dec << std::endl;
@@ -85,13 +87,15 @@ int main() {
         MapWindowPoints(nullptr,home.send_panel(),reinterpret_cast<POINT*>(&field),2);
         require(field.left>=0 && field.right<=panel.right,"home Source field fits at supported widths");
     }
-    source.handle_command(MAKEWPARAM(WindowsSourceView::shareControl,BN_CLICKED));
+    require(source.handle_command(MAKEWPARAM(WindowsSourceView::shareControl,BN_CLICKED)),
+        "the Share button handles validation locally");
     wchar_t error[256]{};
     GetWindowTextW(GetDlgItem(home.send_panel(),WindowsSourceView::statusControl),error,256);
     require(shares==0 && std::wstring_view(error).find(L"请输入")!=std::wstring_view::npos,
         "empty address has visible error and cannot emit Share");
     SetWindowTextW(GetDlgItem(home.send_panel(),WindowsSourceView::endpointControl),L"invalid address");
-    source.handle_command(MAKEWPARAM(WindowsSourceView::shareControl,BN_CLICKED));
+    require(source.handle_command(MAKEWPARAM(WindowsSourceView::shareControl,BN_CLICKED)),
+        "the Share button handles validation locally");
     require(shares==0,"invalid address cannot emit Share");
     GetWindowTextW(GetDlgItem(home.send_panel(),WindowsSourceView::statusControl),error,256);
     require(std::wstring_view(error).find(L"8888") == std::wstring_view::npos,

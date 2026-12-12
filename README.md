@@ -4,7 +4,20 @@
 
 [快速构建](#快速构建) · [平台支持](#平台支持) · [源码范围与外部依赖](docs/SOURCE.md) · [架构](docs/ARCHITECTURE.md) · [历史下载](https://github.com/heeh02/superconnect/releases) · [MIT](LICENSE)
 
-**当前主线是完整的开发源码。** 如果你要复现已发布的免费预览版，请使用 [v0.2.2 源码](https://github.com/heeh02/superconnect/tree/v0.2.2) 和[对应的下载页](https://github.com/heeh02/superconnect/releases/tag/v0.2.2)。主线保留了 Standard 的购买验证和设备授权。编译主线不会自动获得付费权益。
+**所有功能免费开放。** 无需注册或激活，直接选择“投出本机”或“接收画面”。Standard 是默认构建名称。不同平台支持的功能取决于系统能力、对端协商和本次授权。
+
+## 下载免费预览版
+
+[打开 v0.3.0-preview.1 下载页](https://github.com/heeh02/superconnect/releases/tag/v0.3.0-preview.1) · [历史兼容预览 v0.2.2](https://github.com/heeh02/superconnect/releases/tag/v0.2.2)
+
+| 文件 | 如何使用 |
+| --- | --- |
+| Windows x64 ZIP | 解压后运行 `superconnect.exe`。此版没有 Authenticode 签名，下载后请核对 SHA-256。 |
+| Android arm64 APK | 供测试设备试用，使用调试签名。如已安装不同签名的同包名应用，先保留原有数据。 |
+
+将两台设备连到同一可信网络。在接收端准备接收，按需允许同网连接，再在发送端选择屏幕和接收地址。第一次连接时请核对对端，在系统提示中选择本次共享内容。先试只读镜像。只有双方都支持并同意的会话才能回传输入。停止后再切换方向。
+
+预览版不含内部 root 包、G1 或 Windows–WSL 专用程序。没有完成真机双向投屏、长时稳定性和正式签名验收。转发到回环地址的 TCP 也需要认证，旧有线版本若无法配对，请两端一起更新。详见[支持说明](docs/SUPPORT.md)。
 
 ## 快速构建
 
@@ -17,7 +30,7 @@ cargo test --locked --manifest-path core/Cargo.toml --all-features
 cargo test --locked --manifest-path transport/Cargo.toml
 ```
 
-### 在一台电脑上体验 Windows 与 WSL 投屏
+### 从源码体验 Windows 与 WSL 投屏
 
 需要启用 WSLg 的 x86_64 Linux 和能跨 Windows / WSL 使用 127.0.0.1 的网络环境。两端各自安装 Rust 工具链。开发端使用隔离的身份和只读镜像模式，首次连接需要接收方确认。
 
@@ -47,7 +60,7 @@ Linux 仅采集指定的 X11 窗口。默认分享示例窗口，可用 `--captu
 | [Windows](windows/README.md) | WGC 桌面采集、Media Foundation、D3D11 | MSVC 与 Windows SDK，实际采集需要交互桌面 |
 | [Linux / WSL](linux/README.md) | X11 窗口采集、H.264、离屏合成 | x86_64，当前开发端使用本机回环 |
 | [macOS](mac/README.md) | 屏幕采集、扩展屏、视频接收 | Xcode、原生框架和相应 SDK |
-| [Android](android/README.md) | MediaProjection、接收显示、触控与笔输入 | Android SDK / NDK，Direct 渠道另需商业 SDK |
+| [Android](android/README.md) | MediaProjection、接收显示、触控与笔输入 | Android SDK 35、NDK 27.2 与 JDK 17 |
 | [HarmonyOS](harmony/README.md) | ArkTS / NAPI、编解码与显示 | DevEco Studio、对应的 HarmonyOS SDK 和设备 |
 | [iPadOS](ipados/README.md) | VideoToolbox 接收、系统选择器采集 | Xcode 和支持相应 API 的系统版本 |
 
@@ -56,7 +69,6 @@ Linux 仅采集指定的 X11 窗口。默认分享示例窗口，可用 `--captu
 ## 开发与验证
 
 - [协议和数据格式](proto/protocol.md)、[加密记录](proto/RECORD-SPEC.md)、[TCP 传输与 C ABI](transport/README.md)
-- [商业授权校验](commercial/README.md)、[仓内许可服务](services/licensing/README.md)、[独立 SDK 接口](commercial/sdk/README.md)
 - [网站模板](release/submission/mac-harmony/privacy-support/template/)、[验证工具](tools/README.md)、[文档索引](docs/README.md)
 
 在 Linux 上可运行 `bash tools/check-source.sh` 验证便携模块。加 `--linux-media` 在隔离的 Xvfb 显示中检查编码、窗口完整性、配对和重连。详细要求见[验证说明](docs/SOURCE.md)。

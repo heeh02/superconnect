@@ -57,9 +57,7 @@ active_gates=(
 for gate in "${active_gates[@]}"; do
   bash "$ROOT/tools/$gate"
 done
-bash "$ROOT/android/tools/tests/check-appgallery-composition.sh"
-bash "$ROOT/android/tools/tests/check-commercial-activation.sh"
-bash "$ROOT/android/tools/tests/check-commercial-runtime-packaging.sh"
+zsh "$ROOT/tools/check-android-product-policy.sh"
 
 "$ROOT/android/gradlew" --no-daemon --no-build-cache --dependency-verification strict \
   -p "$ROOT/android" clean :protocol:test :app:assembleStandardDebug

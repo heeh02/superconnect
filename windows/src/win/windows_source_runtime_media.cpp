@@ -9,10 +9,6 @@ namespace superconnect {
 
 void WindowsSourceRuntime::handle_session_ready() {
     if (stopInFlight_ || !session_ || activeGeneration_ == 0 || !intent_) return;
-    if (!authorized()) {
-        begin_stop(StopMode::terminal);
-        return;
-    }
     clear_media_backpressure();
     const auto config = MfH264SourceEncoderConfig{
         static_cast<int>(intent_->monitor.width),
@@ -68,11 +64,6 @@ void WindowsSourceRuntime::handle_session_ready() {
 
 void WindowsSourceRuntime::handle_capture(WindowsSourceFrame frame) {
     if (frame.generation != activeGeneration_) return;
-    if (!authorized()) {
-        clear_media_backpressure();
-        begin_stop(StopMode::terminal);
-        return;
-    }
     if (!captureStarted_ || !encoderStarted_ || !session_ || !session_->records_active()) return;
 
     if (encoderFrameInFlight_ || mediaWriteInFlight_ || pendingRawFrame_) {
@@ -92,8 +83,7 @@ void WindowsSourceRuntime::handle_capture(WindowsSourceFrame frame) {
 
 void WindowsSourceRuntime::submit_pending_raw_frame() {
     if (!pendingRawFrame_ || stopInFlight_ || encoderFrameInFlight_ || mediaWriteInFlight_) return;
-    if (!session_ || !session_->records_active() || !session_->can_accept_video()
-        || !authorized()) {
+    if (!session_ || !session_->records_active() || !session_->can_accept_video()) {
         clear_media_backpressure();
         begin_stop(StopMode::terminal);
         return;
@@ -123,11 +113,6 @@ void WindowsSourceRuntime::handle_encoded(MfH264EncodedFrame frame) {
     }
     encoderFrameInFlight_ = false;
     if (!session_ || !session_->records_active() || frame.annexB.empty()) {
-        clear_media_backpressure();
-        begin_stop(StopMode::terminal);
-        return;
-    }
-    if (!authorized()) {
         clear_media_backpressure();
         begin_stop(StopMode::terminal);
         return;

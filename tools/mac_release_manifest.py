@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect one notarized Mac Standard app and create the paid v2 release base."""
+"""Inspect one notarized Mac Standard app and create the v2 release base."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, NoReturn, Optional, Protocol, Sequence, Tuple
 
 from release_manifest import ReleaseManifestError, _release, hash_artifact, load_json
-from release_manifest_v2 import _commercial, _compatibility
+from release_manifest_v2 import _compatibility
 from release_source_provenance import (
     ReleaseSourceProvenanceError,
     _ReleaseSourceFixture,
@@ -237,17 +237,15 @@ class OfficialMacArtifactVerifier:
 def _load_empty_base(path: Path) -> Dict[str, Any]:
     document = load_json(path, missing_code="base-draft-missing")
     if not isinstance(document, dict) or set(document) != {
-        "release", "commercial", "compatibility", "artifacts"
+        "release", "compatibility", "artifacts"
     }:
-        reject("base-draft", "v2 base keys must be exactly artifacts,commercial,compatibility,release")
+        reject("base-draft", "v2 base keys must be exactly artifacts,compatibility,release")
     release = _release(document["release"])
-    commercial = _commercial(document["commercial"])
     compatibility = _compatibility(document["compatibility"])
     if document["artifacts"] != []:
         reject("base-contains-platform", "Mac binding starts from an empty artifact set")
     return {
         "release": release,
-        "commercial": commercial,
         "compatibility": compatibility,
         "artifacts": [],
     }

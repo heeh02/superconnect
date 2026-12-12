@@ -10,14 +10,29 @@ internal class StandardSourceSessionDeadlineOwner : AutoCloseable {
     }
     private var timerToken = 0L
     private var timer: ScheduledFuture<*>? = null
+    @Volatile private var revision = 0L
 
     fun hasTimer(): Boolean = timerToken != 0L
 
-    fun arm(token: Long, fired: (Long) -> Unit) {
+    fun arm(token: Long, fired: (Long, Long) -> Unit) {
         check(token > 0 && timerToken == 0L) { "invalid session timer" }
         timerToken = token
-        timer = scheduler.schedule({ fired(token) }, 30, TimeUnit.SECONDS)
+        schedule(75, fired) // The receiver may still be displaying first-pair confirmation.
     }
+
+    fun helloAccepted(fired: (Long, Long) -> Unit) {
+        if (timerToken != 0L) schedule(30, fired)
+    }
+
+    private fun schedule(seconds: Long, fired: (Long, Long) -> Unit) {
+        timer?.cancel(false)
+        val token = timerToken
+        val ticket = ++revision
+        timer = scheduler.schedule({ fired(token, ticket) }, seconds, TimeUnit.SECONDS)
+    }
+
+    fun isCurrent(token: Long, ticket: Long): Boolean =
+        timerToken == token && token != 0L && ticket == revision
 
     fun cancel(token: Long) {
         if (timerToken != token) return

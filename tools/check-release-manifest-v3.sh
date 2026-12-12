@@ -19,4 +19,4 @@ python3 "$root/tools/windows_release_receipt.py" --help >/dev/null
 python3 "$root/tools/windows_release_manifest_v3.py" --help >/dev/null
 python3 "$root/tools/ipados_release_manifest_v3.py" --help >/dev/null
 
-print 'release_manifest_v3_contract:PASS:28-68-one-time:legacy-price-schema-readable:price-observation-bound:666-excluded:publish-once'
+print 'release_manifest_v3_contract:PASS:free-standard:signature-and-identity-bound:publish-once'

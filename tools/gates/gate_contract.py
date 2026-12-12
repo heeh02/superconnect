@@ -120,7 +120,6 @@ class IPadArtifactExtras:
     core_archive: Path
     core_receipt: Path
     core_abi_manifest: Path
-    commercial_archive: Path
     team_id: str
 
 
@@ -430,7 +429,7 @@ def parse_artifact_context_descriptor(
     if platform == "ipados":
         extras = require_exact_keys(
             extras,
-            {"baseDraft", "exportOptions", "coreArchive", "coreReceipt", "coreAbiManifest", "commercialArchive", "teamId"},
+            {"baseDraft", "exportOptions", "coreArchive", "coreReceipt", "coreAbiManifest", "teamId"},
             owner + ".extras",
         )
         team_id = require_string(extras["teamId"], owner + ".teamId")
@@ -438,7 +437,7 @@ def parse_artifact_context_descriptor(
             raise GateContractError(owner + ":team")
         paths = {
             key: _context_file_ref(extras[key], files, owner + "." + key, declared_paths)
-            for key in ("baseDraft", "exportOptions", "coreArchive", "coreReceipt", "coreAbiManifest", "commercialArchive")
+            for key in ("baseDraft", "exportOptions", "coreArchive", "coreReceipt", "coreAbiManifest")
         }
         return IPadArtifactExtras(
             base_draft=paths["baseDraft"],
@@ -446,7 +445,6 @@ def parse_artifact_context_descriptor(
             core_archive=paths["coreArchive"],
             core_receipt=paths["coreReceipt"],
             core_abi_manifest=paths["coreAbiManifest"],
-            commercial_archive=paths["commercialArchive"],
             team_id=team_id,
         )
     raise GateContractError(owner + ":platform")

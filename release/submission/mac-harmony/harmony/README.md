@@ -2,7 +2,7 @@
 
 This directory is the offline, source-bound listing lane for the first advertised
 Mac-source to HarmonyOS-receiver release. It contains templates, policy worksheets and preparation records: no
-screenshots, signed App Pack, store listing ID, device receipt, purchase receipt, or readiness
+screenshots, signed App Pack, store listing ID, device receipt, or readiness
 claim is committed here.
 
 The committed `template-v1.json` is intentionally `TEMPLATE`. Its media authority is intentionally
@@ -50,9 +50,7 @@ clean source tree or signed App Pack.
 Until those adapters exist, source and artifact hashes are machine-labelled `DECLARED`, local media
 files may be `LOCAL_COMPLETE`, and capture provenance remains `NOT_EXECUTED`.
 
-`OFFLINE_READY` is an offline listing-material state only. It does not alter
-`qa/storefronts/commercial-v2.json`, does not make `submissionReady` true, and does not prove upload,
-review acceptance, signing, device acceptance, purchase, install, or upgrade.
+An offline listing check does not prove upload, review acceptance, signing, installation or upgrade.
 `READY` is reserved for the independent signed-device and Store evidence gates and is rejected by
 this checker.
 

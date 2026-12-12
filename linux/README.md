@@ -1,8 +1,7 @@
-# Private Windows–WSL development endpoint
+# Windows–WSL development endpoint
 
 This application exercises actual X11 window capture, H.264 encode/decode, authenticated TCP and
-WSLg window display. It is an opt-in, view-only development endpoint. It does not enable a paid
-Linux product or claim support for a complete WSL desktop.
+WSLg window display. It is an opt-in, view-only development endpoint. It captures a selected X11 window and does not capture a complete WSL desktop.
 
 ## Build and run
 

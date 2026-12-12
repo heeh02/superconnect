@@ -18,13 +18,10 @@ trap '/bin/rm -rf "$TMPDIR_ROOT"' EXIT
 swift_raw="$TMPDIR_ROOT/mac-swift.raw"
 rust_all_raw="$TMPDIR_ROOT/rust-core-all-features.raw"
 rust_minimal_raw="$TMPDIR_ROOT/rust-core-minimal.raw"
-commercial_verifier_raw="$TMPDIR_ROOT/commercial-verifier.raw"
-license_service_raw="$TMPDIR_ROOT/license-service.raw"
 windows_configure_log="$TMPDIR_ROOT/windows-ctest-configure.log"
 windows_ctest_raw="$TMPDIR_ROOT/windows-ctest.raw.json"
 swift_inventory="$TMPDIR_ROOT/mac-swift.txt"
 rust_inventory="$TMPDIR_ROOT/rust-core.txt"
-commercial_rust_inventory="$TMPDIR_ROOT/commercial-rust.txt"
 windows_ctest_inventory="$TMPDIR_ROOT/windows-ctest.txt"
 
 for command in python3 cmake ctest git; do
@@ -158,54 +155,6 @@ if [[ ! -s "$rust_inventory" ]]; then
   exit 71
 fi
 
-"$ROOT/tools/with-rust-toolchain.sh" cargo test --locked \
-  --manifest-path "$ROOT/commercial/rust/Cargo.toml" -- --list \
-  > "$commercial_verifier_raw" 2>&1
-"$ROOT/tools/with-rust-toolchain.sh" cargo test --locked \
-  --manifest-path "$ROOT/services/licensing/Cargo.toml" -- --list \
-  > "$license_service_raw" 2>&1
-python3 - "$commercial_verifier_raw" "$license_service_raw" > "$commercial_rust_inventory" <<'PY'
-from pathlib import Path
-import re
-import sys
-
-running = re.compile(r"^\s*Running (?:unittests )?(.+?) \(")
-doc_tests = re.compile(r"^\s*Doc-tests (.+)$")
-test = re.compile(r"^(.+): test$")
-entries = []
-for component, source_name in (
-    ("commercial-verifier", sys.argv[1]),
-    ("license-service", sys.argv[2]),
-):
-    target = None
-    count = 0
-    for raw in Path(source_name).read_text(encoding="utf-8").splitlines():
-        target_match = running.match(raw)
-        if target_match:
-            target = target_match.group(1)
-            continue
-        doc_match = doc_tests.match(raw)
-        if doc_match:
-            target = f"doc-tests/{doc_match.group(1)}"
-            continue
-        test_match = test.match(raw)
-        if test_match:
-            if target is None:
-                raise SystemExit(
-                    f"test_inventory_commercial_rust_target_missing:{component}:"
-                    f"{test_match.group(1)}"
-                )
-            entries.append(f"{component}|{target}|{test_match.group(1)}")
-            count += 1
-    if count == 0:
-        raise SystemExit(f"test_inventory_empty_commercial_rust:{component}")
-print("\n".join(sorted(entries)))
-PY
-if [[ ! -s "$commercial_rust_inventory" ]]; then
-  print -u2 -- "test_inventory_empty_commercial_rust"
-  exit 71
-fi
-
 windows_build="$TMPDIR_ROOT/windows-ctest-build"
 if ! cmake -S "$ROOT/windows" -B "$windows_build" \
     -DSUPERCONNECT_BUILD_WINDOWS_PRODUCT=OFF \
@@ -285,9 +234,7 @@ PY
 inventory_names=(
   mac-swift
   rust-core
-  commercial-rust
   protocol-cases
-  commercial-tests
   android-tests
   harmony-tests
   windows-tests

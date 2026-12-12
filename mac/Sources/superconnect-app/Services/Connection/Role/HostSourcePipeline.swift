@@ -6,6 +6,10 @@ import SuperconnectProducer
 struct HostSourcePipelineContext {
     let media: HostMediaSessionContext
     let projectionIntent: ProjectionIntent
+
+    var activeInputPolicy: InputPolicy {
+        media.session.allowsRemoteInput ? projectionIntent.inputPolicy : .viewOnly
+    }
 }
 
 /// Owns display topology, capture-source lifetime and the platform input target. Encoded-frame
@@ -177,7 +181,7 @@ final class HostSourcePipeline: @unchecked Sendable {
         }
         captureSource = display
         remoteInput.install(
-            displayID: display.displayID, policy: context.projectionIntent.inputPolicy,
+            displayID: display.displayID, policy: context.activeInputPolicy,
             generation: context.media.generation)
         let bounds = CGDisplayBounds(display.displayID)
         hooks?.diag("injector target display id=\(display.displayID) bounds=(\(Int(bounds.minX)),\(Int(bounds.minY))) \(Int(bounds.width))x\(Int(bounds.height))")
@@ -224,7 +228,7 @@ final class HostSourcePipeline: @unchecked Sendable {
             virtualDisplay = nil
             captureSource = source
             remoteInput.install(
-                displayID: source.displayID, policy: context.projectionIntent.inputPolicy,
+                displayID: source.displayID, policy: context.activeInputPolicy,
                 generation: context.media.generation)
             let bounds = source.bounds()
             hooks?.diag("buildPipeline mirror source=\(source.displayID) points=\(Int(bounds.width))x\(Int(bounds.height))")

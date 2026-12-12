@@ -111,7 +111,7 @@ class DeviceEvidenceValidatorTests(unittest.TestCase):
         self.assertEqual(1, zero.returncode)
         self.assertIn("code=harmony-platform-presentation-unsupported", zero.stderr)
 
-    def test_paid_standard_v2_release_set_is_accepted(self):
+    def test_standard_v2_release_set_is_accepted(self):
         with tempfile.TemporaryDirectory(prefix="sc-standard-device-evidence-") as directory:
             root = Path(directory)
             artifacts = root / "artifacts"
@@ -137,9 +137,6 @@ class DeviceEvidenceValidatorTests(unittest.TestCase):
             draft = {
                 "release": {"id": "standard-1", "gitSha": "1" * 40, "dirty": False,
                             "createdAtUtc": "2026-08-16T00:00:00Z", "version": "1.0.0", "build": "1"},
-                "commercial": {"edition": "standard", "storefront": "appgallery",
-                               "salesModel": "paid-download", "currency": "CNY",
-                               "priceMinor": 600, "listingId": "listing-1"},
                 "compatibility": {"companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
                                   "coreAbi": 1, "protocol": {"frame": 1, "auth": "SC-AUTH-v1",
                                   "record": "SC-RECORD-v1", "capability": 1}},

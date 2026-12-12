@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create and verify the commercial Standard release manifest v3."""
+"""Create and verify the Standard release manifest v3."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Sequence
 
 from release_manifest import (
     CONTRACT_NAME,
@@ -28,17 +28,12 @@ from release_manifest import (
     require_string,
 )
 from release_manifest_v3_artifacts import (
-    STOREFRONT_PLATFORMS,
     artifact as _artifact,
     composition as _composition,
 )
 
 
-ROOT = Path(__file__).resolve().parents[1]
-COMMERCIAL_CONTRACT = ROOT / "architecture" / "commercial-offerings-v1.json"
 CONTRACT_VERSION = 3
-COMMERCIAL_CONTRACT_ID = "SC-COMMERCIAL-OFFERINGS-v1"
-SALES_MODEL = "one-time-digital-grant"
 SECURE_CONNECTION_CONTRACT = "SC-SECURE-CONNECTION-v1"
 CURRENT_PROTOCOL = {
     "frame": 1,
@@ -46,12 +41,6 @@ CURRENT_PROTOCOL = {
     "record": "SC-RECORD-v1",
     "capability": 1,
 }
-OFFER_BY_GRANT = {"supporter": "supporter-6", "all-device": "all-device-66"}
-PRODUCT_ID_KEY = {
-    "supporter": "supporterProductId",
-    "all-device": "allDeviceProductId",
-}
-
 
 def _artifact_path(manifest_path: Path, relative: str) -> Path:
     base = manifest_path.parent.resolve()
@@ -65,64 +54,6 @@ def _artifact_path(manifest_path: Path, relative: str) -> Path:
     except ValueError:
         reject("artifact-path", "$.artifacts", "artifact escapes the manifest directory")
     return current
-
-
-def _authority(value: Optional[Mapping[str, Any]]) -> Mapping[str, Any]:
-    authority = load_json(COMMERCIAL_CONTRACT) if value is None else value
-    if not isinstance(authority, Mapping) or authority.get("contractId") != COMMERCIAL_CONTRACT_ID:
-        reject("commercial-authority", "$.commercial", "commercial authority is unavailable")
-    return authority
-
-
-def _commercial(value: Any, authority: Mapping[str, Any]) -> Dict[str, Any]:
-    commercial = require_object(value, "$.commercial")
-    keys = (
-        "contractId", "edition", "storefront", "platform", "offerId", "grant", "salesModel",
-        "currency", "priceMinor", "priceObservationSha256", "productId", "listingId",
-    )
-    require_keys(commercial, keys, "$.commercial")
-    normalized = {
-        key: require_string(commercial[key], "$.commercial." + key, True)
-        for key in keys if key != "priceMinor"
-    }
-    normalized["priceMinor"] = require_positive_int(
-        commercial["priceMinor"], "$.commercial.priceMinor"
-    )
-    if (
-        not SHA256_RE.fullmatch(normalized["priceObservationSha256"])
-        or normalized["priceObservationSha256"] == "0" * 64
-    ):
-        reject(
-            "store-price-observation",
-            "$.commercial.priceObservationSha256",
-            "expected nonzero lowercase Store price observation SHA-256",
-        )
-    if (
-        normalized["contractId"] != COMMERCIAL_CONTRACT_ID
-        or normalized["edition"] != "standard"
-        or normalized["storefront"] not in STOREFRONT_PLATFORMS
-        or normalized["platform"] not in STOREFRONT_PLATFORMS[normalized["storefront"]]
-        or normalized["salesModel"] != SALES_MODEL
-        or normalized["currency"] != "CNY"
-        or normalized["grant"] not in OFFER_BY_GRANT
-    ):
-        reject("commercial", "$.commercial", "unsupported commercial identity")
-    expected_offer = OFFER_BY_GRANT[normalized["grant"]]
-    offerings = {
-        item.get("id"): item
-        for item in authority.get("offerings", [])
-        if isinstance(item, Mapping)
-    }
-    offer = offerings.get(expected_offer)
-    if (
-        normalized["offerId"] != expected_offer
-        or not isinstance(offer, Mapping)
-        or offer.get("runtimeGrant") != normalized["grant"]
-        or offer.get("priceMinor") != normalized["priceMinor"]
-        or offer.get("commercialType") != "one-time-digital-entitlement"
-    ):
-        reject("commercial-offer", "$.commercial", "grant, offer and price differ from authority")
-    return normalized
 
 
 def _compatibility(value: Any) -> Dict[str, Any]:
@@ -164,47 +95,13 @@ def _compatibility(value: Any) -> Dict[str, Any]:
     }
 
 
-def _validate_product_id(commercial: Dict[str, Any], authority: Mapping[str, Any]) -> None:
-    products = [
-        item for item in authority.get("plannedStoreProducts", [])
-        if isinstance(item, Mapping)
-        and item.get("platform") == commercial["platform"]
-        and item.get("storefront") == commercial["storefront"]
-    ]
-    if len(products) != 1:
-        reject("store-product-authority", "$.commercial", "platform product is not unique")
-    product = products[0]
-    expected = product.get(PRODUCT_ID_KEY[commercial["grant"]])
-    if commercial["productId"] != expected:
-        reject("store-product-id", "$.commercial.productId", "product ID differs from authority")
-    if product.get("pricePointStatus") != "VERIFIED":
-        reject("store-price-unverified", "$.commercial", "exact Store price point lacks evidence")
-    observation_key = {
-        "supporter": "supporterPriceObservationSha256",
-        "all-device": "allDevicePriceObservationSha256",
-    }[commercial["grant"]]
-    expected_observation = product.get(observation_key)
-    if (
-        not isinstance(expected_observation, str)
-        or not SHA256_RE.fullmatch(expected_observation)
-        or expected_observation == "0" * 64
-        or commercial["priceObservationSha256"] != expected_observation
-    ):
-        reject(
-            "store-price-observation",
-            "$.commercial.priceObservationSha256",
-            "Store price observation differs from authority",
-        )
-
-
 def validate_manifest(
     document: Any,
     manifest_path: Path,
     verify_artifacts: bool = True,
-    commercial_authority: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     root = require_object(document, "$")
-    require_keys(root, ("contract", "release", "commercial", "compatibility", "artifacts"), "$")
+    require_keys(root, ("contract", "release", "compatibility", "artifacts"), "$")
     contract = require_object(root["contract"], "$.contract")
     require_keys(contract, ("name", "version"), "$.contract")
     if (
@@ -212,9 +109,7 @@ def validate_manifest(
         or require_positive_int(contract["version"], "$.contract.version") != CONTRACT_VERSION
     ):
         reject("contract-version", "$.contract", "expected release-manifest v3")
-    authority = _authority(commercial_authority)
     release = _release(root["release"])
-    commercial = _commercial(root["commercial"], authority)
     compatibility = _compatibility(root["compatibility"])
     raw_artifacts = root["artifacts"]
     if not isinstance(raw_artifacts, list) or not raw_artifacts:
@@ -225,8 +120,7 @@ def validate_manifest(
     ]
     if artifacts != sorted(artifacts, key=lambda item: (item["platform"], item["name"])):
         reject("canonical-order", "$.artifacts", "artifacts must use canonical order")
-    _composition(artifacts, commercial)
-    _validate_product_id(commercial, authority)
+    _composition(artifacts)
     if verify_artifacts:
         for index, artifact in enumerate(artifacts):
             kind, digest = hash_artifact(_artifact_path(manifest_path, artifact["file"]))
@@ -248,7 +142,6 @@ def validate_manifest(
     return {
         "contract": {"name": CONTRACT_NAME, "version": CONTRACT_VERSION},
         "release": release,
-        "commercial": commercial,
         "compatibility": compatibility,
         "artifacts": artifacts,
     }
@@ -257,27 +150,23 @@ def validate_manifest(
 def load_and_validate_manifest(
     path: Path,
     verify_artifacts: bool = True,
-    commercial_authority: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     if path.is_symlink():
         reject("manifest-symlink", "$", "release manifest cannot be a symlink")
-    return validate_manifest(load_json(path), path, verify_artifacts, commercial_authority)
+    return validate_manifest(load_json(path), path, verify_artifacts)
 
 
 def create_manifest(
     draft_path: Path,
     output_path: Path,
-    commercial_authority: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     if draft_path.is_symlink():
         reject("draft-symlink", "$", "release draft cannot be a symlink")
     if output_path.exists() or output_path.is_symlink() or output_path.parent.is_symlink():
         reject("output-exists", "$", "release manifest output must not exist")
     draft = require_object(load_json(draft_path, missing_code="draft-missing"), "$")
-    require_keys(draft, ("release", "commercial", "compatibility", "artifacts"), "$")
+    require_keys(draft, ("release", "compatibility", "artifacts"), "$")
     release = _release(draft["release"])
-    authority = _authority(commercial_authority)
-    commercial = _commercial(draft["commercial"], authority)
     compatibility = _compatibility(draft["compatibility"])
     if not isinstance(draft["artifacts"], list) or not draft["artifacts"]:
         reject("artifact-missing", "$.artifacts", "expected artifact array")
@@ -312,11 +201,10 @@ def create_manifest(
     document = {
         "contract": {"name": CONTRACT_NAME, "version": CONTRACT_VERSION},
         "release": release,
-        "commercial": commercial,
         "compatibility": compatibility,
         "artifacts": artifacts,
     }
-    validate_manifest(document, output_path, True, authority)
+    validate_manifest(document, output_path, True)
     encoded = (json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode()
     temporary = ""
     try:
@@ -335,7 +223,7 @@ def create_manifest(
     finally:
         if temporary and Path(temporary).exists():
             Path(temporary).unlink()
-    return load_and_validate_manifest(output_path, True, authority)
+    return load_and_validate_manifest(output_path, True)
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
@@ -366,11 +254,10 @@ def main(argv: Sequence[str]) -> int:
         )
         return 1
     print(
-        "release-manifest-v3-%s release=%s grant=%s artifacts=%d sha256=%s"
+        "release-manifest-v3-%s release=%s artifacts=%d sha256=%s"
         % (
             verb,
             manifest["release"]["id"],
-            manifest["commercial"]["grant"],
             len(manifest["artifacts"]),
             manifest_sha256(path),
         )

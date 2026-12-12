@@ -1,6 +1,5 @@
 import Combine
 import Foundation
-import SuperconnectBaselineEntitlement
 import SuperconnectCore
 import SuperconnectMacPlatform
 import XCTest
@@ -243,13 +242,12 @@ final class PrimaryDisplayProjectionTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         defer { defaults.removePersistentDomain(forName: suiteName) }
-        let entitlements = StandardEntitlementProvider(.supporter)
         let live = PrimaryDisplayRecordingEngine()
         let coordinator = makeCoordinator(engine: live)
         coordinator.connect(makeDevice(id: "pad-live"), as: .receiver)
         let viewModel = AppViewModel(
             store: DeviceStore(sources: []), coordinator: coordinator,
-            manual: ManualDiscovery(), entitlements: entitlements,
+            manual: ManualDiscovery(),
             preferenceStore: defaults
         )
 
@@ -562,7 +560,6 @@ final class PrimaryDisplayProjectionTests: XCTestCase {
         defaults.removePersistentDomain(forName: suiteName)
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let entitlements = StandardEntitlementProvider(.supporter)
         let engine = PrimaryDisplayRecordingEngine()
         let coordinator = makeCoordinator(engine: engine)
         coordinator.connect(makeDevice(), as: .receiver)
@@ -570,7 +567,6 @@ final class PrimaryDisplayProjectionTests: XCTestCase {
             store: DeviceStore(sources: []),
             coordinator: coordinator,
             manual: ManualDiscovery(),
-            entitlements: entitlements,
             preferenceStore: defaults
         )
 
@@ -633,7 +629,6 @@ final class PrimaryDisplayProjectionTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         defer { defaults.removePersistentDomain(forName: suiteName) }
-        let entitlements = StandardEntitlementProvider(.supporter)
         let first = PrimaryDisplayRecordingEngine()
         let second = PrimaryDisplayRecordingEngine()
         var engines = [first, second]
@@ -648,7 +643,7 @@ final class PrimaryDisplayProjectionTests: XCTestCase {
         coordinator.connect(secondDevice, as: .receiver)
         let viewModel = AppViewModel(
             store: DeviceStore(sources: []), coordinator: coordinator,
-            manual: ManualDiscovery(), entitlements: entitlements,
+            manual: ManualDiscovery(),
             preferenceStore: defaults
         )
 
@@ -669,7 +664,6 @@ final class PrimaryDisplayProjectionTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         defer { defaults.removePersistentDomain(forName: suiteName) }
-        let entitlements = StandardEntitlementProvider(.supporter)
         let holder = PrimaryDisplayRecordingEngine()
         let contender = PrimaryDisplayRecordingEngine()
         var engines = [holder, contender]
@@ -682,7 +676,7 @@ final class PrimaryDisplayProjectionTests: XCTestCase {
         coordinator.connect(makeDevice(id: "pad-contender"), as: .receiver)
         let viewModel = AppViewModel(
             store: DeviceStore(sources: []), coordinator: coordinator,
-            manual: ManualDiscovery(), entitlements: entitlements,
+            manual: ManualDiscovery(),
             preferenceStore: defaults
         )
         viewModel.setPrimaryDisplayEnabled(true, for: "pad-holder")

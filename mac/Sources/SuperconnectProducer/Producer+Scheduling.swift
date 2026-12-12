@@ -38,7 +38,7 @@ extension Producer {
         }
     }
 
-    /// Force the next encoded frame to be a keyframe (IDR) — Supporter low-latency loss recovery, called when
+    /// Force the next encoded frame to be a keyframe (IDR) — low-latency loss recovery, called when
     /// the tablet's UDP receiver reports lost video. Serialized on encodeQueue with submit.
     public func forceKeyframe() {
         enqueue {

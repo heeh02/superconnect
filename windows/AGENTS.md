@@ -12,7 +12,7 @@ Use `src/core/` for thin Rust adapters, `src/media/` and `src/presentation/` for
 and `src/win/` for Win32 composition/effects. No portable protocol parser in the UI/server.
 
 Winsock send completion, Media Foundation output and D3D presentation are different facts.
-CNG/DPAPI handle device proof and storage. Keep payment/account effects outside casting Core.
+CNG/DPAPI handle device proof and storage.
 Source capability requires a real capture → encode → secure session → transport path; Receiver
 work or portable tests cannot prove it.
 

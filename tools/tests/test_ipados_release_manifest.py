@@ -59,11 +59,6 @@ class IPadReleaseManifestTests(unittest.TestCase):
                 "id": "superconnect-ipados-1", "gitSha": "1" * 40, "dirty": False,
                 "createdAtUtc": "2026-08-17T00:00:00Z", "version": "1.0.0", "build": "1",
             },
-            "commercial": {
-                "edition": "standard", "storefront": "app-store",
-                "salesModel": "paid-download", "currency": "CNY", "priceMinor": 600,
-                "listingId": "superconnect-ipados-cn",
-            },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1", "coreAbi": 1,
                 "protocol": {"frame": 1, "auth": "SC-AUTH-v1", "record": "SC-RECORD-v1",
@@ -93,7 +88,6 @@ class IPadReleaseManifestTests(unittest.TestCase):
         manifest, message = bind_ipados_release_manifest(
             self.base, self.ipa, self.output, verifier, _source_fixture=self.source
         )
-        self.assertEqual("app-store", manifest["commercial"]["storefront"])
         ipad = next(item for item in manifest["artifacts"] if item["platform"] == "ipados")
         self.assertEqual(["receiver"], ipad["roles"])
         self.assertEqual(["sc_ipados_standard_composition_v1"], ipad["productMarkers"])
@@ -102,9 +96,9 @@ class IPadReleaseManifestTests(unittest.TestCase):
         self.assertTrue((self.root / ipad["file"]).is_file())
         self.assertIn("ipados-release-manifest-v2-created", message)
 
-    def test_wrong_storefront_and_version_fail_before_publication(self) -> None:
+    def test_unexpected_base_field_and_version_fail_before_publication(self) -> None:
         wrong = copy.deepcopy(self.document)
-        wrong["commercial"]["storefront"] = "appgallery"  # type: ignore[index]
+        wrong["unexpected"] = "value"
         self._write_base(wrong)
         with self.assertRaises(IPadReleaseBindingError) as raised:
             bind_ipados_release_manifest(

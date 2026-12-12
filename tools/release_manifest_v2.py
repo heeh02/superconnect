@@ -63,38 +63,6 @@ STOREFRONT_PLATFORMS = {
 }
 
 
-def _commercial(value: Any) -> Dict[str, Any]:
-    commercial = require_object(value, "$.commercial")
-    require_keys(
-        commercial,
-        ("edition", "storefront", "salesModel", "currency", "priceMinor", "listingId"),
-        "$.commercial",
-    )
-    normalized = {
-        "edition": require_string(commercial["edition"], "$.commercial.edition", True),
-        "storefront": require_string(
-            commercial["storefront"], "$.commercial.storefront", True
-        ),
-        "salesModel": require_string(
-            commercial["salesModel"], "$.commercial.salesModel", True
-        ),
-        "currency": require_string(commercial["currency"], "$.commercial.currency", True),
-        "priceMinor": require_positive_int(commercial["priceMinor"], "$.commercial.priceMinor"),
-        "listingId": require_string(commercial["listingId"], "$.commercial.listingId", True),
-    }
-    expected = {
-        "edition": "standard",
-        "salesModel": "paid-download",
-        "currency": "CNY",
-        "priceMinor": 600,
-    }
-    if normalized["storefront"] not in STOREFRONT_PLATFORMS or any(
-        normalized[key] != expected[key] for key in expected
-    ):
-        reject("commercial", "$.commercial", "expected one supported CNY 6.00 paid download")
-    return normalized
-
-
 def _compatibility(value: Any) -> Dict[str, Any]:
     compatibility = require_object(value, "$.compatibility")
     require_keys(
@@ -192,7 +160,7 @@ def _artifact_metadata(
     return result
 
 
-def _validate_composition(artifacts: List[Dict[str, Any]], storefront: str) -> None:
+def _validate_composition(artifacts: List[Dict[str, Any]]) -> None:
     if len({item["name"] for item in artifacts}) != len(artifacts):
         reject("artifact-duplicate", "$.artifacts", "artifact names must be unique")
     if len({item["file"] for item in artifacts}) != len(artifacts):
@@ -205,25 +173,16 @@ def _validate_composition(artifacts: List[Dict[str, Any]], storefront: str) -> N
         by_platform[platform] = artifact
     if "macos" not in by_platform:
         reject("platform-set", "$.artifacts", "formal release requires the macOS companion")
-    paid_platforms = set(by_platform) - {"macos"}
-    expected_platforms = STOREFRONT_PLATFORMS[storefront]
-    if not paid_platforms:
-        reject("platform-set", "$.artifacts", "storefront receiver artifact is missing")
+    receivers = set(by_platform) - {"macos"}
+    if not receivers:
+        reject("platform-set", "$.artifacts", "receiver artifact is missing")
+    if len(receivers) != 1 or not receivers.issubset(STANDARD_PLATFORMS):
+        reject("storefront-platform", "$.artifacts", "expected one receiver platform")
     all_roles = {role for artifact in artifacts for role in artifact["roles"]}
     if all_roles != ROLES:
         reject("companion-role", "$.artifacts", "release set requires sender and receiver roles")
-    if not paid_platforms.issubset(expected_platforms):
-        reject(
-            "storefront-platform", "$.artifacts",
-            "paid artifact platform differs from the selected storefront",
-        )
-    if storefront == "appgallery" and len(paid_platforms) != 1:
-        reject(
-            "storefront-platform", "$.artifacts",
-            "AppGallery requires exactly one paid Android or HarmonyOS artifact",
-        )
     if not any(
-        artifact["platform"] in expected_platforms and "receiver" in artifact["roles"]
+        artifact["platform"] in receivers and "receiver" in artifact["roles"]
         for artifact in artifacts
     ):
         reject("platform-set", "$.artifacts", "storefront receiver artifact is missing")
@@ -233,7 +192,7 @@ def validate_manifest(
     document: Any, manifest_path: Path, verify_artifacts: bool = True
 ) -> Dict[str, Any]:
     root = require_object(document, "$")
-    require_keys(root, ("contract", "release", "commercial", "compatibility", "artifacts"), "$")
+    require_keys(root, ("contract", "release", "compatibility", "artifacts"), "$")
     contract = require_object(root["contract"], "$.contract")
     require_keys(contract, ("name", "version"), "$.contract")
     if (
@@ -242,7 +201,6 @@ def validate_manifest(
     ):
         reject("contract-version", "$.contract", "expected release-manifest v2")
     release = _release(root["release"])
-    commercial = _commercial(root["commercial"])
     compatibility = _compatibility(root["compatibility"])
     raw_artifacts = root["artifacts"]
     if not isinstance(raw_artifacts, list) or not raw_artifacts:
@@ -253,7 +211,7 @@ def validate_manifest(
     ]
     if artifacts != sorted(artifacts, key=lambda item: (item["platform"], item["name"])):
         reject("canonical-order", "$.artifacts", "artifacts must use canonical order")
-    _validate_composition(artifacts, commercial["storefront"])
+    _validate_composition(artifacts)
     if verify_artifacts:
         for index, artifact in enumerate(artifacts):
             kind, digest = hash_artifact(_resolve_artifact(manifest_path, artifact["file"]))
@@ -264,7 +222,6 @@ def validate_manifest(
     return {
         "contract": {"name": CONTRACT_NAME, "version": CONTRACT_VERSION},
         "release": release,
-        "commercial": commercial,
         "compatibility": compatibility,
         "artifacts": artifacts,
     }
@@ -276,9 +233,8 @@ def load_and_validate_manifest(path: Path, verify_artifacts: bool = True) -> Dic
 
 def create_manifest(draft_path: Path, output_path: Path) -> Dict[str, Any]:
     draft = require_object(load_json(draft_path, missing_code="draft-missing"), "$")
-    require_keys(draft, ("release", "commercial", "compatibility", "artifacts"), "$")
+    require_keys(draft, ("release", "compatibility", "artifacts"), "$")
     release = _release(draft["release"])
-    commercial = _commercial(draft["commercial"])
     compatibility = _compatibility(draft["compatibility"])
     raw_artifacts = draft["artifacts"]
     if not isinstance(raw_artifacts, list) or not raw_artifacts:
@@ -297,7 +253,6 @@ def create_manifest(draft_path: Path, output_path: Path) -> Dict[str, Any]:
     document = {
         "contract": {"name": CONTRACT_NAME, "version": CONTRACT_VERSION},
         "release": release,
-        "commercial": commercial,
         "compatibility": compatibility,
         "artifacts": artifacts,
     }

@@ -4,7 +4,6 @@
 
 #include "product/windows_product_composition.hpp"
 #include "win/cng_receiver_authenticator.hpp"
-#include "win/windows_commercial_access.hpp"
 #include "win/windows_input_presentation.hpp"
 #include "win/windows_product_admission.hpp"
 #include "win/windows_receiver_identity.hpp"
@@ -54,11 +53,11 @@ WindowsReceiverApprovalCallback make_windows_receiver_approval_callback(
     };
 }
 
-void start_windows_receiver_if_authorized(
+void start_windows_receiver_if_ready(
     HWND renderWindow,
     WindowsReceiverRuntimeContext& context
 ) {
-    if (!context.presentation || context.server || !windows_receiver_product_authorized()
+    if (!context.presentation || context.server || !windows_product_profile_valid()
         || !is_current_process_window(renderWindow)
         || !is_current_process_window(context.consentOwnerWindow.load())) {
         return;
@@ -208,10 +207,6 @@ void start_windows_receiver_if_authorized(
         runtime.peerCredentialDirectory
     );
     const auto& composition = windows_product_composition();
-    WindowsListenerFence commercialFence;
-    if (runtime.authorization == WindowsProductAuthorization::commercial) {
-        commercialFence = windows_commercial_access().snapshot().listenerFence;
-    }
     context.server = std::make_unique<WindowsReceiverServer>(
         peerId,
         windows_device_name(),
@@ -219,15 +214,7 @@ void start_windows_receiver_if_authorized(
         composition.authorizedCapabilities,
         composition.capabilityIntentProductProfile,
         std::move(callbacks), std::move(authenticator),
-        [authorization = runtime.authorization, commercialFence] {
-            if (authorization == WindowsProductAuthorization::g1MacPeerInternal
-                || authorization
-                    == WindowsProductAuthorization::windowsLinuxDevelopmentInternal) {
-                return windows_receiver_product_authorized();
-            }
-            return authorization == WindowsProductAuthorization::commercial
-                && windows_commercial_access_listener_allowed(commercialFence);
-        }
+        windows_product_profile_valid
     );
     if (!context.server->start(runtime.receiverPort, runtime.receiverLoopbackOnly)) {
         context.server.reset();

@@ -9,7 +9,7 @@ from storefront_publication import validate, verify_remote
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "release/publication/superconnect-geminihe-org-v1.json"
-AUTHORITY = ROOT / "qa/storefronts/commercial-v2.json"
+AUTHORITY = ROOT / "release/publication/website-approval.json"
 
 
 def fail(code: str) -> None:
@@ -22,8 +22,8 @@ def exact_keys(value: object, expected: set[str], owner: str) -> None:
 
 
 def main() -> int:
-    evidence = json.loads(EVIDENCE.read_text(encoding="utf-8"))
     try:
+        evidence = json.loads(EVIDENCE.read_text(encoding="utf-8"))
         authority = json.loads(AUTHORITY.read_text(encoding="utf-8"))
         validate(authority["publicPublication"], ROOT, exact_keys, fail)
         verify_remote(evidence)

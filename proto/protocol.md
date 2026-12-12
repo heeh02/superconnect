@@ -78,7 +78,7 @@ CONTROL 负载为 **UTF-8 编码的 JSON**，含 `type` 字段。Phase 0 必须�
 ```
 - **v2（向后兼容，附加）**：`protocolVersion` 升到 2，但 v2 端必须接受 v1 端——**缺省字段按 v1 默认**（发起方=host，应答方=receiver，即当前 Mac-host/Pad-receiver）。新增字段全部可选：`peerId`（每安装持久化的 UUID，信任/路由键，非传输地址）、`deviceName`、`platform`、`appVersion`、`desiredRole`/`supportedRoles`/`acceptedRole`（角色协商，为 v1 全平台互投预留）。JSON 附加字段，v1 端自动忽略。
 - `projectionMode` 取 `extend` / `mirror` / `primary`，描述投屏源如何物化桌面。缺失按
-  `extend` 处理；它是源端已授权的拓扑声明，接收端不得据此自行解锁付费能力。
+  `extend` 处理；它是源端已授权的拓扑声明，接收端仍需遵守协商结果和本地权限。
 - 若 `protocolVersion` 不一致：回 `{ "type":"error", "code":"version_mismatch", "message":"..." }` 后关闭。
 - `udpVideoVersion/udpVideoPort` 是私有低延迟路径的可选协商字段。双方版本必须相同且端口大于 0 才启用 UDP；否则继续使用 TCP VIDEO。
 
@@ -130,8 +130,8 @@ Source 在 VIDEO 之前告知实际选择的编码参数，Receiver 据此配置
 { "type": "video_config", "codec": "h264", "width": 2560, "height": 1600 }
 ```
 附加可选字段：`"hdr": "off"|"pq"`、`"lowLatency": bool`（媒体路径 hint）、
-`"refreshRate": 60`（实际配置的编码帧率）。这些不是价格/版本档位；刷新率和 HDR 必须来自
-实际编码、解码与协商能力，不能根据购买金额推导。
+`"refreshRate": 60`（实际配置的编码帧率）。刷新率和 HDR 必须来自
+实际编码、解码与协商能力。
 
 ### 4.6 能力更新 / 重协商（Receiver→Source，向后兼容附加）
 Receiver 面板发生变化（旋转 / 分辨率切换）时可上报新的 caps；Source 按已支持的拓扑决定

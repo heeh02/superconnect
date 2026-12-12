@@ -13,7 +13,7 @@ extension Session {
             let driver = try RustInitiatorSessionDriver(
                 localPeerID: localIdentity.rawValue,
                 localRole: desiredMediaRole,
-                trustedLocal: peerIsLoopback,
+                trustedLocal: isInMemoryFixture,
                 store: secretStore,
                 crypto: authCryptography
             )
@@ -35,8 +35,13 @@ extension Session {
                 self?.sendPayload(channel: .control, payload: payload)
             }
             driver.notifyReady = { [weak self] in
-                self?.onLog?("Rust session ready")
-                self?.onConnected?()
+                guard let self else { return }
+                guard self.isInMemoryFixture || self.hasAuthenticatedRecords else {
+                    self.rustSession?.transportFailed("auth_required")
+                    return
+                }
+                self.onLog?("Rust session ready")
+                self.onConnected?()
             }
             driver.notifyClosed = { [weak self] in self?.onClosed?() }
             driver.notifyError = { [weak self] in self?.onError?($0) }
@@ -79,7 +84,10 @@ extension Session {
                     && binding.peerRole == self.desiredMediaRole.peerRole
                     && binding.projection == self.projectionMode
                 let valid = roleMatches && bindingMatches
-                if valid { _ = self.commitHelloAckMetadata(object) }
+                if valid {
+                    _ = self.commitHelloAckMetadata(object)
+                    self.committedInputPolicy = binding.inputPolicy
+                }
                 driver.capabilityCommitCompleted(
                     valid,
                     failure: valid ? nil : roleMatches

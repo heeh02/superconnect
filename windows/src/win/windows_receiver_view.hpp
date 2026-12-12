@@ -27,7 +27,6 @@ public:
         const ReceiverPresentationSnapshot& snapshot,
         const std::optional<ReceiverSessionInspectorEvidence>& inspectorEvidence,
         const WindowsProductComposition& composition,
-        bool receiverAuthorized,
         bool fullscreen,
         bool exitAffordanceVisible
     ) const;

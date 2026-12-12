@@ -28,7 +28,7 @@ constexpr superconnect::WindowsProductComposition kComposition{
 
 constexpr superconnect::WindowsProductRuntimeComposition kRuntimeComposition{
     .apiVersion = 1,
-    .authorization = superconnect::WindowsProductAuthorization::windowsLinuxDevelopmentInternal,
+    .profile = superconnect::WindowsRuntimeProfile::windowsLinuxDevelopmentInternal,
     .peerSettingsRegistryPath = L"Software\\Superconnect\\Internal\\WindowsLinuxDevelopment",
     .peerSettingsValueName = L"PeerId",
     .peerCredentialDirectory =

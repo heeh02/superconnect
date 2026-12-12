@@ -10,19 +10,17 @@ in [PROPOSAL.md](PROPOSAL.md). Directory ownership does not itself start or resu
 
 | Root | Owns | Must not own |
 |---|---|---|
-| `core/` | Portable Rust decisions, codecs, crypto, recovery and versioned C ABI | OS frameworks, GUI, account/provider/pricing |
+| `core/` | Portable Rust decisions, codecs, crypto, recovery and versioned C ABI | OS frameworks, GUI, installer configuration |
 | `transport/` | Shared Rust TCP socket effects and separate versioned transport C ABI | Wire/auth/session policy, capture, product admission |
-| `linux/` | Private WSL Rust application and X11/FFmpeg native effects | Paid Linux availability, full-desktop WSL claims, shadow protocol |
+| `linux/` | Private WSL Rust application and X11/FFmpeg native effects | Stable Linux availability, full-desktop WSL claims, shadow protocol |
 | `proto/` | Wire specifications and canonical vectors | Platform orchestration |
 | `shared/` | Existing cross-language fixtures and interoperability support | Second production protocol implementation |
 | `mac/` | Swift/AppKit/ScreenCaptureKit/VideoToolbox/Network app and effects | Other platforms or portable policy |
 | `harmony/` | ArkTS/NAPI transport/capture/codec/render/storage and app | Shadow wire/crypto/reducer |
 | `android/` | Kotlin/JNI, MediaProjection/MediaCodec/Keystore and app | Shadow wire/crypto/reducer |
 | `windows/` | Win32/Winsock/D3D/MF/CNG/DPAPI and app | Unsupported sender claims |
-| `ipados/` | UIKit/Network/VideoToolbox/system capture/Keychain/StoreKit and app | Unsupported OS capture/input |
-| `commercial/` | Authorization specs/vectors and separate Rust grant verifier | Casting peer capabilities |
-| `services/licensing/` | Existing Store/legacy HTTP licensing implementation and fixtures | Capture/render, protocol tiers or authority over the separately selected Direct Runtime |
-| `ui/` | Shared colors, geometry, interaction inputs and generated constants | Native GUI or payment logic |
+| `ipados/` | UIKit/Network/VideoToolbox/system capture/Keychain and app | Unsupported OS capture/input |
+| `ui/` | Shared colors, geometry, interaction inputs and generated constants | Native GUI or native pairing logic |
 | `architecture/` | Ownership/adoption metadata and cross-platform design decisions | Duplicate production state machines |
 | `qa/` | Acceptance contracts, evidence schemas, inventories and baselines | App implementation or private raw evidence |
 | `tools/` | Shared build/test/generator/release entry points | App business logic |
@@ -30,21 +28,13 @@ in [PROPOSAL.md](PROPOSAL.md). Directory ownership does not itself start or resu
 | `docs/` | Architecture, runbooks, collaboration and dated audits | Competing capability authority |
 
 GUI sends intent to composition; composition connects native effects to Rust's public API.
-Commercial verification supplies local authorization to composition. The service talks to providers
-and the account ledger; peers never exchange those payment facts. Website content consumes public
-release facts; runtime modules do not depend on website implementation.
+Pairing, session consent and OS permissions limit available effects. The site reflects verified releases.
 
 Platform activation follows PROPOSAL, including its bounded Windows–WSL development scope.
 Each changed module has one explicit owner; the successor may delegate bounded implementation
 and independent review. Cross-platform candidate assembly and test execution belong to the
-integration-test owner, but that role does not acquire native, Core, commercial or website source
+integration-test owner. Keep native, Core and website changes with the appropriate module
 ownership. Shared paths still have one explicit writer per change.
-
-The explicitly selected Direct Runtime uses the independent CommercialPlatform repository through
-the pinned C SDK in [commercial/sdk](../commercial/sdk/README.md). Existing Store/legacy HTTP
-consumers retain their documented paths in [COMMERCIAL-AUTHORIZATION.md](COMMERCIAL-AUTHORIZATION.md).
-Do not mistake old in-repo service descriptions for the current deployed Direct service, or delete
-the compatibility implementation without checking its remaining consumers.
 
 ## Tests and generated files
 
@@ -71,7 +61,7 @@ publication paths and deployment inputs together, preserves URLs, and compares g
 Cosmetic site changes should not invalidate unrelated app signing/device evidence.
 
 The website task owns content/deployment; software owners supply verified availability, download
-hashes and limitations. The payment task owns checkout services. Website assets contain no secrets.
+hashes and limitations. Keep website assets free of credentials.
 The new directory must be introduced with that migration, not as an empty organizational placeholder.
 
 ## Adding and moving files
@@ -96,7 +86,7 @@ compatibility period. Avoid creating a new mandatory scanner for each individual
 | Rebuildable output | Existing ignored `.build/` and native build directories |
 | Dependencies | Supported external toolchain caches |
 | Temporary experiments/logs | Task-specific temporary directory |
-| Signed artifacts/raw device or payment evidence | Private evidence storage |
+| Signed artifacts/raw device evidence | Private evidence storage |
 | Credentials, signing keys, profiles | External secret store |
 
 Use a bounded pool of lane worktrees, each with owner, base, task and active process noted in its

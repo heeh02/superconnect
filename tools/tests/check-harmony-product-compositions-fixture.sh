@@ -34,7 +34,7 @@ for symbol in sc_core_abi_identity_v1 sc_input_sequenced_encode_v1 \
   sc_secure_connection_records_activated_v1 sc_secure_connection_pop_effect_v1 \
   sc_secure_connection_snapshot_v1 sc_secure_connection_seal_frame_v1 \
   sc_secure_connection_push_v1 sc_secure_connection_next_inbound_v1 \
-  sc_secure_connection_consume_inbound_v1 sc_commercial_grant_verify_v1; do
+  sc_secure_connection_consume_inbound_v1; do
   grep -Fq -- "LINKER:--undefined=$symbol" \
     "$ROOT/harmony/entry/src/main/cpp/CMakeLists.txt" || {
       print -u2 -- "harmony_product_missing_canonical_link_root: $symbol"; exit 1
@@ -144,11 +144,7 @@ coreSessionControlWireEncode coreSessionControlWireDecode
 coreReceiverProgressClose coreReceiverProgressWatchFrame
 setReceiverProgressStageCallback coreMediaRecoveryAbiVersion coreCapabilityIntentV2AbiVersion
 coreCapabilityIntentV2WireEncode coreCapabilityIntentV2WireDecode
-coreCapabilityIntentV2ProfileWireEncode coreCapabilityIntentV2ProfileWireDecode
-commercialVerifierAvailable commercialGrantVerify CommercialGrantVerifier
-HuksCommercialDeviceKey AssetCommercialGrantCache HarmonyCommercialAccessRuntime
-CommercialDeviceProof CommercialLicenseServiceWire CommercialLicenseTransport
-CommercialLicenseExchange CommercialAccessGate CommercialLockedView'
+coreCapabilityIntentV2ProfileWireEncode coreCapabilityIntentV2ProfileWireDecode'
 ACTIVE_CALLS="$ACTIVE_CALLS startSourceCapture stopSourceCapture"
 
 TYPED_TEXT='CoreReceiverPresentationRuntime ListenerRebinding MediaAnchorDecoded MediaRecoveryStarted
@@ -203,7 +199,6 @@ sc_secure_connection_seal_frame_v1
 sc_secure_connection_push_v1
 sc_secure_connection_next_inbound_v1
 sc_secure_connection_consume_inbound_v1
-sc_commercial_grant_verify_v1
 sc_harmony_input_ownership_active_marker_v1
 sc_input_ownership_new_v1
 sc_input_ownership_apply_v1
@@ -291,7 +286,6 @@ coreControlErrorEncode
 coreControlSessionFatalErrorEncode
 coreControlUdpAuxEncode
 coreControlAuxAnchorAcceptedEncode
-commercialGrantVerify
 coreEncodeVideoMeta
 startSourceCapture
 stopSourceCapture'
@@ -342,8 +336,7 @@ for symbol in ${(f)ACTIVE_SYMBOLS}; do
   if [[ "$symbol" == coreCapabilityIntentV2* || "$symbol" == coreSecureConnection* || \
     "$symbol" == coreVideoConfig* || \
     "$symbol" == coreControl* || "$symbol" == coreEncodeVideoMeta || \
-    "$symbol" == startSourceCapture || "$symbol" == stopSourceCapture || \
-    "$symbol" == commercialGrantVerify ]]; then
+    "$symbol" == startSourceCapture || "$symbol" == stopSourceCapture ]]; then
     diagnostic="harmony_product_missing_native_descriptor: $symbol"
   else
     diagnostic="harmony_product_missing_active_core_symbol: $symbol"

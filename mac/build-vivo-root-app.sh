@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Toolchain authority: release/TOOLCHAINS.lock.json
-# Build the isolated payment-free maintainer test app. This is not the Standard product wrapper.
+# Build the isolated maintainer test app with its own signing and pairing identity.
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"
@@ -11,7 +11,6 @@ TOOLCHAIN_LOCK="$ROOT/release/TOOLCHAINS.lock.json"
 TARGET="aarch64-apple-darwin"
 PROFILE="ffi-release"
 CORE_FFI_LIBRARY_PATH="$ROOT/.build/core-ffi/$TARGET/$PROFILE"
-COMMERCIAL_FFI_LIBRARY_PATH="$ROOT/.build/commercial-ffi/$TARGET/$PROFILE"
 OUTPUT_APP="$ROOT/.build/vivo-root/superconnect_root.app"
 BUILD_FLAGS=(-Xswiftc -DSC_INTERNAL_ROOT_TEST_ACCESS)
 ROOT_SIGNING_IDENTITY="${SC_MAC_ROOT_CODESIGN_IDENTITY:-}"
@@ -26,10 +25,6 @@ ROOT_SIGNING_IDENTITY="$(print -r -- "$ROOT_SIGNING_IDENTITY" | tr '[:lower:]' '
   print -u2 -- "vivo_root_core_ffi_missing:$CORE_FFI_LIBRARY_PATH/libsuperconnect_core.a"
   exit 1
 }
-[[ -f "$COMMERCIAL_FFI_LIBRARY_PATH/libsuperconnect_commercial.a" && ! -L "$COMMERCIAL_FFI_LIBRARY_PATH/libsuperconnect_commercial.a" ]] || {
-  print -u2 -- "vivo_root_commercial_ffi_missing:$COMMERCIAL_FFI_LIBRARY_PATH/libsuperconnect_commercial.a"
-  exit 1
-}
 [[ -f "$ROOT/mac/app/internal-root-Info.plist" && ! -L "$ROOT/mac/app/internal-root-Info.plist" ]] || {
   print -u2 -- 'vivo_root_info_plist_missing'
   exit 1
@@ -41,7 +36,6 @@ ROOT_SIGNING_IDENTITY="$(print -r -- "$ROOT_SIGNING_IDENTITY" | tr '[:lower:]' '
 
 export SC_MAC_GUI_COMPOSITION=standard
 export SC_MAC_CORE_FFI_LIBRARY_PATH="$CORE_FFI_LIBRARY_PATH"
-export SC_MAC_COMMERCIAL_FFI_LIBRARY_PATH="$COMMERCIAL_FFI_LIBRARY_PATH"
 "$ROOT/tools/with-apple-toolchain.sh" xcrun swift build --disable-sandbox -c release --arch arm64 --product superconnect-app-standard "${BUILD_FLAGS[@]}"
 BIN_PATH="$("$ROOT/tools/with-apple-toolchain.sh" xcrun swift build --disable-sandbox -c release --arch arm64 --product superconnect-app-standard --show-bin-path "${BUILD_FLAGS[@]}")"
 PRODUCT_BINARY="$BIN_PATH/superconnect-app-standard"

@@ -12,7 +12,6 @@ from release_manifest_direct_v4_contract import (
     package_binding as normalize_package_binding,
     platform as normalize_platform,
     product as normalize_product,
-    runtime as normalize_runtime,
     sha256,
     signing as normalize_signing,
     source as normalize_source,
@@ -26,7 +25,7 @@ def inspection_receipt(
     root = require_object(value, "$.inspectionReceipt")
     keys = (
         "contract", "evidenceClass", "source", "platform", "product",
-        "compatibility", "runtime", "artifact", "packageBinding", "signing",
+        "compatibility", "artifact", "packageBinding", "signing",
         "inspector",
     )
     require_keys(root, keys, "$.inspectionReceipt")
@@ -46,9 +45,6 @@ def inspection_receipt(
     )
     receipt_compatibility = normalize_compatibility(
         root["compatibility"], receipt_platform
-    )
-    receipt_runtime = normalize_runtime(
-        root["runtime"], receipt_platform["name"]
     )
     receipt_binding = normalize_package_binding(
         root["packageBinding"], receipt_platform["name"]
@@ -89,7 +85,6 @@ def inspection_receipt(
         or receipt_platform != manifest["platform"]
         or receipt_product != manifest["product"]
         or receipt_compatibility != manifest["compatibility"]
-        or receipt_runtime != manifest["runtime"]
         or normalized_artifact != expected_artifact
         or receipt_binding != manifest["artifact"]["packageBinding"]
         or receipt_signing != expected_signing
@@ -144,7 +139,6 @@ def inspection_receipt(
         "platform": receipt_platform,
         "product": receipt_product,
         "compatibility": receipt_compatibility,
-        "runtime": receipt_runtime,
         "artifact": normalized_artifact,
         "packageBinding": receipt_binding,
         "signing": receipt_signing,

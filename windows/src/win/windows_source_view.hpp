@@ -43,7 +43,6 @@ public:
     void layout_controls();
     void update_controls(
         const WindowsSourceRuntimeSnapshot& snapshot,
-        bool sourceAuthorized,
         bool waitingReceiverStopped
     );
     void set_receiver_fullscreen(bool fullscreen);

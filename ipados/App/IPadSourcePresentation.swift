@@ -7,9 +7,7 @@ extension IPadRootViewController {
         configureButton(sourceButton, title: "发送此 iPad 的画面")
         sourceButton.accessibilityIdentifier = "source-connect-and-capture"
         sourceButton.addTarget(self, action: #selector(showSourceSetup), for: .touchUpInside)
-        sourceComposition = IPadSourceCompositionOwner(
-            access: commercialAccess, secureStore: secureStore
-        )
+        sourceComposition = IPadSourceCompositionOwner(secureStore: secureStore)
         sourceComposition?.onState = { [weak self] value in
             Task { @MainActor [weak self] in self?.sourceState(value) }
         }
@@ -24,7 +22,7 @@ extension IPadRootViewController {
     }
 
     @objc func showSourceSetup() {
-        guard let composition = sourceComposition else { return }
+        guard coreAvailable, !isBackgrounded, let composition = sourceComposition else { return }
         if composition.isActive {
             composition.stop()
             status.text = "正在停止发送画面；随后恢复接收模式。"
@@ -39,7 +37,7 @@ extension IPadRootViewController {
         }
         let alert = UIAlertController(
             title: "发送此 iPad 的画面",
-            message: "仅全设备互联授权可用；需要 iPadOS 27 或更高版本，并由系统画面选择器启动。\n\n选择已发现的接收设备，或手动输入地址。",
+            message: "在 iPadOS 27 或更高版本上，请使用系统画面选择器确认分享。\n\n选择已发现的接收设备，或手动输入地址。",
             preferredStyle: .actionSheet
         )
         for receiver in receivers.prefix(8) {
@@ -67,7 +65,7 @@ extension IPadRootViewController {
         guard presentedViewController == nil else { return }
         let alert = UIAlertController(
             title: "手动连接接收设备",
-            message: "仅全设备互联授权可用；需要 iPadOS 27 或更高版本，并由系统画面选择器启动。",
+            message: "在 iPadOS 27 或更高版本上，请使用系统画面选择器确认分享。",
             preferredStyle: .alert
         )
         alert.addTextField { field in
@@ -102,14 +100,14 @@ extension IPadRootViewController {
     }
 
     private func startSource(endpoint: NWEndpoint) {
-        guard sourceComposition?.entryState.enabled == true else {
-            status.text = "画面发送入口当前不可用；需要全设备互联授权。"
+        guard coreAvailable, !isBackgrounded, sourceComposition?.entryState.enabled == true else {
+            status.text = "当前无法发起投屏，请确认系统版本和连接状态。"
             renderGUI()
             return
         }
         suspendReceiver()
         guard sourceComposition?.userDidRequestSource(endpoint: endpoint) == true else {
-            status.text = "画面发送未启动；需要全设备互联授权。"
+            status.text = "画面发送未启动，请检查接收设备地址和网络。"
             resumeReceiver()
             renderGUI()
             return

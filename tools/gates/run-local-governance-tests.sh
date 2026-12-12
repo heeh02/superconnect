@@ -7,6 +7,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
+python3 tools/check-free-source.py
+python3 tools/tests/test_free_source.py
 python3 tools/tests/test_gate_runner.py
 python3 tools/tests/test_gate_runner_source_guard.py
 python3 tools/tests/test_gate_runner_scope_evidence.py
@@ -15,11 +17,6 @@ python3 tools/tests/test_gate_runner_receipt_forgery.py
 python3 tools/tests/test_gate_runner_signed_evidence.py
 python3 tools/tests/test_platform_capability_matrix.py
 python3 tools/tests/test_windows_host_attestation.py
-python3 tools/tests/test_android_commercial_build_config.py
-python3 tools/tests/test_commercial_runtime_sdk.py
-python3 tools/tests/test_commercial_runtime_sdk_config.py
-python3 tools/tests/test_direct_service_deployment.py
-python3 tools/tests/test_production_launch_inputs.py
 python3 tools/tests/test_no_transform_static_server.py
 python3 tools/tests/test_signed_reinspection.py
 python3 tools/tests/test_signed_android_reinspection.py
@@ -61,14 +58,6 @@ python3 tools/tests/test_ipados_release_identity.py
 zsh tools/tests/check-ipados-app-store-fixture.sh
 python3 tools/tests/test_device_evidence_validator.py
 python3 tools/tests/test_android_device_evidence_v2.py
-python3 tools/tests/test_storefront_evidence.py
-python3 tools/tests/test_storefront_evidence_identity.py
-python3 tools/tests/test_companion_evidence.py
-python3 tools/tests/test_requirement_review_service_evidence.py
-python3 tools/tests/test_standard_storefront_claims.py
-python3 tools/check-standard-storefronts.py
-python3 tools/tests/test_commercial_offerings.py
-python3 tools/tests/test_commercial_license_gate.py
 bash tools/tests/check-device-gate-android-fixture.sh
 bash tools/tests/check-device-gate-harmony-fixture.sh
 python3 tools/tests/test_privacy_support_pack.py

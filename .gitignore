@@ -16,8 +16,6 @@ build/
 core/target/
 linux/target/
 transport/target/
-commercial/rust/target/
-services/licensing/target/
 shared/cpp/tests/frame_codec_test
 *.o
 *.out
@@ -75,3 +73,4 @@ release/provider-evidence/
 release/production-launch-inputs-v1.json
 release/publication/superconnect-geminihe-org-v1.json
 release/submission/mac-harmony/privacy-support/project-private/snapshot-*.json
+release/publication/website-approval.json

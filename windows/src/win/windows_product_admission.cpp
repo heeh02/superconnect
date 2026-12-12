@@ -1,9 +1,6 @@
 #include "win/windows_product_admission.hpp"
 
-#include "commercial/commercial_grant.hpp"
 #include "product/windows_product_composition.hpp"
-#include "win/windows_commercial_access.hpp"
-#include "win/windows_gui_projection.hpp"
 
 #include "superconnect_capability.h"
 #include "superconnect_collaboration_intent.h"
@@ -17,15 +14,16 @@ bool g1_mac_peer_internal_composition_valid() noexcept {
     const auto& product = windows_product_composition();
     const auto& runtime = windows_product_runtime_composition();
     return product.apiVersion == 1
+        && product.edition == WindowsProductEdition::standard
         && product.internalTest
         && runtime.apiVersion == 1
-        && runtime.authorization == WindowsProductAuthorization::g1MacPeerInternal
+        && runtime.profile == WindowsRuntimeProfile::g1MacPeerInternal
         && runtime.peerSettingsRegistryPath != nullptr
-        && !std::wstring_view(runtime.peerSettingsRegistryPath).empty()
+        && std::wstring_view(runtime.peerSettingsRegistryPath) == L"Software\\Superconnect\\Internal\\G1MacPeer"
         && runtime.peerSettingsValueName != nullptr
-        && !std::wstring_view(runtime.peerSettingsValueName).empty()
+        && std::wstring_view(runtime.peerSettingsValueName) == L"PeerId"
         && runtime.peerCredentialDirectory != nullptr
-        && !std::wstring_view(runtime.peerCredentialDirectory).empty()
+        && std::wstring_view(runtime.peerCredentialDirectory) == L"Superconnect\\Internal\\G1MacPeer\\Peers"
         && runtime.receiverPort == 8888
         && !runtime.receiverLoopbackOnly
         && runtime.singleInstanceMutexName != nullptr
@@ -67,8 +65,8 @@ bool windows_linux_development_composition_valid() noexcept {
             == SC_COLLABORATION_INTENT_BIT_TRANSPORT_RELIABLE
         && sourceIntent.topology_bits == SC_COLLABORATION_INTENT_BIT_TOPOLOGY_DIRECT
         && runtime.apiVersion == 1
-        && runtime.authorization
-            == WindowsProductAuthorization::windowsLinuxDevelopmentInternal
+        && runtime.profile
+            == WindowsRuntimeProfile::windowsLinuxDevelopmentInternal
         && runtime.peerSettingsRegistryPath != nullptr
         && std::wstring_view(runtime.peerSettingsRegistryPath)
             == L"Software\\Superconnect\\Internal\\WindowsLinuxDevelopment"
@@ -102,9 +100,16 @@ bool standard_composition_valid() noexcept {
     const auto& product = windows_product_composition();
     const auto& runtime = windows_product_runtime_composition();
     return product.apiVersion == 1
+        && product.edition == WindowsProductEdition::standard
         && !product.internalTest
         && runtime.apiVersion == 1
-        && runtime.authorization == WindowsProductAuthorization::commercial
+        && runtime.profile == WindowsRuntimeProfile::standard
+        && runtime.peerSettingsRegistryPath != nullptr
+        && std::wstring_view(runtime.peerSettingsRegistryPath) == L"Software\\Superconnect"
+        && runtime.peerSettingsValueName != nullptr
+        && std::wstring_view(runtime.peerSettingsValueName) == L"PeerId"
+        && runtime.peerCredentialDirectory != nullptr
+        && std::wstring_view(runtime.peerCredentialDirectory) == L"Superconnect\\Peers"
         && runtime.receiverPort == 8888
         && !runtime.receiverLoopbackOnly
         && runtime.singleInstanceMutexName != nullptr
@@ -114,32 +119,8 @@ bool standard_composition_valid() noexcept {
 
 }  // namespace
 
-bool windows_product_internal_test() noexcept {
-    return internal_composition_valid();
-}
-
-bool windows_product_uses_commercial_authorization() noexcept {
-    return standard_composition_valid();
-}
-
-bool windows_receiver_product_authorized() noexcept {
-    if (internal_composition_valid()) return true;
-    return standard_composition_valid()
-        && windows_gui_receiver_access_allowed(windows_commercial_access().snapshot());
-}
-
-bool windows_source_product_authorized() noexcept {
-    if (internal_composition_valid()) return true;
-    if (!standard_composition_valid()) return false;
-    auto& access = windows_commercial_access();
-    const auto snapshot = access.snapshot();
-    if (!snapshot.authorized || !snapshot.fenceBound || !snapshot.listenerFence.valid()) {
-        return false;
-    }
-    const auto authorization = access.authorization();
-    return authorization
-        && authorization->verified().grant == CommercialRuntimeGrant::allDevice
-        && windows_commercial_access_listener_allowed(snapshot.listenerFence);
+bool windows_product_profile_valid() noexcept {
+    return standard_composition_valid() || internal_composition_valid();
 }
 
 }  // namespace superconnect

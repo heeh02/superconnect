@@ -51,7 +51,7 @@ public enum TransportProfile: String, Codable, CaseIterable, Hashable, Sendable 
 }
 
 /// Product-authorized facts passed into the platform-neutral capability reducer.
-/// Price tiers and implementation types never cross this boundary.
+/// Implementation types never cross this boundary.
 public struct SessionCapabilityAuthorization: OptionSet, Sendable {
     public let rawValue: UInt64
 
@@ -100,8 +100,8 @@ public struct ProjectionIntent: Codable, Equatable, Sendable {
     }
 }
 
-/// Platform/entitlement capabilities resolved at the composition root. Media, codec, transport,
-/// and input implementations receive an already-authorized intent and never inspect a price tier.
+/// Platform capabilities resolved at the composition root. Media, codec, transport,
+/// and input implementations receive a validated intent.
 public struct CastCapabilitySet: Codable, Equatable, Sendable {
     public var localRoles: Set<MediaRole>
     public var projectionModes: Set<ProjectionMode>

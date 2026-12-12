@@ -1,4 +1,3 @@
-import SuperconnectBaselineEntitlement
 import SuperconnectCore
 import SuperconnectMacPlatform
 import SuperconnectPrivateMirrorPrimary
@@ -32,11 +31,11 @@ public func macStandardCapabilityIntentProfile() -> PortableCapabilityIntentProd
 @inline(never)
 public func macStandardCompositionMarker() -> UInt32 {
     let header = FrameCodec.encodeHeader(channel: Channel.control.rawValue, flags: 0, payloadLength: 0)
-    let seed = macStandardEntitlementCompositionMarker()
-        ^ macBaselineExtendDisplayCompositionMarker()
+    let seed = macBaselineExtendDisplayCompositionMarker()
         ^ macPairingPlatformCompositionMarker()
         ^ macPrivateMirrorPrimaryCompositionMarker()
         ^ macPrivateReverseSinkCompositionMarker()
+        ^ macPrivateReceiverAppCompositionMarker()
         ^ macPrivateUDPCompositionMarker()
     return header.reduce(seed) { ($0 &* 16_777_619) ^ UInt32($1) }
 }

@@ -15,7 +15,7 @@ bool WindowsSourceController::create_controls(HWND parent) {
     if (!view_.create_controls(
             parent,
             [this](WindowsSourceShareIntent intent) {
-                if (!sourceAuthorized_) return;
+                if (source_active()) return;
                 pendingShare_ = std::move(intent);
                 update_controls();
             },
@@ -38,7 +38,7 @@ void WindowsSourceController::layout_controls() { view_.layout_controls(); }
 void WindowsSourceController::update_controls() {
     const auto snapshot = runtime_.snapshot();
     view_.update_controls(
-        snapshot, sourceAuthorized_, pendingShare_.has_value() || snapshot.sourceStartQueued);
+        snapshot, pendingShare_.has_value() || snapshot.sourceStartQueued);
 }
 
 void WindowsSourceController::set_receiver_fullscreen(bool fullscreen) {
@@ -68,29 +68,9 @@ bool WindowsSourceController::blocks_receiver_start() const noexcept {
 
 void WindowsSourceController::receiver_stopped() {
     if (!pendingShare_) return;
-    if (!sourceAuthorized_) {
-        pendingShare_.reset();
-        update_controls();
-        return;
-    }
     const auto intent = std::move(*pendingShare_);
     pendingShare_.reset();
     static_cast<void>(runtime_.share(intent, true));
-    update_controls();
-}
-
-void WindowsSourceController::on_commercial_changed(bool sourceAuthorized) {
-    sourceAuthorized_ = sourceAuthorized;
-    if (!sourceAuthorized_) {
-        const auto snapshot = runtime_.snapshot();
-        const bool needsStop = pendingShare_.has_value()
-            || snapshot.sourceStartQueued
-            || snapshot.state != WindowsSourceRuntimeState::idle;
-        pendingShare_.reset();
-        if (needsStop) static_cast<void>(runtime_.stop());
-        update_controls();
-        return;
-    }
     update_controls();
 }
 

@@ -291,6 +291,25 @@ bool fail_closed_contract() {
     valid &= require(withoutInput.apply(
         fact(ReceiverPresentationFact::admissionAccepted, 7)).accepted,
         "admission event rejected");
+    valid &= require(withoutInput.apply(
+        fact(ReceiverPresentationFact::mediaConfigured, 7, 1280, 720)).accepted,
+        "view-only video configuration rejected");
+    valid &= require(withoutInput.apply(progress(7, ReceiverPresentationProgressPhase::active,
+        ReceiverPresentationBottleneck::none, 1)).accepted,
+        "view-only video presentation rejected");
+    const auto viewOnly = withoutInput.snapshot();
+    ReceiverWindowModel window;
+    valid &= require(!viewOnly.inputReturnSupported && viewOnly.shows_video()
+                         && viewOnly.input == ReceiverInputState::unavailable
+                         && window.press_f11(viewOnly.input, viewOnly.inputReturnSupported)
+                            == ReceiverWindowCommand::enterFullscreen
+                         && window.press_escape() == ReceiverWindowCommand::leaveFullscreen,
+                     "a view-only display must support local fullscreen without enabling input");
+    valid &= require(window.press_f11(ReceiverInputState::unavailable, true)
+                         == ReceiverWindowCommand::none
+                         && window.press_f11(ReceiverInputState::remote, false)
+                            == ReceiverWindowCommand::none,
+                     "uncertain or inconsistent input ownership must remain blocked");
     const auto rejected = withoutInput.apply(fact(ReceiverPresentationFact::inputRemote, 7));
     valid &= require(!rejected.accepted
                          && rejected.rejection == SC_RECEIVER_PRESENTATION_REJECT_UNSUPPORTED_INPUT

@@ -13,7 +13,8 @@ import com.superconnect.protocol.InputType
  * only (never the transport directly), mirroring the HarmonyOS Sender contract.
  */
 class InputSender(
-    private val sendFrame: (channel: Int, flags: Int, payload: ByteArray) -> Boolean,
+    private val sendFrame: (generation: Long, channel: Int, flags: Int, payload: ByteArray) -> Boolean,
+    private val captureGeneration: () -> Long,
     private val ownership: InputOwnershipRuntime,
 ) {
 
@@ -28,6 +29,7 @@ class InputSender(
     private companion object { const val MOTION_MIN_INTERVAL_MS = 8L }
 
     fun send(e: InputEvent) {
+        val generation = captureGeneration().takeIf { it > 0 } ?: return
         if (e.type == InputType.TOUCH_MOVE.value || e.type == InputType.HOVER.value) {
             val now = android.os.SystemClock.elapsedRealtime()
             synchronized(motionLock) {
@@ -40,18 +42,23 @@ class InputSender(
         } else {
             InputOwnershipKind.Pointer
         }
-        recordCaptured()
-        if (!ownership.routeInput(kind)) return
-        if (sendFrame(Channel.INPUT.value, 0, InputCodec.encode(e))) recordForwarded()
+        if (!ownership.routeInput(kind, generation)) return
+        forward(generation, Channel.INPUT, InputCodec.encode(e))
     }
 
     /** Committed IME/soft-keyboard text → CONTROL `{type:text}` (Mac types it verbatim, incl. CJK). */
     fun sendText(text: String) {
         if (text.isEmpty()) return
-        recordCaptured()
-        if (!ownership.routeInput(InputOwnershipKind.Key)) return
-        val payload = ControlEnvelopeNative.encodeText(text) ?: return
-        if (sendFrame(Channel.CONTROL.value, 0, payload)) recordForwarded()
+        val generation = captureGeneration().takeIf { it > 0 } ?: return
+        if (!ownership.routeInput(InputOwnershipKind.Key, generation)) return
+        forward(generation, Channel.CONTROL, ControlEnvelopeNative.encodeText(text) ?: return)
+    }
+
+    private fun forward(generation: Long, channel: Channel, payload: ByteArray) {
+        try {
+            recordCaptured(generation)
+            if (sendFrame(generation, channel.value, 0, payload)) recordForwarded(generation)
+        } finally { payload.fill(0) }
     }
 
     internal fun beginRuntimeSession(generation: Long) = synchronized(evidenceLock) {
@@ -70,14 +77,14 @@ class InputSender(
         )
     }
 
-    private fun recordCaptured() = synchronized(evidenceLock) {
-        if (runtimeSessionGeneration > 0 && capturedForRuntime < Long.MAX_VALUE) {
+    private fun recordCaptured(generation: Long) = synchronized(evidenceLock) {
+        if (runtimeSessionGeneration == generation && capturedForRuntime < Long.MAX_VALUE) {
             capturedForRuntime += 1
         }
     }
 
-    private fun recordForwarded() = synchronized(evidenceLock) {
-        if (runtimeSessionGeneration > 0 && forwardedForRuntime < Long.MAX_VALUE) {
+    private fun recordForwarded(generation: Long) = synchronized(evidenceLock) {
+        if (runtimeSessionGeneration == generation && forwardedForRuntime < Long.MAX_VALUE) {
             forwardedForRuntime += 1
         }
     }

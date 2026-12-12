@@ -88,6 +88,8 @@ jobs:
 
       - name: Validate CI and local-only gate contracts
         run: |
+          python3 tools/check-free-source.py
+          python3 tools/tests/test_free_source.py
           python3 tools/tests/test_gate_runner.py
           python3 tools/tests/test_gate_runner_source_guard.py
           python3 tools/tests/test_gate_runner_scope_evidence.py
@@ -132,16 +134,6 @@ jobs:
           zsh tools/tests/check-ipados-app-store-fixture.sh
           python3 tools/tests/test_device_evidence_validator.py
           python3 tools/tests/test_android_device_evidence_v2.py
-          python3 tools/tests/test_storefront_evidence.py
-          python3 tools/tests/test_storefront_evidence_identity.py
-          python3 tools/tests/test_companion_evidence.py
-          python3 tools/tests/test_requirement_review_service_evidence.py
-          python3 tools/tests/test_standard_storefront_claims.py
-          python3 tools/tests/test_commercial_offerings.py
-          python3 tools/check-commercial-offerings.py
-          zsh tools/check-commercial-license.sh
-          zsh tools/check-commercial-license-service.sh
-          python3 tools/check-standard-storefronts.py
           bash tools/tests/check-device-gate-android-fixture.sh
           bash tools/tests/check-device-gate-harmony-fixture.sh
 
@@ -178,10 +170,6 @@ jobs:
           zsh tools/check-core-abi-product-behavior.sh
           python3 tools/check_cross_platform_capabilities.py
           python3 -m unittest tools.tests.test_cross_platform_capabilities
-          python3 tools/check-commercial-offerings.py
-          python3 -m unittest tools.tests.test_commercial_offerings
-          zsh tools/check-commercial-license.sh
-          zsh tools/check-commercial-license-service.sh
           zsh tools/check-module-size.sh
 
   conformance-and-tests:

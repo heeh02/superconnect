@@ -111,7 +111,7 @@ internal interface StandardSourceReceiverDiscoveryDriver : AutoCloseable {
 
 /**
  * Owns the Source-side browse lifetime and the stable resolved-target set.
- * Authorization and workspace activity are explicit gates; discovery never changes connection phase.
+ * Browse only while the Source workspace is active. Discovery never changes the connection phase.
  */
 internal class StandardSourceReceiverDiscoveryOwner(
     private val driver: StandardSourceReceiverDiscoveryDriver,
@@ -119,7 +119,6 @@ internal class StandardSourceReceiverDiscoveryOwner(
 ) : AutoCloseable {
     private val lock = Any()
     private val targets = LinkedHashMap<String, StandardSourceDiscoveredEndpoint>()
-    private var authorized = false
     private var sourceWorkspaceActive = false
     private var started = false
     private var browsing = false
@@ -127,7 +126,7 @@ internal class StandardSourceReceiverDiscoveryOwner(
     private var browseGeneration = 0L
     private var failure: String? = null
 
-    /** Called by the authorized composition root before the Source workspace can be selected. */
+    /** Called by the activity before the Source workspace can be selected. */
     fun start() {
         val shouldStart = synchronized(lock) {
             if (closed || started) false else {
@@ -136,11 +135,6 @@ internal class StandardSourceReceiverDiscoveryOwner(
             }
         }
         if (shouldStart) reconcile()
-    }
-
-    fun setAuthorized(value: Boolean) {
-        synchronized(lock) { authorized = value }
-        reconcile()
     }
 
     fun setSourceWorkspaceActive(value: Boolean) {
@@ -152,16 +146,14 @@ internal class StandardSourceReceiverDiscoveryOwner(
 
     override fun close() {
         synchronized(lock) {
-            if (!closed) {
-                closed = true
-                started = false
-                authorized = false
-                sourceWorkspaceActive = false
-                browsing = false
-                browseGeneration = nextGeneration(browseGeneration)
-                targets.clear()
-                failure = null
-            }
+            if (closed) return
+            closed = true
+            started = false
+            sourceWorkspaceActive = false
+            browsing = false
+            browseGeneration = nextGeneration(browseGeneration)
+            targets.clear()
+            failure = null
         }
         publish(StandardSourceReceiverDiscoverySnapshot(false, emptyList(), null))
         driver.close()
@@ -169,7 +161,7 @@ internal class StandardSourceReceiverDiscoveryOwner(
 
     private fun reconcile() {
         val action = synchronized(lock) {
-            val shouldBrowse = started && authorized && sourceWorkspaceActive && !closed
+            val shouldBrowse = started && sourceWorkspaceActive && !closed
             when {
                 shouldBrowse && !browsing -> {
                     browsing = true
@@ -276,13 +268,8 @@ internal class AndroidStandardSourceReceiverDiscoveryDriver(
         .getSystemService(Context.NSD_SERVICE) as NsdManager
     private val lock = Any()
     private var listener: NsdManager.DiscoveryListener? = null
-    private var callbacks: StandardSourceReceiverDiscoveryDriver.Callbacks? = null
 
     override fun start(callbacks: StandardSourceReceiverDiscoveryDriver.Callbacks) {
-        synchronized(lock) {
-            if (listener != null) return
-            this.callbacks = callbacks
-        }
         val created = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) {
                 log("NSD browse started $serviceType")
@@ -292,14 +279,14 @@ internal class AndroidStandardSourceReceiverDiscoveryDriver(
                 if (!serviceInfo.serviceType.normalizedServiceType()
                         .equals(STANDARD_SOURCE_DISCOVERY_SERVICE_TYPE, ignoreCase = true)) return
                 try {
-                    nsd.resolveService(serviceInfo, resolver(serviceInfo))
+                    nsd.resolveService(serviceInfo, resolver(callbacks))
                 } catch (error: Throwable) {
                     log("NSD resolve failed: ${error.message ?: error.javaClass.simpleName}")
                 }
             }
 
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                currentCallbacks()?.serviceLost(serviceInfo.serviceName)
+                callbacks.serviceLost(serviceInfo.serviceName)
             }
 
             override fun onDiscoveryStopped(serviceType: String) {
@@ -307,9 +294,8 @@ internal class AndroidStandardSourceReceiverDiscoveryDriver(
             }
 
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                val current = currentCallbacks()
                 clearIfCurrent(this)
-                current?.failed("NSD browse start failed: $errorCode")
+                callbacks.failed("NSD browse start failed: $errorCode")
             }
 
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
@@ -317,7 +303,10 @@ internal class AndroidStandardSourceReceiverDiscoveryDriver(
                 clearIfCurrent(this)
             }
         }
-        synchronized(lock) { listener = created }
+        synchronized(lock) {
+            if (listener != null) return
+            listener = created
+        }
         try {
             nsd.discoverServices(STANDARD_SOURCE_DISCOVERY_SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, created)
         } catch (error: Throwable) {
@@ -330,7 +319,6 @@ internal class AndroidStandardSourceReceiverDiscoveryDriver(
         val current = synchronized(lock) {
             val value = listener
             listener = null
-            callbacks = null
             value
         }
         if (current != null) runCatching { nsd.stopServiceDiscovery(current) }
@@ -338,7 +326,9 @@ internal class AndroidStandardSourceReceiverDiscoveryDriver(
 
     override fun close() = stop()
 
-    private fun resolver(serviceInfo: NsdServiceInfo): NsdManager.ResolveListener =
+    // Capture the browse generation's callbacks. A delayed result from a retired
+    // listener must not reach a new workspace through a mutable callback slot.
+    private fun resolver(callbacks: StandardSourceReceiverDiscoveryDriver.Callbacks): NsdManager.ResolveListener =
         object : NsdManager.ResolveListener {
             override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
                 log("NSD endpoint resolve failed: $errorCode")
@@ -350,7 +340,7 @@ internal class AndroidStandardSourceReceiverDiscoveryDriver(
                     log("NSD resolved endpoint is invalid")
                     return
                 }
-                currentCallbacks()?.resolved(StandardSourceDiscoveredEndpoint(
+                callbacks.resolved(StandardSourceDiscoveredEndpoint(
                     serviceName = info.serviceName,
                     host = host,
                     port = info.port,
@@ -358,13 +348,10 @@ internal class AndroidStandardSourceReceiverDiscoveryDriver(
             }
         }
 
-    private fun currentCallbacks() = synchronized(lock) { callbacks }
-
     private fun clearIfCurrent(value: NsdManager.DiscoveryListener) {
         synchronized(lock) {
             if (listener === value) {
                 listener = null
-                callbacks = null
             }
         }
     }

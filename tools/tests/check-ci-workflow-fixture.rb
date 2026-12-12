@@ -94,14 +94,6 @@ workflow_test_commands.each do |command|
   require_gate(count == 1,
                "local governance gate must execute exactly once: #{command}, found #{count}")
 end
-source_contract_commands = ["python3 tools/check-standard-storefronts.py"]
-source_contract_commands.each do |command|
-  workflow_count = workflow_lines.count { |line| line.strip == command }
-  local_count = local_gate_lines.count { |line| line.strip == command }
-  require_gate(workflow_count == 1 && local_count == 1,
-               "source contract must execute exactly once in inert reference and local gate: #{command}")
-end
-
 jobs = workflow["jobs"]
 require_gate(jobs.is_a?(Hash), "jobs map is missing")
 %w[core-ffi-targets conformance-and-tests windows-receiver].each do |name|
@@ -185,9 +177,6 @@ end
   *submission_test_commands,
   "python3 tools/tests/test_device_evidence_validator.py",
   "python3 tools/tests/test_android_device_evidence_v2.py",
-  "python3 tools/tests/test_storefront_evidence.py",
-  "python3 tools/tests/test_storefront_evidence_identity.py",
-  "python3 tools/tests/test_standard_storefront_claims.py",
   "bash tools/tests/check-device-gate-android-fixture.sh",
   "bash tools/tests/check-device-gate-harmony-fixture.sh"
 ].each do |command|

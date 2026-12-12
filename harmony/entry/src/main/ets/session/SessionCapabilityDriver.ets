@@ -27,6 +27,7 @@ export interface CapabilityCommitRequest {
 }
 
 export interface SessionCapabilityOwner {
+  canReturnInput(): boolean;
   begin(request: CapabilityCommitRequest): void;
   receive(raw: Uint8Array): void;
   receiveIntentProfile(raw: Uint8Array): void;
@@ -58,6 +59,11 @@ export class SessionCapabilityDriver implements SessionCapabilityOwner {
               sendRaw: (payload: Uint8Array) => void) {
     this.complete = complete; this.log = log; this.sendRaw = sendRaw;
     this.intent = new SessionCapabilityIntentV2Driver(sendRaw, complete, fatal, log);
+  }
+
+  // Legacy capabilities contain no explicit control consent.
+  canReturnInput(): boolean {
+    return this.path === CapabilityPath.IntentV2 && this.intent.canReturnInput();
   }
 
   begin(request: CapabilityCommitRequest): void {

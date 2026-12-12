@@ -53,20 +53,13 @@ class TestInventoryFailureInjectionTests(unittest.TestCase):
     def _populate_fixture(fixture: Path) -> None:
         directories = (
             ".github/workflows",
-            "commercial/rust/examples",
-            "commercial/rust/tests",
-            "commercial/test-vectors",
-            "commercial/tests",
             "proto",
             "shared/lifecycle",
             "shared/wire",
             "tools",
             "qa/contracts",
             "qa/gates",
-            "qa/storefronts",
             "release",
-            "services/licensing/examples",
-            "services/licensing/tests",
             "windows/tests",
             "linux/src",
             "linux/examples",
@@ -100,7 +93,6 @@ class TestInventoryFailureInjectionTests(unittest.TestCase):
             "android/build-apk.sh",
             "harmony/build-app-store.sh",
             "ipados/build-app-store.sh",
-            "ipados/build-wave-email-gui-tests.sh",
             "mac/test-core-active.sh",
         )
         for relative in files:
@@ -207,38 +199,21 @@ class TestInventoryFailureInjectionTests(unittest.TestCase):
         vectors_path.write_text(json.dumps(vectors), encoding="utf-8")
         self.assert_verification_fails(fixture, baselines, "protocol-cases.txt")
 
-    def test_deleting_commercial_device_proof_test_fails(self) -> None:
+    def test_deleting_transport_abi_test_fails(self) -> None:
         temporary, fixture, baselines = self.make_fixture()
         self.addCleanup(temporary.cleanup)
-        proof_test = fixture / "services/licensing/tests/proof.rs"
-        self.assertTrue(proof_test.is_file())
-        proof_test.unlink()
-        self.assert_verification_fails(fixture, baselines, "commercial-tests.txt")
+        (fixture / "transport/tests/abi_smoke.cpp").unlink()
+        self.assert_verification_fails(fixture, baselines, "transport-tests.txt")
 
     def test_c_and_cpp_execution_edges_do_not_prefix_collide(self) -> None:
         temporary, _fixture, baselines = self.make_fixture()
         self.addCleanup(temporary.cleanup)
         edges = (baselines / "execution-edges.txt").read_text(encoding="utf-8")
-        self.assertIn(
-            "shell-exec|tools/check-commercial-license.sh|"
-            'commercial/tests/abi_smoke.c|"$cc" -std=c11',
-            edges,
-        )
-        self.assertIn(
-            "shell-exec|tools/check-commercial-license.sh|"
-            'commercial/tests/abi_smoke.cpp|"$cxx" -std=c++17',
-            edges,
-        )
-        self.assertNotIn(
-            "shell-exec|tools/check-commercial-license.sh|"
-            'commercial/tests/abi_smoke.c|"$cxx" -std=c++17',
-            edges,
-        )
-        self.assertNotIn(
-            "shell-exec|tools/check-commercial-license.sh|"
-            'commercial/tests/abi_smoke.cpp|"$cc" -std=c11',
-            edges,
-        )
+        prefix = "shell-exec|transport/tests/abi-smoke.sh|transport/tests/abi_smoke."
+        self.assertIn(prefix + "c|cc -std=c11", edges)
+        self.assertIn(prefix + "cpp|c++ -std=c++17", edges)
+        self.assertNotIn(prefix + "c|c++ -std=c++17", edges)
+        self.assertNotIn(prefix + "cpp|cc -std=c11", edges)
 
     def test_deleting_control_envelope_case_fails(self) -> None:
         temporary, fixture, baselines = self.make_fixture()

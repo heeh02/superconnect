@@ -12,7 +12,6 @@ param(
     [Parameter(Mandatory = $true)] [string]$SourceGitSha,
     [Parameter(Mandatory = $true)] [string]$InspectionReceiptOutput,
     [ValidateSet("x64", "arm64")] [string]$Architecture = "x64",
-    [string]$CommercialConfig = "",
     [string]$TimestampUrl = ""
 )
 
@@ -194,10 +193,6 @@ try {
     if ($LASTEXITCODE -ne 0) { Fail-Gate "Core ABI observer failed" }
     [IO.Directory]::CreateDirectory((Join-Path $layout "Assets")) | Out-Null
     Copy-Item -LiteralPath $StandardExe -Destination (Join-Path $layout "superconnect.exe")
-    if (-not [string]::IsNullOrWhiteSpace($CommercialConfig)) {
-        Require-File $CommercialConfig "Windows commercial configuration"
-        Copy-Item -LiteralPath $CommercialConfig -Destination (Join-Path $layout "commercial-license-config.json")
-    }
     foreach ($name in $requiredAssets.Keys) {
         Copy-Item -LiteralPath (Join-Path $AssetsDirectory $name) `
             -Destination (Join-Path $layout "Assets\$name")
@@ -227,13 +222,6 @@ try {
       <uap:VisualElements DisplayName="Superconnect" Description="Superconnect"
           BackgroundColor="transparent" Square44x44Logo="Assets\Square44x44Logo.png"
           Square150x150Logo="Assets\Square150x150Logo.png" />
-      <uap:Extensions>
-        <uap:Extension Category="windows.protocol">
-          <uap:Protocol Name="superconnect">
-            <uap:DisplayName>Superconnect checkout callback</uap:DisplayName>
-          </uap:Protocol>
-        </uap:Extension>
-      </uap:Extensions>
     </Application>
   </Applications>
   <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>

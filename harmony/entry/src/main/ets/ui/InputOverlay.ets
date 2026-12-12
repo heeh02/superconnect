@@ -10,7 +10,7 @@ import { InkModel } from './InkModel';
  * `focusable(false)` so it never steals key focus from the ImeCatcher. When `disabled` (input
  * paused so the user can drive the tablet's own UI), hit-testing falls through (HitTestMode.None).
  *
- * Paid pro-mode: when `lowLatency` AND `drawing`, it ALSO mirrors the stroke into the shared InkModel
+ * low-latency mode: when `lowLatency` AND `drawing`, it ALSO mirrors the stroke into the shared InkModel
  * so the InkOverlay can render it locally/instantly (更跟手). Additive — input is still sent unchanged.
  */
 @Component
@@ -19,7 +19,7 @@ export struct InputOverlay {
   router: InputRouter | null = null;
   /** Paused → let touches fall through to the tablet's own UI instead of capturing them. */
   @Prop disabled: boolean = false;
-  /** Paid pro-mode (video_config.lowLatency) — gates the local-ink mirror. */
+  /** low-latency mode (video_config.lowLatency) — gates the local-ink mirror. */
   @Prop lowLatency: boolean = false;
   /** Handwriting/drawing mode — only then do we mirror local ink. */
   @Prop drawing: boolean = false;

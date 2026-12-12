@@ -15,21 +15,21 @@ from inventory_execution import _contains_path_token  # noqa: E402
 
 class InventoryExecutionTokenTests(unittest.TestCase):
     def test_complete_repository_path_boundaries_match_without_prefix_collision(self) -> None:
-        candidate = "commercial/tests/abi_smoke.c"
+        candidate = "transport/tests/abi_smoke.c"
         for line in (
-            'clang "$ROOT/commercial/tests/abi_smoke.c"',
-            "commercial/tests/abi_smoke.c",
-            "(commercial/tests/abi_smoke.c)",
-            "X=commercial/tests/abi_smoke.c; run",
+            'clang "$ROOT/transport/tests/abi_smoke.c"',
+            "transport/tests/abi_smoke.c",
+            "(transport/tests/abi_smoke.c)",
+            "X=transport/tests/abi_smoke.c; run",
         ):
             with self.subTest(line=line):
                 self.assertTrue(_contains_path_token(line, candidate))
         for line in (
-            "commercial/tests/abi_smoke.cpp",
-            "prefixcommercial/tests/abi_smoke.c",
-            ".commercial/tests/abi_smoke.c",
-            "commercial/tests/abi_smoke.c/suffix",
-            "commercial/tests/abi_smoke.c_suffix",
+            "transport/tests/abi_smoke.cpp",
+            "prefixtransport/tests/abi_smoke.c",
+            ".transport/tests/abi_smoke.c",
+            "transport/tests/abi_smoke.c/suffix",
+            "transport/tests/abi_smoke.c_suffix",
         ):
             with self.subTest(line=line):
                 self.assertFalse(_contains_path_token(line, candidate))

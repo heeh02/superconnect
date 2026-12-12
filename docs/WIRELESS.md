@@ -8,9 +8,8 @@ handle connected devices separately. BLE advertisements and network addresses ar
 not proof of identity and not video transport.
 
 Pairing uses the current `../proto/AUTH-SPEC.md` contract and platform secure stores.
-A stored peer ID alone does not authenticate a device. LAN media/control/input pass through
-SC-RECORD after activation. Any trusted-local exception is explicit connection configuration;
-adapters must not infer it merely from a convenient address.
+A stored peer ID alone does not authenticate a device. TCP media, control and input pass through SC-RECORD after authentication, including
+forwarded USB sessions. Older USB peers that skip authentication must be updated together.
 
 Keep listener lifetime, announced endpoint, network path and active session separate.
 On endpoint/path loss, remove stale availability and follow canonical recovery. Resolver failures

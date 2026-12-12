@@ -3,49 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Superconnect 隐私政策</title>
+  <meta name="theme-color" content="#F7F4EF">
+  <title>Superconnect 隐私说明</title>
   <link rel="canonical" href="__SC_PUBLIC_BASE_URL__privacy/">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/site-v4.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">跳到正文</a>
   <header>
-    <h1>Superconnect 隐私政策</h1>
-    <p class="summary">公布日期：2026-09-04。正式版开放购买时生效。</p>
-    <nav><a href="../index.html">产品与价格</a> · <a href="../terms/">条款</a> · <a href="../refunds/">退款</a> · <a href="../support/">获取支持</a></nav>
+    <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"></span>Superconnect</a>
+    <nav aria-label="页面导航"><a href="../index.html">首页</a><a href="../support/">使用帮助</a><a href="../terms/">使用说明</a></nav>
   </header>
-  <main>
-    <p class="notice">Superconnect Standard 没有免费投屏档，也不收月费或年费。¥28 支持档和 ¥68 全设备互联档均为一次购买；¥666 是单独的需求评估服务，不是软件功能。</p>
-    <p>v0.2.2 免费开源兼容预览不使用商业账号、支付或 Standard 授权服务；下文商业购买相关数据说明适用于将来开放的 Standard。</p>
-    <p>Superconnect 用于用户明确选择的设备之间进行投屏与输入回传。产品不含广告或第三方分析 SDK；购买与授权由商店服务端验证和 Superconnect 许可服务共同处理。</p>
-
-    <h2>处理的数据</h2>
-    <ul>
-      <li><strong>账户与购买验证：</strong>不可逆内部账号标识、商店名称、商品 ID、交易锚点、订单/退款/撤销状态和授权版本。我们不收集商店密码或完整付款卡信息。</li>
-      <li><strong>邮箱验证码：</strong>申请验证码时，收件邮箱和包含六位验证码的邮件正文会交由 Resend 发送。Resend 在美国处理和存储收件地址、邮件正文及投递日志，默认保留 30 天。验证码在 10 分钟内失效且只能使用一次，但该有效期不会缩短提供商留存时间；认证邮件不启用打开或点击跟踪，也不建立跟踪子域。</li>
-      <li><strong>设备与授权信息：</strong>平台、版本、设备公钥指纹、token ID、签发/到期/14 天离线宽限时间和最近可信服务端时间。设备私钥留在系统安全存储中。</li>
-      <li><strong>设备与配对信息：</strong>随机 peer ID、设备名称、已批准设备列表和配对密钥。配对密钥不进入许可服务或项目日志。</li>
-      <li><strong>投屏内容与输入：</strong>屏幕帧、触控、键盘、鼠标或手写笔事件只在已认证设备之间加密传输。服务端不接收或保存屏幕录像和输入内容。</li>
-      <li><strong>局域网与诊断：</strong>本地 IP、端口、mDNS/BLE 只用于发现。帧率、码率、延迟、丢帧和恢复状态默认只在本机；用户主动提交支持工单时才发送脱敏日志。</li>
-      <li><strong>¥666 需求材料：</strong>仅在用户单独购买并主动提交时处理需求说明、附件和联系信息，适用独立服务条款。</li>
-    </ul>
-
+  <main id="main">
+    <h1>隐私说明</h1>
+    <p class="notice">更新于 2026 年 12 月 12 日。投屏设备之间直接连接，所有功能免费。</p>
+    <h2>设备与配对信息</h2>
+    <p>首次配对时，设备会交换设备名称、设备标识和验证所需的公开信息。配对密钥由设备在本地保管，用于后续验证对端身份。请仅对自己认识的设备确认配对。</p>
+    <h2>投屏内容与输入</h2>
+    <p>屏幕画面在已认证的设备之间加密传输。Superconnect 的网站不接收屏幕录像。接收方能看到分享范围内的内容，开始前请关闭敏感窗口和通知。</p>
+    <p>远程输入还要求设备支持和单独同意。只有开启相应控制功能，相关的键盘、鼠标、触控或手写笔事件才会传到对端。可以随时停止。</p>
     <h2>系统权限</h2>
     <ul>
-      <li><strong>本地网络/Internet：</strong>局域网连接，以及账号、验单和授权刷新；不用于广告跟踪。</li>
-      <li><strong>屏幕录制：</strong>仅在用户启动投屏并通过系统授权后采集屏幕。</li>
-      <li><strong>蓝牙：</strong>用于发现附近设备；可拒绝并改用手动地址。</li>
-      <li><strong>辅助功能或输入权限：</strong>仅在用户授权远程输入时请求，并始终提供本地退出路径。</li>
+      <li>本地网络权限用于连接同一网络中的设备。输入接收地址时会用到本地 IP 和端口。</li>
+      <li>屏幕录制权限用于采集所选画面。请在系统提示中确认应用和分享范围。</li>
+      <li>辅助功能或输入权限与远程控制相关。只观看时，不需要主动开启控制。</li>
     </ul>
-
-    <h2>共享、保留与删除</h2>
-    <p>Resend 仅用于发送账号控制验证码；商店按自身条款处理付款、税务、退款和商店诊断。除必要的邮件投递、商店验单、基础设施处理商和法律要求外，我们不出售数据或用于跨应用跟踪。会话密钥会在会话结束后失效；配对密钥保留到用户移除单个设备；授权 token 只在签发期限和最长 14 天离线宽限内有效。</p>
-    <p>Resend 的免费邮件服务计划以及 Pro、Scale 计划会将验证码邮件正文、收件地址和投递日志在美国保留 30 天，备份另保留 7 天。删除 Superconnect 账号不等同于立即删除这些提供商记录，也不阻止用户之后主动重新请求验证码；如需提前删除特定邮件记录，须联系 Resend 处理。法律要求另有规定的除外。</p>
-    <p>账号删除会清除许可服务中的设备绑定与待处理设备证明、使有效授权失效，并在服务端确认后清除本机账号会话和授权缓存。重新恢复购买必须重新验单并绑定设备。依法必须保留的交易、退款、防欺诈和争议记录会被限制处理，且不能继续签发授权。</p>
-    <p>可在应用内“账户设置”发起删除，也可在正式许可服务公开的 <code>/account/delete</code> 页面通过邮箱验证码发起。删除不会自动退款；其他设备上的离线 token 无法被远程擦除，但服务端会拒绝刷新，且本地使用不超过 token 中记录的最长 14 天离线宽限。</p>
-
-    <h2>变更与联系</h2>
-    <p>若增加崩溃上报、文件传输或新的数据用途，本政策会在启用前更新。隐私与数据删除问题请联系 <!--email_off--><a href="mailto:__SC_SUPPORT_EMAIL__">__SC_SUPPORT_EMAIL__</a><!--/email_off-->，或查看<a href="../support/">支持页面</a>。本页面无需登录且不含跟踪脚本。</p>
+    <h2>本地保存与删除</h2>
+    <p>会话结束后，设备仍可能保留配对信息以便重连。要停止信任某台设备，请在两端移除配对。不同平台的操作有差异，详见<a href="../support/">使用帮助</a>。</p>
+    <h2>网站与诊断</h2>
+    <p>浏览本网站及 GitHub 下载页时，相应托管服务会处理网络请求。联系支持时，收件人和邮件服务商会处理你主动发送的邮箱地址、正文和附件。请只附上排查所需的信息。</p>
+    <h2>联系支持</h2>
+    <p>如需帮助，请发邮件至 <!--email_off--><a href="mailto:__SC_SUPPORT_EMAIL__">__SC_SUPPORT_EMAIL__</a><!--/email_off-->。请勿发送配对密钥、证件、私人画面或未脱敏日志。</p>
   </main>
   <footer>本页面无需登录即可阅读，不设置 Cookie 或跟踪脚本。</footer>
 </body>

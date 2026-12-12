@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect a notarized Mac Standard app and create a commercial v3 release base."""
+"""Inspect a notarized Mac Standard app and create a v3 release base."""
 
 from __future__ import annotations
 
@@ -26,10 +26,7 @@ from mac_release_manifest import (
 from release_core_abi import ReleaseCoreAbiError, expected_core_abis
 from release_manifest import ReleaseManifestError, _release, load_json, reject
 from release_manifest_v3 import (
-    _authority,
-    _commercial,
     _compatibility,
-    _validate_product_id,
 )
 from release_manifest_v3_artifacts import artifact as validate_artifact
 from release_manifest_v3_publish import write_content_addressed, write_new
@@ -43,29 +40,23 @@ from release_source_provenance import (
 RECEIPT_CONTRACT = "superconnect.mac-release-inspection"
 
 
-def _load_empty_base(
-    path: Path, commercial_authority: Optional[Mapping[str, Any]]
-) -> Tuple[dict[str, Any], Mapping[str, Any]]:
+def _load_empty_base(path: Path) -> dict[str, Any]:
     if path.is_symlink():
         reject("base-symlink", "$", "release base cannot be a symlink")
     document = load_json(path, missing_code="base-draft-missing")
     if not isinstance(document, dict) or set(document) != {
-        "release", "commercial", "compatibility", "artifacts"
+        "release", "compatibility", "artifacts"
     }:
         reject("base-draft", "$", "expected exact empty v3 release draft")
-    authority = _authority(commercial_authority)
     release = _release(document["release"])
-    commercial = _commercial(document["commercial"], authority)
-    _validate_product_id(commercial, authority)
     compatibility = _compatibility(document["compatibility"])
     if document["artifacts"] != []:
         reject("base-contains-platform", "$.artifacts", "Mac v3 binding starts empty")
     return {
         "release": release,
-        "commercial": commercial,
         "compatibility": compatibility,
         "artifacts": [],
-    }, authority
+    }
 
 
 def _core_abis() -> list[dict[str, str]]:
@@ -124,7 +115,6 @@ def bind_mac_release_base_v3(
     output_path: Path,
     verifier: MacArtifactVerifier,
     *,
-    commercial_authority: Optional[Mapping[str, Any]] = None,
     _source_fixture: Optional[_ReleaseSourceFixture] = None,
 ) -> Tuple[dict[str, Any], str]:
     if base_path.is_symlink() or standard_app.is_symlink():
@@ -145,7 +135,7 @@ def bind_mac_release_base_v3(
         require_mac_companion=False,
         _fixture=_source_fixture,
     )
-    base, _ = _load_empty_base(base_path, commercial_authority)
+    base = _load_empty_base(base_path)
     identity = verifier.inspect(standard_app, source_sha, canonical_name=True)
     release = base["release"]
     if identity["version"] != release["version"] or identity["build"] != release["build"]:

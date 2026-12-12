@@ -88,18 +88,8 @@ else
 fi
 
 echo "── Swift (UDP private vectors) ──"
-common_git="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
-common_root="${common_git%/.git}"
-commercial_path="${SC_MAC_COMMERCIAL_FFI_LIBRARY_PATH:-$common_root/.build/commercial-ffi/aarch64-apple-darwin/ffi-release}"
-if [[ ! -s "$commercial_path/libsuperconnect_commercial.a" ]]; then
-  echo "NOT_EXECUTED: Mac UDP Swift conformance needs an existing commercial verifier archive"
-  echo "NOT_EXECUTED: commercial_path=$commercial_path"
-  fail=1
-else
-SC_MAC_COMMERCIAL_FFI_LIBRARY_PATH="$commercial_path" \
 "$ROOT/mac/test-core-active.sh" --filter UdpVideoCodecConformance \
   || { echo "  ✗ Swift UDP conformance failed"; fail=1; }
-fi
 
 echo "── ArkTS (UDP private vectors, headless via Node) ──"
 NODE="$(command -v node)"

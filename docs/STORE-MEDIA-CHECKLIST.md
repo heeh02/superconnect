@@ -1,8 +1,6 @@
 # Standard 商店媒体与审核材料清单
 
-本清单只管理素材，不替代签名、实体设备、商店回执或付费购买证据。四个商店均发布同一
-Standard 家族，没有 Free/VIP 构建或订阅；CNY 28.00 Supporter 与 CNY 68.00 all-device
-是一次性权益，CNY 666.00 需求服务不作为商店运行时商品。
+仅使用免费主线的真实截图，按每个系统的实际功能和签名包准备资料。签名、实体设备和商店验收分别记录。
 
 每个平台在提交前都必须准备并归档：
 
@@ -24,5 +22,4 @@ Standard 家族，没有 Free/VIP 构建或订阅；CNY 28.00 Supporter 与 CNY 
 
 平台草案位于 `android/store/review-notes-zh-Hans.md`、
 `harmony/store/review-notes-zh-Hans.md`、`ipados/store/review-notes-zh-Hans.md` 和
-`windows/store/review-notes-zh-Hans.md`。正式提交后另存商店 listing ID、价格/地区截图、审核
-版本、回执和测试购买记录，不把它们直接提交到公开仓库。
+`windows/store/review-notes-zh-Hans.md`。正式提交后另存商店应用标识、地区、版本、回执和安装升级记录。

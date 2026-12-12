@@ -212,14 +212,6 @@ def rust_test_sources(root: Path, crate: str) -> set[str]:
 
 def source_inventories(root: Path) -> dict[str, list[str]]:
     inventories = {
-        "commercial-tests.txt": (
-            files_under(root, "commercial/rust/tests")
-            | files_under(root, "commercial/rust/examples")
-            | files_under(root, "commercial/tests")
-            | files_under(root, "commercial/test-vectors")
-            | files_under(root, "services/licensing/tests")
-            | files_under(root, "services/licensing/examples")
-        ),
         "android-tests.txt": (
             files_under(root, "android/app/src/testFixtures")
             | files_under(root, "android/app/src/androidTest")
@@ -256,7 +248,6 @@ def source_inventories(root: Path) -> dict[str, list[str]]:
         | matching(root, "tools", ("check-*", "gate-*"))
         | files_under(root, "qa/contracts")
         | files_under(root, "qa/gates")
-        | files_under(root, "qa/storefronts")
         | files_under(root, "release")
         | files_under(root, ".github/workflows")
     )

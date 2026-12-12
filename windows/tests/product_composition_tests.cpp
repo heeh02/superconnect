@@ -142,9 +142,9 @@ int main(int argc, char** argv) {
     const auto& runtime = superconnect::windows_product_runtime_composition();
     valid &= require(
         runtime.apiVersion == 1
-            && runtime.authorization
-                == superconnect::WindowsProductAuthorization::commercial,
-        "Standard must retain commercial authorization"
+            && runtime.profile
+                == superconnect::WindowsRuntimeProfile::standard,
+        "Standard keeps its own identity and listener profile"
     );
     valid &= require(
         std::wstring_view(runtime.peerSettingsRegistryPath) == L"Software\\Superconnect"

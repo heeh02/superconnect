@@ -26,7 +26,7 @@ internal data class InputOwnershipSnapshot(
  * input sequence may be forwarded.
  */
 class InputOwnershipRuntime internal constructor(
-    private val sendRemoteReset: (String) -> Boolean,
+    private val sendRemoteReset: (Long, String) -> Boolean,
     private val installCapture: () -> Boolean = { true },
     private val releaseCapture: () -> Unit = {},
     private val onStateChanged: (Long, InputOwnershipState) -> Unit = { _, _ -> },
@@ -49,10 +49,15 @@ class InputOwnershipRuntime internal constructor(
         drive(apply(EVENT_BEGIN, generation = newGeneration))
     }
 
+    @Synchronized
+    internal fun owns(expectedGeneration: Long): Boolean =
+        !closed && expectedGeneration > 0 && expectedGeneration == generation &&
+            state == InputOwnershipState.Remote
+
     /** Returns true only for the exact `ForwardInput` effect emitted for this call. */
     @Synchronized
-    internal fun routeInput(kind: InputOwnershipKind): Boolean {
-        if (closed || state != InputOwnershipState.Remote || generation <= 0 || nextSequence <= 0) {
+    internal fun routeInput(kind: InputOwnershipKind, expectedGeneration: Long = generation): Boolean {
+        if (!owns(expectedGeneration) || nextSequence <= 0) {
             return false
         }
         val sequence = nextSequence
@@ -161,7 +166,7 @@ class InputOwnershipRuntime internal constructor(
                         effect.value == expectedKind?.nativeValue) forwarded = true
                 }
                 EFFECT_SEND_REMOTE_RESET -> {
-                    val sent = runCatching { sendRemoteReset(releaseReason) }.getOrDefault(false)
+                    val sent = runCatching { sendRemoteReset(effect.generation, releaseReason) }.getOrDefault(false)
                     pending.addAll(apply(
                         EVENT_RESET_SETTLED,
                         value = if (sent) RESET_SENT else RESET_TRANSPORT_UNAVAILABLE,

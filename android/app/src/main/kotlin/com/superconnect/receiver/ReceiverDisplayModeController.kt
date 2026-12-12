@@ -21,6 +21,8 @@ internal class ReceiverDisplayModeController(
     private val windowController: ReceiverWindowController,
     onOpenPanel: () -> Unit,
     private val onExitedFullscreen: () -> Unit,
+    private val controlAvailable: () -> Boolean,
+    private val inputEnabled: () -> Boolean,
 ) {
     private var mode = ReceiverDisplayMode.Preview
     private var snapshot: ReceiverPresentationSnapshot? = null
@@ -69,7 +71,7 @@ internal class ReceiverDisplayModeController(
 
     fun render(next: ReceiverPresentationSnapshot) {
         snapshot = next
-        if (!next.showsVideo) mode = ReceiverDisplayMode.Preview
+        if (!next.showsVideo && mode == ReceiverDisplayMode.Fullscreen) exitFullscreen()
         preview.render(next)
         applyChrome()
     }
@@ -130,7 +132,6 @@ internal class ReceiverDisplayModeController(
         // dock calculation cannot use a zero width and place most of the ball beyond the right edge.
         floatingControls?.visibility = if (receiverChromeVisible && chrome.floatingControlsVisible) View.VISIBLE else View.INVISIBLE
         // The receiver role still owns fullscreen state; outside it this is intentionally false.
-        // Gate marker: workspaceChrome.setReceiverFullscreen(chrome.immersive)
         workspaceChrome.setReceiverFullscreen(receiverChromeVisible && chrome.immersive)
         if (receiverChromeVisible && chrome.immersive) windowController.hideSystemUi() else windowController.showSystemUi()
         fitSurface()
@@ -164,6 +165,8 @@ internal class ReceiverDisplayModeController(
     private fun state(): ReceiverDisplayChromeState = receiverDisplayChromeState(
         snapshot?.showsVideo == true,
         mode,
+        controlAvailable = controlAvailable(),
+        inputEnabled = inputEnabled() && snapshot?.control == ReceiverPresentationControl.Remote,
     )
 
     private fun px(value: Int) =

@@ -70,6 +70,7 @@ export class TcpServerTransport {
     );
   }
 
+  canReturnInput(): boolean { return this.clients.canReturnInput(); }
   sendFrame(bytes: Uint8Array): void { this.clients.sendFrame(bytes); }
 
   /** The product's compiled optional-media capability. */

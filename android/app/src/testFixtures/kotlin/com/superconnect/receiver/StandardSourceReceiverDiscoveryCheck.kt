@@ -50,14 +50,12 @@ private fun requireDiscoveryTarget(
     it.host == host && it.port == port
 }) { "expected one target for $host:$port, got ${snapshot.targets}" }
 
-private fun discoveryOwnerHonorsAuthorizationAndWorkspaceGates() {
+private fun discoveryOwnerHonorsWorkspaceLifetime() {
     val driver = FakeStandardSourceReceiverDiscoveryDriver()
     val snapshots = mutableListOf<StandardSourceReceiverDiscoverySnapshot>()
     val owner = StandardSourceReceiverDiscoveryOwner(driver, snapshots::add)
 
     owner.start()
-    check(driver.starts == 0) { "discovery started before authorization and Source workspace" }
-    owner.setAuthorized(true)
     check(driver.starts == 0) { "discovery started while Receiver workspace was active" }
     owner.setSourceWorkspaceActive(true)
     check(driver.starts == 1) { "Source workspace did not start NSD browse" }
@@ -92,20 +90,20 @@ private fun discoveryOwnerHonorsAuthorizationAndWorkspaceGates() {
     owner.setSourceWorkspaceActive(true)
     check(driver.starts == 2) { "Source workspace re-entry did not restart NSD browse" }
     check(snapshots.any { it.browsing })
-    owner.setAuthorized(false)
-    check(!owner.snapshot().browsing && owner.snapshot().targets.isEmpty()) {
-        "authorization revocation left discovery active"
-    }
-    check(driver.stops >= 2) { "authorization revocation did not stop NSD browse" }
     owner.close()
-    check(driver.closes == 1)
+    check(!owner.snapshot().browsing && owner.snapshot().targets.isEmpty())
+    check(driver.stops >= 2) { "close did not stop NSD browse" }
+    owner.setSourceWorkspaceActive(true)
+    owner.start()
+    check(driver.starts == 2) { "closed discovery owner restarted" }
+    owner.close()
+    check(driver.closes == 1) { "cleanup must be idempotent" }
 }
 
 private fun discoveryOwnerRejectsRetiredCallbacks() {
     val driver = FakeStandardSourceReceiverDiscoveryDriver()
     val owner = StandardSourceReceiverDiscoveryOwner(driver)
     owner.start()
-    owner.setAuthorized(true)
     owner.setSourceWorkspaceActive(true)
     check(driver.starts == 1)
     owner.setSourceWorkspaceActive(false)
@@ -128,7 +126,6 @@ private fun discoveryOwnerSurfacesBrowseFailureWithoutCreatingATarget() {
     val driver = FakeStandardSourceReceiverDiscoveryDriver()
     val owner = StandardSourceReceiverDiscoveryOwner(driver)
     owner.start()
-    owner.setAuthorized(true)
     owner.setSourceWorkspaceActive(true)
     driver.fail("NSD unavailable")
     val failed = owner.snapshot()
@@ -156,7 +153,7 @@ private fun standardSourceTargetMergeDoesNotChangeConnectionState() {
 }
 
 fun main() {
-    discoveryOwnerHonorsAuthorizationAndWorkspaceGates()
+    discoveryOwnerHonorsWorkspaceLifetime()
     discoveryOwnerRejectsRetiredCallbacks()
     discoveryOwnerSurfacesBrowseFailureWithoutCreatingATarget()
     standardSourceTargetMergeDoesNotChangeConnectionState()

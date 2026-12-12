@@ -30,7 +30,8 @@ internal fun receiverPresentationCopy(snapshot: ReceiverPresentationSnapshot): R
         ReceiverPresentationPhase.AwaitingApproval -> "等待本机允许连接"
         ReceiverPresentationPhase.PreparingMedia -> "连接成功，正在准备画面"
         ReceiverPresentationPhase.AwaitingAnchor -> "正在等待首帧"
-        ReceiverPresentationPhase.Streaming -> "投屏与输入协作进行中"
+        ReceiverPresentationPhase.Streaming -> if (snapshot.control == ReceiverPresentationControl.Remote)
+            "投屏与输入协作进行中" else "正在投屏 · 仅查看"
         ReceiverPresentationPhase.Recovering -> "正在自动恢复"
         ReceiverPresentationPhase.Degraded -> "连接仍可用，性能暂时受限"
         ReceiverPresentationPhase.Failed -> "接收端暂时不可用"

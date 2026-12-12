@@ -1,7 +1,6 @@
 #ifndef SUPERCONNECT_IPAD_CORE_FFI_H
 #define SUPERCONNECT_IPAD_CORE_FFI_H
 
-#include "../../../../commercial/include/superconnect_commercial.h"
 
 /* Thin Apple module boundary; the canonical declarations stay in core/include. */
 #include "../../../../core/include/superconnect_core.h"

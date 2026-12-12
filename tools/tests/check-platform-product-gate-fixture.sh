@@ -20,7 +20,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-expected_host=$'core-layout\ncore-abi\nsecure-connection-runtime\ncross-platform-capabilities\ncommercial-offerings\nrelease-manifest-v3-contract\ncommercial-license\ncommercial-license-service\nui-theme\nmodule-size\nmac-core-active\nmac-optical-watermark\nmac-connection-recovery-active\nmac-receiver-progress-portable\nmac-private-receiver-transport\nmac-private-receiver-wire-ingress\nmac-private-session-control-wire\nmac-private-receiver-media-control\nmac-private-responder-owner-transport\nwindows-portable\nharmony-active-host\nandroid-capability-active\nandroid-intent-v2-active\nandroid-listener-active\nandroid-input-ownership-active\nandroid-receiver-presentation-active\nandroid-standard-source-session-active\nandroid-recovery-native-boundary\nandroid-ui-status'
+expected_host=$'core-layout\ncore-abi\nsecure-connection-runtime\ncross-platform-capabilities\nrelease-manifest-v3-contract\nui-theme\nmodule-size\nmac-core-active\nmac-optical-watermark\nmac-connection-recovery-active\nmac-receiver-progress-portable\nmac-private-receiver-transport\nmac-private-receiver-wire-ingress\nmac-private-session-control-wire\nmac-private-receiver-media-control\nmac-private-responder-owner-transport\nwindows-portable\nharmony-active-host\nandroid-capability-active\nandroid-intent-v2-active\nandroid-listener-active\nandroid-input-ownership-active\nandroid-receiver-presentation-active\nandroid-standard-source-session-active\nandroid-recovery-native-boundary\nandroid-ui-status'
 expected_full="$expected_host"$'\nharmony-hap\nipados-adapter'
 
 [[ "$($GATE --list)" == "$expected_host" ]] || {

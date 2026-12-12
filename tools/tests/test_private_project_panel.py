@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,7 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from private_project_panel import (  # noqa: E402
-    OWNER_ROOT,
+    PLATFORMS,
+    canonical,
+    git_file_bytes,
     PANEL_FILES,
     PUBLIC_SITE_ROOT,
     PanelError,
@@ -26,8 +29,6 @@ from private_project_panel import (  # noqa: E402
 )
 
 
-SNAPSHOT = OWNER_ROOT / "snapshot-audit-20260913.json"
-CURRENT_SNAPSHOT = OWNER_ROOT / "snapshot-current-20261003.json"
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 )
@@ -37,10 +38,41 @@ class PrivateProjectPanelTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="sc-private-project-panel.")
         self.root = Path(self.temporary.name)
+        self.snapshot = self.root / "snapshot.json"
+        self.revision = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip()
+        self.snapshot.write_bytes(canonical(self.sample_snapshot()))
         self.actual = self.root / "actual.png"
         self.design = self.root / "design.png"
         self.actual.write_bytes(PNG)
         self.design.write_bytes(PNG)
+
+    def sample_snapshot(self) -> dict:
+        # Public tests bind real Git bytes without distributing operator snapshots.
+        source = git_file_bytes(ROOT, self.revision, "LICENSE")
+        record = {"status": "NOT_EXECUTED_CURRENT", "evidence": "sample"}
+        return {
+            "asOfDate": "2026-12-12", "scope": "HISTORICAL_AUDIT_SNAPSHOT",
+            "sourceCommit": self.revision, "contract": "superconnect.private-project-snapshot.v1",
+            "headline": {key: "example" for key in (
+                "candidate", "currentStage", "dataFreshness", "historicalSuccessReference", "release"
+            )},
+            "sources": [{"id": "sample", "kind": "git", "path": "LICENSE",
+                         "sha256": hashlib.sha256(source).hexdigest()}],
+            "platforms": [{"id": name, "source": "local", "status": "SOURCE_BUILD_ONLY",
+                           "earliestFailure": "unverified", "artifact": "unsigned sample",
+                           "installed": "no device evidence"} for name in PLATFORMS],
+            "directions": [dict(record, source=a, receiver=b, earliestFailure="unverified")
+                           for a in PLATFORMS for b in PLATFORMS if a != b],
+            "guiComparisons": [{"asset": name, "evidence": "sample", "label": name,
+                                "summary": "test"} for name in ("actual-gui", "design-gui")],
+            "stages": [dict(record, id="preview", label="preview", summary="test")],
+            "apiConsumers": [dict(record, consumer="test", contract="session", summary="sample")],
+            "timeline": [dict(record, date="2026-12-12", result="pending")],
+            "dependencies": [{"label": "device", "owner": "platform",
+                              "status": "NOT_AVAILABLE", "summary": "pending"}],
+        }
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
@@ -52,11 +84,11 @@ class PrivateProjectPanelTests(unittest.TestCase):
 
     def generate(self, name: str = "panel") -> Path:
         output = self.root / name
-        generate(SNAPSHOT, self.actual, self.design, output)
+        generate(self.snapshot, self.actual, self.design, output)
         return output
 
     def write_snapshot(self, name: str, transform) -> Path:
-        value = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+        value = json.loads(self.snapshot.read_text(encoding="utf-8"))
         transform(value)
         path = self.root / name
         path.write_text(
@@ -119,39 +151,23 @@ class PrivateProjectPanelTests(unittest.TestCase):
         (panel / "undeclared.txt").write_text("not declared\n", encoding="utf-8")
         self.assert_code("panel:exact-set", lambda: validate_panel(panel))
 
-    def test_current_snapshot_separates_platform_evidence_layers(self) -> None:
-        document = json.loads(CURRENT_SNAPSHOT.read_text(encoding="utf-8"))
-        self.assertEqual("superconnect.private-project-snapshot.v2", document["contract"])
-        self.assertEqual("34054bbb4973ce64504365564063a1a9b0a1915a", document["sourceCommit"])
-        self.assertEqual(12, len(document["directions"]))
-        for platform in document["platforms"]:
-            self.assertEqual(
-                {"artifact", "build", "device", "earliestFailure", "evidence", "id", "source", "status"},
-                set(platform),
-            )
-        android_to_windows = next(
-            item for item in document["directions"]
-            if item["source"] == "android" and item["receiver"] == "windows"
-        )
-        self.assertEqual("NOT_EXECUTED_CURRENT", android_to_windows["status"])
-        self.assertIn("32", android_to_windows["historicalResult"])
-        self.assertTrue(all("api" in item for item in document["apiConsumers"]))
-        harmony = next(item for item in document["platforms"] if item["id"] == "harmonyos")
-        self.assertEqual("SOURCE_BUILD_ONLY", harmony["status"])
-        self.assertIn("unsigned", harmony["artifact"])
-        self.assertIn("Store", harmony["device"])
-        windows = next(item for item in document["platforms"] if item["id"] == "windows")
-        self.assertEqual("SOURCE_BUILD_ONLY", windows["status"])
-        self.assertIn("Store", windows["device"])
-        for pair in (("macos", "windows"), ("windows", "macos")):
-            direction = next(item for item in document["directions"]
-                             if (item["source"], item["receiver"]) == pair)
-            self.assertEqual("NOT_EXECUTED_CURRENT", direction["status"])
-        licensing = next(item for item in document["apiConsumers"] if item["contract"].startswith("SCAPI-009"))
-        self.assertEqual("commercial-auth", licensing["evidence"])
-        g2 = next(item for item in document["stages"] if item["id"] == "g2")
-        self.assertIn("AppGallery listing / IAP IDs", g2["summary"])
-        self.assertIn("submissionReady=false", g2["summary"])
+    def test_snapshot_separates_device_and_build_evidence(self) -> None:
+        source = self.sample_snapshot()
+        source["contract"] = "superconnect.private-project-snapshot.v2"
+        for row in source["platforms"]:
+            row["evidence"] = "sample"
+            row["device"] = row.pop("installed")
+            row["build"] = "built locally"
+        source["dependencies"][0]["evidence"] = "sample"
+        source["apiConsumers"][0]["api"] = "session"
+        self.snapshot.write_bytes(canonical(source))
+        checked = validate_snapshot(self.snapshot)
+        self.assertEqual(self.revision, checked["sourceCommit"])
+        self.assertEqual(12, len(checked["directions"]))
+        for row in checked["platforms"]:
+            self.assertEqual("built locally", row["build"])
+            self.assertEqual("no device evidence", row["device"])
+        self.assertTrue(all(row["status"] == "NOT_EXECUTED_CURRENT" for row in checked["directions"]))
 
     def test_v2_evidence_references_must_name_a_bound_source(self) -> None:
         def convert(value) -> None:
@@ -183,13 +199,13 @@ class PrivateProjectPanelTests(unittest.TestCase):
         existing.mkdir()
         self.assert_code(
             "output:unavailable",
-            lambda: generate(SNAPSHOT, self.actual, self.design, existing),
+            lambda: generate(self.snapshot, self.actual, self.design, existing),
         )
         public_target = PUBLIC_SITE_ROOT / "project-private-test-output"
         self.assertFalse(public_target.exists())
         self.assert_code(
             "output:unavailable",
-            lambda: generate(SNAPSHOT, self.actual, self.design, public_target),
+            lambda: generate(self.snapshot, self.actual, self.design, public_target),
         )
         self.assertFalse(public_target.exists())
 

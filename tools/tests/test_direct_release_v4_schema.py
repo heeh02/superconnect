@@ -82,9 +82,7 @@ class DirectReleaseV4SchemaTests(unittest.TestCase):
             lambda item: item["artifact"]["signing"].__setitem__(
                 "scheme", "authenticode"
             ),
-            lambda item: item["runtime"].__setitem__(
-                "kind", "windows-commercial-runtime-files"
-            ),
+            lambda item: item.__setitem__("runtime", {}),
         )
         for mutate in mutations:
             poisoned = copy.deepcopy(manifest)
@@ -93,19 +91,18 @@ class DirectReleaseV4SchemaTests(unittest.TestCase):
                 list(self.manifest_validator.iter_errors(poisoned))
             )
 
-    def test_schema_rejects_platform_runtime_path_and_shape_drift(self) -> None:
-        cases = {
-            "macos": ("licenseConfig", "runtime/windows/wrong.json"),
-            "windows": ("trust", "runtime/windows/trust-wrong.json"),
-            "android": ("resources", "runtime/android/config-wrong.json"),
-        }
-        for platform, (name, wrong_path) in cases.items():
+    def test_schema_rejects_retired_sidecars_in_manifest_and_receipt(self) -> None:
+        for platform in ("macos", "windows", "android"):
             with self.subTest(platform=platform):
                 manifest = self.read(self.fixture.bind(platform, "1"))
-                manifest["runtime"][name]["file"] = wrong_path
-                self.assertTrue(
-                    list(self.manifest_validator.iter_errors(manifest))
-                )
+                receipt = self.read(self.fixture.inputs(platform, "2")[2])
+                for item, validator in (
+                    (manifest, self.manifest_validator),
+                    (receipt, self.receipt_validator),
+                ):
+                    self.assertNotIn("runtime", item)
+                    item["runtime"] = {}
+                    self.assertTrue(list(validator.iter_errors(item)))
 
     def test_schema_rejects_evidence_signature_and_windows_arm64_drift(
         self,
@@ -143,26 +140,6 @@ class DirectReleaseV4SchemaTests(unittest.TestCase):
         ] = "official-windows-direct-reinspection-v1"
         self.assertTrue(
             list(self.receipt_validator.iter_errors(wrong_inspector))
-        )
-
-    def test_runtime_hash_and_content_relations_remain_runtime_checks(self) -> None:
-        runtime = self.manifest_schema["$defs"]["runtime"]
-        self.assertEqual(3, len(runtime["oneOf"]))
-        self.assertTrue(
-            all(
-                any(
-                    "$ref" in value
-                    for name, value in variant["properties"].items()
-                    if name != "kind"
-                )
-                for variant in runtime["oneOf"]
-            )
-        )
-        self.assertEqual(
-            "Public package/update identity for a Standard Direct installation. "
-            "It contains no account, order, grant or private-key material. "
-            "Native inspection and formal signing remain separate release gates.",
-            self.manifest_schema["description"],
         )
 
 

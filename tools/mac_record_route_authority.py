@@ -70,6 +70,23 @@ def record_authority(root: Path, swift_code: Callable[[str], str]) -> None:
             ("rustSession?.authenticatedPayload(", 1),
             ("rustSession?.receiveBytes(", 1),
             ("rustSession?.receiveBufferedBytes(", 1),
+            ("!(transport is TcpTransport) && transport is InMemorySessionFixtureTransport", 1),
+            ("guard allowsRemoteInput else", 1),
+            ("committedInputPolicy == .remoteControl && hasAuthenticatedRecords", 1),
+        ),
+        root / "mac/Sources/SuperconnectCore/Session+ControlEnvelope.swift": (
+            ("guard allowsRemoteInput else", 1),
+        ),
+        root / "mac/Sources/SuperconnectCore/Session+RustActive.swift": (
+            ("trustedLocal: isInMemoryFixture,", 1),
+            ("self.isInMemoryFixture || self.hasAuthenticatedRecords", 1),
+            ("self.committedInputPolicy = binding.inputPolicy", 1),
+        ),
+        root / "mac/Sources/superconnect-mac/main.swift": (
+            ("session.framedPayload(", 1),
+            ("transport.send(frame)", 1),
+            ("FrameCodec.encodeHeader", 0),
+            ("transport.send(parts:", 0),
         ),
         root
         / "mac/Sources/superconnect-app/Services/Connection/Role/HostMediaRouter+Routing.swift": (

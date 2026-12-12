@@ -11,7 +11,5 @@ internal object BuildConfig {
     const val DEBUG = true
     const val APPLICATION_ID = "com.superconnect.receiver"
     const val FLAVOR = "standard"
-    const val SC_INTERNAL_ROOT_ACCESS = false
-    const val SC_INTERNAL_ROOT_SOURCE_ACCESS = false
     const val SC_INTERNAL_ROOT_CONTROL_ACCESS = false
 }

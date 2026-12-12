@@ -22,9 +22,6 @@ set(source_runtime
 set(product_admission
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_product_admission.cpp")
 set(removed_tokens "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/removed_core_abi_forbid_tokens.txt")
-set(commercial_runtime_fixture
-    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/commercial_runtime_product_fixture.cmake")
-
 foreach(required_file IN ITEMS
         "${standard_source}" "${standard_source_role}" "${common_header}"
         "${version_header}" "${standard_resource}" "${source_runtime}"
@@ -32,7 +29,6 @@ foreach(required_file IN ITEMS
         "${artifact_gate}" "${observer_gate}" "${sign_gate}" "${msix_builder}"
         "${removed_code_gate}"
         "${core_symbols_file}" "${core_symbols_module}" "${removed_tokens}"
-        "${commercial_runtime_fixture}"
         "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/removed_code_link_map_fixture.cmake")
     if(NOT EXISTS "${required_file}")
         message(FATAL_ERROR "windows_product_composition_missing_file:${required_file}")
@@ -76,7 +72,7 @@ file(READ "${source_runtime}" source_runtime_contents)
 foreach(required IN ITEMS
         "source_profile_supported"
         "windows_product_runtime_composition"
-        "windows_source_product_authorized"
+        "!windows_product_profile_valid() || !source_profile_supported(source)"
         "CngSourceAuthenticator"
         "windows_stable_peer_id"
         "peerCredentialDirectory")
@@ -85,14 +81,14 @@ foreach(required IN ITEMS
 endforeach()
 file(READ "${product_admission}" product_admission_contents)
 foreach(required IN ITEMS
-        "CommercialRuntimeGrant::allDevice"
-        "windows_commercial_access_listener_allowed(snapshot.listenerFence)"
-        "windows_gui_receiver_access_allowed(windows_commercial_access().snapshot())")
+        "standard_composition_valid()"
+        "runtime.profile == WindowsRuntimeProfile::standard"
+        "runtime.receiverPort == 8888"
+        "!runtime.receiverLoopbackOnly"
+        "windows_product_profile_valid()")
     require_text("${product_admission_contents}" "${required}"
         "windows_standard_admission_missing")
 endforeach()
-forbid_text("${product_admission_contents}" "CommercialRuntimeGrant::supporter"
-    "windows_supporter_grant_unlocks_source")
 
 file(READ "${standard_source}" standard_contents)
 foreach(required IN ITEMS
@@ -105,7 +101,7 @@ foreach(required IN ITEMS
         "SC_COLLABORATION_INTENT_BIT_INPUT_REMOTE_CONTROL"
         "SC_COLLABORATION_INTENT_BIT_INPUT_VIEW_ONLY"
         ".internalTest = false"
-        "WindowsProductAuthorization::commercial"
+        "WindowsRuntimeProfile::standard"
         "L\"Software\\\\Superconnect\""
         "L\"Superconnect\\\\Peers\""
         "sc_windows_standard_composition_v1"
@@ -153,12 +149,6 @@ foreach(required IN ITEMS
         "OUTPUT_NAME \"superconnect\"" "COMPONENT superconnect_standard"
         "-StandardExe" "-StandardMap" "/MAP:"
         "superconnect_windows_standard_composition_tests"
-        "superconnect_windows_commercial_runtime_tests"
-        "superconnect_windows_commercial_runtime_product_fixture"
-        "src/win/windows_commercial_runtime.cpp"
-        "src/win/windows_commercial_runtime_platform.cpp"
-        "DESTINATION . RENAME commercial-runtime-config.json"
-        "DESTINATION . RENAME commercial-runtime-trust-config.json"
         "superconnect_windows_product_artifacts" "release_core_symbols.txt"
         "superconnect_export_release_core_symbols")
     require_text("${cmake_contents}" "${required}" "windows_standard_cmake_missing")
@@ -170,39 +160,11 @@ foreach(forbidden IN ITEMS SC_CAPABILITY_BIT_MEDIA_HOST MEDIA_HOST)
         "windows_standard_composition_advertises_source")
 endforeach()
 
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_access.hpp"
-    commercial_access_header_contents)
-foreach(required IN ITEMS WindowsCommercialAccess WindowsListenerFence deviceProofCompleted)
-    require_text("${commercial_access_header_contents}" "${required}"
-        "windows_commercial_access_contract_missing")
-endforeach()
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_access.cpp"
-    commercial_access_source_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_access_platform.cpp"
-    commercial_access_platform_source_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_storage.cpp"
-    commercial_storage_source_contents)
-string(APPEND commercial_access_source_contents
-    "\n${commercial_access_platform_source_contents}\n${commercial_storage_source_contents}")
-foreach(required IN ITEMS verify_commercial_grant CryptProtectData listener_allowed
-        "account-deletion.fence" loadAccountDeletionFence
-        storeAccountDeletionFence clearAccountDeletionFence)
-    require_text("${commercial_access_source_contents}" "${required}"
-        "windows_commercial_access_implementation_missing")
-endforeach()
-foreach(required IN ITEMS
-        "windows_commercial_fence_owner().issue()"
-        "restore_cached_grant(*fence"
-        "return fence;")
-    require_text("${commercial_access_source_contents}" "${required}"
-        "windows_commercial_access_fence_owner_missing")
-endforeach()
 file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_server.cpp"
     receiver_server_contents)
 file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_listener.cpp"
     receiver_listener_contents)
-# Both internal and Standard builds use the listener gate. Check the consumer
-# separately from the commercial fence supplied by the Standard runtime.
+# All profiles check the selected listener and peer store before accepting a connection.
 require_text("${receiver_server_contents}" "listenerGate_(std::move(listenerGate))"
     "windows_receiver_listener_gate_missing")
 string(REGEX REPLACE "[ \t\r\n]+" " " listener "${receiver_listener_contents}")
@@ -251,7 +213,6 @@ if(release_core_symbol_count LESS 1)
     message(FATAL_ERROR "windows_release_core_symbol_fixture_empty")
 endif()
 foreach(required IN ITEMS sc_core_abi_version_v1 sc_core_abi_identity_v1 sc_frame_encode_v1
-        sc_commercial_grant_verify_v1
         sc_input_encode_v1 sc_video_meta_decode_v1 sc_auth_proof_verify_v1
         sc_auth_wire_encode_v1 sc_auth_wire_decode_v1
         sc_session_apply_v1 sc_capability_intent_wire_encode_v2
@@ -315,147 +276,47 @@ endif()
 file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/receiver_main.cpp" main_contents)
 file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_product_main.cpp"
     product_main_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_composition.cpp"
-    commercial_composition_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_composition.hpp"
-    commercial_composition_header_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_account_deletion.cpp"
-    commercial_account_deletion_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_account_deletion.hpp"
-    commercial_account_deletion_header_contents)
 file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_runtime.cpp"
     receiver_runtime_contents)
 string(REGEX REPLACE "[ \t\r\n]+" " " runtime "${receiver_runtime_contents}")
 foreach(required IN ITEMS
-        "!context.presentation || context.server || !windows_receiver_product_authorized()"
-        [[if (runtime.authorization == WindowsProductAuthorization::commercial) {
-            commercialFence = windows_commercial_access().snapshot().listenerFence;
-        }]]
-        [[std::move(callbacks), std::move(authenticator),
-        [authorization = runtime.authorization, commercialFence] {
-            if (authorization == WindowsProductAuthorization::g1MacPeerInternal
-                || authorization == WindowsProductAuthorization::windowsLinuxDevelopmentInternal) {
-                return windows_receiver_product_authorized();
-            }
-            return authorization == WindowsProductAuthorization::commercial
-                && windows_commercial_access_listener_allowed(commercialFence);
-        }]])
-    string(REGEX REPLACE "[ \t\r\n]+" " " required "${required}")
-    require_text("${runtime}" "${required}" "windows_receiver_commercial_gate_missing")
+        "!context.presentation || context.server || !windows_product_profile_valid()"
+        "std::move(callbacks), std::move(authenticator), windows_product_profile_valid"
+        "make_windows_receiver_approval_callback(context)" "runtime.peerCredentialDirectory"
+        "context.server->start(runtime.receiverPort, runtime.receiverLoopbackOnly)")
+    require_text("${runtime}" "${required}" "windows_receiver_profile_missing")
 endforeach()
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_single_instance.cpp"
-    single_instance_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_activation_view_native.cpp"
-    activation_view_native_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_http.cpp"
-    commercial_http_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_runtime.cpp"
-    commercial_runtime_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_runtime_composition.cpp"
-    commercial_runtime_composition_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_runtime_platform.cpp"
-    commercial_runtime_platform_contents)
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_device_proof_platform.cpp"
-    commercial_device_proof_contents)
-string(APPEND main_contents
-    "\n${product_main_contents}"
-    "\n${commercial_composition_contents}\n${commercial_composition_header_contents}"
-    "\n${commercial_account_deletion_contents}"
-    "\n${commercial_account_deletion_header_contents}"
-    "\n${receiver_runtime_contents}"
-    "\n${single_instance_contents}\n${activation_view_native_contents}"
-    "\n${commercial_http_contents}\n${commercial_runtime_contents}"
-    "\n${commercial_runtime_composition_contents}\n${commercial_runtime_platform_contents}"
-    "\n${commercial_device_proof_contents}")
-require_text("${main_contents}" "windows_product_composition" "windows_gui_does_not_consume_product_composition")
+require_text("${product_main_contents}" "!superconnect::windows_product_profile_valid()"
+    "windows_product_profile_validation_missing")
 foreach(required IN ITEMS
-        "restore_cached_grant()"
-        "windows_commercial_access().snapshot()"
-        "listenerFence"
-        "windows_email_activation_client().snapshot()"
-        "gActivationView.update_controls"
-        "request_email_code(" "verify_email_code(" "open_checkout("
-        "deleteAccountControl" "kWindowsAccountManagementLabel" "manage_account()"
-        "kWindowsAccountDeletionConfirmation" "delete_account()"
-        "windows_load_checkout_reference()" "reconcile_commercial_runtime"
-        "begin_windows_receiver_stop_async" "kReceiverStoppedMessage"
-        "/v1/account/email/code" "/v1/account/email/session" "/v1/account/delete"
-        "/v1/store/verify" "/v1/device/challenge"
-        "/v1/device/enroll" "/v1/grants/refresh"
-        "{\"confirm\":true}" "result.body.empty()"
-        "claim_account_deletion_completion"
-        "begin_account_deletion_cleanup()" "finish_account_deletion_cleanup("
-        "accountDeletionInFlight_" "windows_checkout_callback_may_persist("
-        "windows_store_checkout_reference(*transaction)"
-        "windows_clear_checkout_reference()"
-        "server = std::move(context.server)" "video = std::move(context.video)"
-        "windows_platform_sign_device_proof"
-        "CommandLineToArgvW" "GetCommandLineW"
-        "argumentCount == 1" "argumentCount == 2"
-        "CreateMutexW" "ERROR_ALREADY_EXISTS" "SendMessageTimeoutW"
-        "WM_COPYDATA" "COPYDATASTRUCT"
-        "consume_checkout_callback_wide(callback)"
-        "activation.state == EmailActivationState::accountAuthenticated"
-        "ShellExecuteW" "serviceOrigin + \"/checkout\""
-        "Authorization: " "URL_COMPONENTS"
-        "dwHostNameLength" "dwUrlPathLength" "dwExtraInfoLength")
-    require_text("${main_contents}" "${required}" "windows_native_projection_or_fence_missing")
+        "gSourceController->blocks_receiver_start()"
+        "begin_windows_receiver_stop_async("
+        "if (!sourceBlocksReceiver && !gReceiverStopWorker.joinable())"
+        "start_windows_receiver_if_ready(gMirror.hwnd(), runtime)"
+        "make_windows_source_product_runtime(" "WTS_SESSION_LOCK" "PBT_APMSUSPEND")
+    require_text("${main_contents}" "${required}" "windows_role_transition_missing")
 endforeach()
-foreach(required IN ITEMS
-        "sc_commercial_client_create_v1" "sc_commercial_client_perform_v1"
-        "sc_commercial_device_proof_signing_message_v1"
-        "sc_commercial_client_accept_device_proof_v1"
-        "commercial_runtime_foreground_returned"
-        "windows_platform_sign_commercial_runtime_message"
-        "windows_commercial_access().accept_signed_grant")
-    require_text("${main_contents}" "${required}"
-        "windows_commercial_runtime_product_consumer_missing")
-endforeach()
-forbid_text("${cmake_contents}"
-    "SUPERCONNECT_WINDOWS_COMMERCIAL_RUNTIME_LIBRARY_SHA256"
-    "windows_commercial_runtime_artifact_hash_became_policy")
-forbid_text("${cmake_contents}"
-    "add_custom_command(TARGET superconnect_windows_standard POST_BUILD"
-    "windows_commercial_runtime_config_pollutes_test_directory")
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/receiver_main.cpp"
-    receiver_main_only_contents)
-foreach(forbidden IN ITEMS WinHttpSendRequest windows_commercial_access_revoke
-        windows_clear_checkout_reference)
-    forbid_text("${receiver_main_only_contents}" "${forbidden}"
-        "windows_account_deletion_blocks_ui_thread_effect")
-endforeach()
-foreach(forbidden IN ITEMS
-        "kCommercialFence"
-        "paint_windows_commercial_locked"
-        "WindowsListenerFence{1, 1}"
-        "start_get(" "HKEY_CURRENT_USER" "RegCreateKey" "RegOpenKey")
-    forbid_text("${main_contents}" "${forbidden}"
-        "windows_synthetic_commercial_fence_or_view_retained")
-endforeach()
-foreach(forbidden IN ITEMS edition_authorized_capabilities SC_CAPABILITY_BIT_)
+
+foreach(forbidden IN ITEMS HKEY_CURRENT_USER RegCreateKey RegOpenKey
+        edition_authorized_capabilities SC_CAPABILITY_BIT_)
     forbid_text("${main_contents}" "${forbidden}" "windows_gui_contains_product_policy")
 endforeach()
-
 file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_view.cpp"
     receiver_view_contents)
-foreach(required IN ITEMS "receiverAuthorized" "project_windows_gui")
-    require_text("${receiver_view_contents}" "${required}"
-        "windows_authorized_view_snapshot_missing")
-endforeach()
-foreach(forbidden IN ITEMS
-        "EmailActivationState::authorized" ".receiverAuthorized = true"
-        "windows_commercial_access().snapshot()")
-    forbid_text("${receiver_view_contents}" "${forbidden}"
-        "windows_authorized_view_hard_codes_activation")
+foreach(required IN ITEMS "snapshot.phase" "snapshot.listenerReady" "project_windows_gui")
+    require_text("${receiver_view_contents}" "${required}" "windows_view_snapshot_missing")
 endforeach()
 
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_commercial_fence.cpp"
-    commercial_fence_contents)
-require_text("${commercial_fence_contents}" "WindowsCommercialFenceOwner::issue"
-    "windows_platform_fence_owner_missing")
-file(READ "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_activation_view_native.cpp"
-    activation_view_native_contents)
-require_text("${activation_view_native_contents}" "windows_activation_render_model"
-    "windows_native_activation_projection_missing")
+# Guard the public app against reintroducing an external activation dependency.
+file(READ "${msix_builder}" msix_contents)
+file(READ "${core_symbols_file}" exports)
+string(CONCAT public_app "${cmake_contents}\n${exports}\n${main_contents}\n"
+    "${product_main_contents}\n${product_admission_contents}\n${source_runtime_contents}\n"
+    "${receiver_runtime_contents}\n${msix_contents}")
+foreach(forbidden IN ITEMS "superconnect_commercial" "sc_commercial_" "commercial_sdk"
+        "allDeviceAuthorized" "windows_commercial" "WindowsActivationView" "checkout"
+        "windows.protocol" "WinHttpSendRequest")
+    forbid_text("${public_app}" "${forbidden}" "windows_external_activation_dependency")
+endforeach()
 
-message(STATUS "ok: Windows Standard commercial composition remains fail-closed and isolated")
+message(STATUS "ok: Windows Standard offers both roles with local pairing and isolated profiles")

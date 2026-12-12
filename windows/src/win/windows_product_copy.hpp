@@ -7,7 +7,6 @@ namespace superconnect {
 inline const wchar_t* windows_product_copy(std::string_view key) noexcept {
     using namespace receiver_display;
     if(key==copyKeyDevices) return L"设备";
-    if(key==copyKeySettings) return L"账户与设置";
     if(key==copyKeySendThisDevice) return L"投出本机";
     if(key==copyKeyReceiveScreen) return L"接收画面";
     if(key==copyKeyConnect) return L"开始投屏";

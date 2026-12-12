@@ -1,7 +1,5 @@
 package com.superconnect.receiver
 import android.app.Activity
-import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.view.*
@@ -13,9 +11,7 @@ private const val TAG = "SCRecv"
 private const val MAX_DECODER_RECOVERY_ATTEMPTS = 2
 class MainActivity : Activity(), SurfaceHolder.Callback {
     private var listenerOwner: ReceiverListenerOwner? = null
-    private var commercialLocked = false
     private var runtimeStarted = false
-    private var commercialComposition: AndroidCommercialComposition? = null
     private var sessionHost: ReceiverSessionHost? = null
     private var wireless: WirelessService? = null
     private val pairingDialog = ReceiverPairingDialog(this)
@@ -73,8 +69,13 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
     private lateinit var root: FrameLayout
     private lateinit var localInputFeedback: LocalInputFeedback
-    internal var internalRootControl = false
-    private val workspaceChrome by lazy { // Standard composition keeps createWorkspaceChrome(this) path.
+    internal val internalRootControl = InternalRootAccessPolicy.controlEnabled(
+        flag = BuildConfig.SC_INTERNAL_ROOT_CONTROL_ACCESS,
+        debug = BuildConfig.DEBUG,
+        applicationId = BuildConfig.APPLICATION_ID,
+        flavor = BuildConfig.FLAVOR,
+    )
+    private val workspaceChrome by lazy {
         createWorkspaceChromeForRuntime()
     }
     @Volatile private var productLowLatencyEnabled = false
@@ -98,47 +99,17 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         }
         root.addView(statusView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(root)
-        val internalRootAccess = InternalRootAccessPolicy.enabled(
-                flag = BuildConfig.SC_INTERNAL_ROOT_ACCESS,
-                debug = BuildConfig.DEBUG,
-                applicationId = BuildConfig.APPLICATION_ID,
-                flavor = BuildConfig.FLAVOR,
-            )
-        val internalRootSourceAccess = InternalRootAccessPolicy.sourceEnabled(
-            access = internalRootAccess,
-            sourceFlag = BuildConfig.SC_INTERNAL_ROOT_SOURCE_ACCESS,
-        )
-        internalRootControl = InternalRootAccessPolicy.controlEnabled(
-            access = internalRootAccess,
-            controlFlag = BuildConfig.SC_INTERNAL_ROOT_CONTROL_ACCESS,
-        )
-        if (internalRootAccess) {
-            commercialLocked = false
-            Log.i(TAG, "composition=superconnect_root internal access source=$internalRootSourceAccess")
-            startAuthorizedRuntime(sourceAuthorized = internalRootSourceAccess)
-            return
-        }
-        val composition = AndroidCommercialComposition(this)
-        commercialComposition = composition
-        commercialLocked = true
-        composition.initializeStandardRuntime(
-            root, intent?.dataString, { runtimeStarted }, { commercialLocked = it },
-            ::startAuthorizedRuntime, ::stopAuthorizedRuntime,
-            { source -> workspaceChrome.setCommercialAuthorized(true)
-                workspaceChrome.setSourceAuthorized(source) },
-        )
+        startRuntime()
     }
 
-    private fun startAuthorizedRuntime(sourceAuthorized: Boolean) {
-        if (runtimeStarted || commercialLocked) return
-        runtimeStarted = true
-        workspaceChrome.setCommercialAuthorized(true)
-        workspaceChrome.setSourceAuthorized(sourceAuthorized)
+    private fun startRuntime() {
         localInputFeedback = AndroidProductFeatures.createLocalInputFeedback()
         localInputFeedback.attach(root) { decoder?.isStalled == true }
         receiverDisplayController = ReceiverDisplayModeController(
             this, root, surfaceView, workspaceChrome, windowController, ::showControlPanel,
-            onExitedFullscreen = { hideControlPanel(); localInputFeedback.endStroke() },
+            onExitedFullscreen = { releaseHeldInput("fullscreen_exit"); hideControlPanel() },
+            controlAvailable = { (sessionHost?.controlGeneration ?: 0L) > 0L },
+            inputEnabled = { (sessionHost?.inputGeneration ?: 0L) > 0L },
         )
         val presentation = try {
             AndroidReceiverPresentationOwner(
@@ -157,6 +128,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             statusView.contentDescription = "接收端核心不可用"
             return
         }
+        runtimeStarted = true
         receiverPresentation = presentation
         receiverDisplayController.renderPresentation(presentation.snapshot(), statusView)
         receiverProgress.onPhaseChanged = { snapshot -> presentation.publishProgress(snapshot) }
@@ -175,8 +147,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             peerId = DeviceInfo.peerId(this),
             authorizedCapabilities = ProductPolicy.authorizedCapabilityBits,
             intentProductProfileV2 = ProductPolicy.intentProductProfileV2,
-            trustGate = { pid, name, local, ownerId, hasMacEphPub, onPromptStarted, onResult ->
-                wl.evaluate(pid, name, local, ownerId, hasMacEphPub, onPromptStarted, onResult)
+            trustGate = { pid, name, _, ownerId, hasMacEphPub, onPromptStarted, onResult ->
+                wl.evaluate(pid, name, ownerId, hasMacEphPub, onPromptStarted, onResult)
             },
             log = { Log.i(TAG, "[sess] $it") },
         )
@@ -203,9 +175,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             onFatal = { _, _ -> presentation.publishInputFailure() },
         )
         inputOwnership = ownership
-        val sender = InputSender(host::trySendToActive, ownership)
+        val sender = InputSender(host::trySendInput, ::captureGeneration, ownership)
         inputSender = sender
-        val kb = KeyboardHandler(sender) { ownership.escapeGesture("right_alt") }; keyboard = kb
+        val kb = KeyboardHandler(sender) {
+            host.setInputEnabled(host.inputGeneration, false)
+            ownership.escapeGesture("right_alt")
+            keyboardController.hide(imeCatcher)
+        }
+        keyboard = kb
         val rt = InputRouter(sender,
             { floatArrayOf(surfaceView.left.toFloat(), surfaceView.top.toFloat(),
                 surfaceView.width.toFloat(), surfaceView.height.toFloat()) },
@@ -213,10 +190,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             drawingMode = { drawingMode })
         router = rt
         root.setOnTouchListener { _, event ->
-            if (!receiverDisplayController.inputCaptureEnabled()) {
+            if (captureGeneration() == 0L) {
                 false
-            } else if (inputDisabled) {
-                true
             } else {
                 localInputFeedback.onTouch(
                     event,
@@ -228,8 +203,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 rt.onTouch(event)
             }
         }
-        val ime = ImeCatcher(this, onText = { kb.commitText(it) }, onBackspace = { kb.backspace(it) },
-            onKey = { kb.onKeyEvent(it) })
+        val ime = ImeCatcher(this,
+            onText = { if (captureGeneration() > 0L) kb.commitText(it) },
+            onBackspace = { if (captureGeneration() > 0L) kb.backspace(it) },
+            onKey = { captureGeneration() > 0L && kb.onKeyEvent(it) })
         imeCatcher = ime
         root.addView(ime, FrameLayout.LayoutParams(1, 1))
         addFloatingBall()
@@ -237,7 +214,16 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         workspaceChrome.attach(root)
         host.onPresentationFact = ::applyPresentationFact
         host.onAuthorized = { authorized, generation ->
-            if (authorized) ownership.begin(generation) else ownership.connectionLost(generation)
+            runOnUiThread {
+                if (!authorized) ownership.connectionLost(generation)
+                if (authorized || host.controlGeneration == 0L) {
+                    hideControlPanel()
+                    keyboardController.hide(imeCatcher)
+                    ballHidden = false
+                    floatingBall?.alpha = 0.6f
+                    presentation.publishInput(InputOwnershipState.Local)
+                }
+            }
             receiverRuntimeFacts.authorized(generation, authorized)
             if (authorized) {
                 synchronized(lifecycleLock) {
@@ -269,18 +255,36 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private val keyboardController = ReceiverKeyboardController(this)
     private var fingerAsPen = false     // 手指当笔: finger emits PEN ink (write on any device)
     private var drawingMode = false     // 绘画模式(触控笔): palm-reject fingers while the stylus is active
-    private var inputDisabled = false   // 暂停输入: swallow screen touches (operate the tablet itself)
     private var ballHidden = false      // 隐藏悬浮球: fade the ball out (kept long-pressable to restore)
     private var floatingBall: FloatingBall? = null
     private var controlPanel: ControlPanel? = null
     private var lastCodec = ""
     private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        (::receiverDisplayController.isInitialized && receiverDisplayController.inputCaptureEnabled() && keyboard?.onKeyEvent(event) == true) ||
+        (captureGeneration() > 0 && keyboard?.onKeyEvent(event) == true) ||
             super.dispatchKeyEvent(event)
+    private fun captureGeneration(): Long {
+        if (!runtimeStarted || !hasWindowFocus() || controlPanel != null ||
+            !receiverDisplayController.inputCaptureEnabled()) return 0
+        val generation = sessionHost?.inputGeneration ?: return 0
+        return if (inputOwnership?.owns(generation) == true) generation else 0
+    }
+    private fun releaseHeldInput(reason: String) {
+        keyboardController.hide(imeCatcher)
+        if (::localInputFeedback.isInitialized) localInputFeedback.endStroke()
+        val host = sessionHost ?: return
+        val generation = host.inputGeneration
+        if (host.setInputEnabled(generation, false) && inputOwnership?.owns(generation) == true) {
+            host.sendInputReset(generation, reason)
+            receiverPresentation?.publishInput(InputOwnershipState.Local)
+        }
+    }
     private fun addFloatingBall() {
         val ball = FloatingBall(this,
-            onTap = { setFingerAsPen(!fingerAsPen) },
+            onTap = {
+                if ((sessionHost?.inputGeneration ?: 0L) == 0L) showControlPanel()
+                else setFingerAsPen(!fingerAsPen)
+            },
             onLongPress = { showControlPanel() })
         floatingBall = ball
         ball.visibility = View.INVISIBLE
@@ -294,6 +298,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private fun setFingerAsPen(on: Boolean) { fingerAsPen = on; floatingBall?.active = on }
     private fun showControlPanel() {
         if (controlPanel != null) return
+        val host = sessionHost ?: return
+        val generation = host.controlGeneration
         val state = ControlPanel.State(
             presentation = receiverDisplayController.presentationSnapshot(), wiredPort = 8888,
             lanPort = listenerOwner?.lanPort ?: 0,
@@ -301,24 +307,34 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             wirelessOn = wireless?.enabled() ?: false, wifiIp = wireless?.wifiIpv4() ?: "",
             pairedPeers = wireless?.trustedPeers()?.toList() ?: emptyList(),
             fingerAsPen = fingerAsPen, drawingMode = drawingMode,
-            inputDisabled = inputDisabled, ballHidden = ballHidden,
+            controlAvailable = generation > 0, inputEnabled = host.inputGeneration > 0, ballHidden = ballHidden,
             receiverFullscreen = receiverDisplayController.isFullscreen(),
             inspectorSource = { ReceiverSessionInspectorSource(receiverDisplayController.presentationSnapshot(), receiverProgress.snapshot()) },
         )
         val cb = ControlPanel.Callbacks(
             onFingerAsPen = { setFingerAsPen(it) },
             onDrawingMode = { drawingMode = it },
-            onPauseInput = { inputDisabled = it; if (it) localInputFeedback.endStroke() },
+            onEnableInput = { enabled ->
+                if (generation == host.controlGeneration && receiverDisplayController.isFullscreen()) {
+                    if (!enabled) releaseHeldInput("input_paused")
+                    else if (host.setInputEnabled(generation, true)) {
+                        val owner = inputOwnership
+                        if (owner?.owns(generation) == false) owner.begin(generation)
+                        if (owner?.owns(generation) == true) receiverPresentation?.publishInput(InputOwnershipState.Remote)
+                        else host.setInputEnabled(generation, false)
+                    }
+                }
+                hideControlPanel()
+            },
             onHideBall = { ballHidden = it; floatingBall?.alpha = if (it) 0.08f else 0.6f },
-            onKeyboard = { keyboardController.toggle(imeCatcher) },
+            onKeyboard = {
+                hideControlPanel()
+                if (captureGeneration() == generation && generation > 0) keyboardController.toggle(imeCatcher)
+            },
             onToggleWireless = { wireless?.setEnabled(it); hideControlPanel() },
             onForgetPeer = { wireless?.forgetPeer(it) },
             onExitFullscreen = receiverDisplayController::exitFullscreen,
-            onDeleteAccount = { commercialComposition?.requestAccountDeletion() },
-            onSignOut = commercialComposition?.runtimeSignOutAction,
             onClose = { hideControlPanel() },
-            showAccountAction = commercialComposition != null,
-            accountActionTitle = commercialComposition?.runtimeAccountActionTitle ?: "内部测试无账号",
         )
         val panel = ControlPanel(this, state, cb)
         controlPanel = panel
@@ -350,6 +366,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus && runtimeStarted) releaseHeldInput("focus_lost")
         if (::receiverDisplayController.isInitialized) receiverDisplayController.onWindowFocusChanged(hasFocus)
     }
     private fun onVideo(frame: ReceivedVideoAccessUnit): Boolean =
@@ -433,51 +450,28 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         receiverPresentation?.apply(fact) ?: Unit
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (commercialLocked) { @Suppress("DEPRECATION") super.onBackPressed(); return }
         if (controlPanel != null) { hideControlPanel(); return }
-        if (receiverDisplayController.consumeBackPress()) return
-        if (workspaceChrome.consumeBackPress()) return
+        if (runtimeStarted && receiverDisplayController.consumeBackPress()) return
+        if (runtimeStarted && workspaceChrome.consumeBackPress()) return
         @Suppress("DEPRECATION") super.onBackPressed()
     }
     override fun onStop() { if (runtimeStarted) workspaceChrome.onActivityStop(); super.onStop() }
     override fun onResume() {
         super.onResume()
-        commercialComposition?.onRuntimeResume()
         if (runtimeStarted) workspaceChrome.onActivityResume()
-    }
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        commercialComposition?.let { composition ->
-            if (!composition.usesRuntimeDirect) composition.consumeWarmCallback(intent)
-        }
     }
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        if (commercialComposition?.consumeActivityResult(requestCode, data) == true) return
         if (!runtimeStarted) { @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data); return }
         if (!workspaceChrome.onActivityResult(requestCode, resultCode, data)) {
             @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
         }
     }
     override fun onDestroy() {
-        if (runtimeStarted) stopAuthorizedRuntime(
-            preserveTransferredSource = !isFinishing,
-        )
-        commercialComposition?.close()
-        commercialComposition = null
-        super.onDestroy()
-    }
-    private fun stopAuthorizedRuntime(preserveTransferredSource: Boolean = false) {
-        if (!runtimeStarted) return
-        if (!preserveTransferredSource) {
-            workspaceChrome.setSourceAuthorized(false)
-            workspaceChrome.setCommercialAuthorized(false)
-        }
-        // A non-finishing Activity destroy may follow the system consent handoff or an OEM
-        // configuration transition. The foreground projection service owns the transferred source
-        // request; close the UI observer without revoking that request. Explicit finish/revocation
-        // takes the normal false path above and stops it.
-        workspaceChrome.close(finishing = !preserveTransferredSource)
+        // A transferred projection belongs to the foreground service across activity recreation.
+        // Explicit finish still cancels the source, discovery, and any pending permission request.
+        releaseHeldInput("application_exit")
+        workspaceChrome.close(finishing = isFinishing)
         AndroidProductFeatures.unregisterReceiverRuntime(productRuntimeToken)
         productRuntimeToken = 0
         pairingDialog.dismiss()
@@ -491,10 +485,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         }
         receiverProgressFeedback.close()
         receiverPresentation?.close(); receiverPresentation = null
-        root.setOnTouchListener(null)
-        root.removeAllViews()
-        root.addView(surfaceView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
-        root.addView(statusView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         runtimeStarted = false
+        super.onDestroy()
     }
 }

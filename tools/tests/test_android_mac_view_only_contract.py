@@ -15,11 +15,10 @@ SOURCES = (
     "android/app/src/standard/kotlin/com/superconnect/receiver/ProductPolicy.kt",
     "android/app/src/standard/kotlin/com/superconnect/receiver/StandardSourceWorkspaceState.kt",
     "android/app/src/standard/kotlin/com/superconnect/receiver/StandardSourceDashboardView.kt",
-    "mac/Sources/superconnect-app/ViewModels/MacPrivateReceiverViewModel.swift",
     "mac/Sources/superconnect-app/Services/Connection/Role/MacPrivateReceiverComposition.swift",
     "mac/Tests/SuperconnectConsumerTests/MacSourcePrivateReceiverLoopbackHarness.swift",
 )
-COMPOSITION = SOURCES[4]
+COMPOSITION = SOURCES[3]
 
 
 class AndroidMacViewOnlyContractTests(unittest.TestCase):
@@ -51,6 +50,10 @@ class AndroidMacViewOnlyContractTests(unittest.TestCase):
 
     def test_real_a45_standard_and_root_variants(self):
         self.run_checker()
+
+    def test_mirror_capability_required(self):
+        self.replace(".projectionExtend, .projectionMirror,", ".projectionExtend,")
+        self.run_checker("mac_standard_receiver_projection_authorization_missing")
 
     def test_standard_intent_must_remain_view_only(self):
         target = self.root / COMPOSITION

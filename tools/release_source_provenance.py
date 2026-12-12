@@ -175,7 +175,7 @@ def verify_standard_release_source(
     require_mac_companion: bool,
     _fixture: Optional[_ReleaseSourceFixture] = None,
 ) -> str:
-    """Bind the paid Standard release to one clean HEAD and its physical Mac companion."""
+    """Bind the Standard release to one clean HEAD and its physical Mac companion."""
 
     state = _fixture if _fixture is not None else _repository_state(repository_root)
     if not GIT_OBJECT_RE.fullmatch(state.git_sha):

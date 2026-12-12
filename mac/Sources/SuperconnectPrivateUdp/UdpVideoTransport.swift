@@ -2,7 +2,7 @@ import Foundation
 import Network
 import SuperconnectCore
 
-/// Low-latency VIDEO-over-UDP transport (Supporter path). ⚠️ OPEN-CORE: `private` branch ONLY.
+/// Low-latency VIDEO-over-UDP transport.
 /// Carries VIDEO only — CONTROL + INPUT stay on the reliable TCP `Session`. Fire-and-forget
 /// datagrams (no retransmit, no ordering guarantees); loss is handled by `UdpVideoReassembler`
 /// (drop → request a keyframe over TCP). See docs/LOWLATENCY.md.
@@ -47,7 +47,7 @@ public final class UdpVideoSender {
     public init(host: String, port: UInt16, avoidVirtualInterfaces: Bool = false) {
         let nwPort = NWEndpoint.Port(rawValue: port) ?? .any
         let params = NWParameters.udp
-        // This sender only exists on the paid low-latency path → always request the interactive-video
+        // This sender only exists on the low-latency path → always request the interactive-video
         // Wi-Fi access category (AC_VI) so the OS/AP prioritizes the video datagrams over best-effort.
         params.serviceClass = .interactiveVideo
         // CRITICAL: mirror TcpTransport's interface pinning. On a WIRELESS/LAN target, BIND to the

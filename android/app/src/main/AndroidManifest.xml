@@ -26,18 +26,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- The scheme is superconnect only for an explicitly built approved direct APK. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="${sc_checkout_scheme}"
-                    android:host="checkout" />
-            </intent-filter>
         </activity>
-        <meta-data
-            android:name="com.superconnect.purchase_channel"
-            android:value="${sc_purchase_channel}" />
     </application>
 </manifest>

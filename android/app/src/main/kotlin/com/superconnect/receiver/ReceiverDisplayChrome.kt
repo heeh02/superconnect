@@ -82,6 +82,7 @@ internal class ReceiverPreviewChrome(
 
     fun render(snapshot: ReceiverPresentationSnapshot) {
         val copy = receiverPresentationCopy(snapshot)
+        hint.text = "默认仅查看。支持控制时，进入全屏后轻点悬浮球开启输入。"
         phase.text = "${copy.phase} · ${copy.headline}"
         contentDescription = "投屏预览。${copy.accessibility}"
     }

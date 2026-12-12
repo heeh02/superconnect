@@ -38,7 +38,7 @@ PLATFORM_ORDER = {
     frozenset({"macos", "ipados"}): ("macos", "ipados"),
 }
 CONTEXT_FIELDS = {
-    "ipados": ("baseDraft", "exportOptions", "coreArchive", "coreReceipt", "coreAbiManifest", "commercialArchive"),
+    "ipados": ("baseDraft", "exportOptions", "coreArchive", "coreReceipt", "coreAbiManifest"),
 }
 
 

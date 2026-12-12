@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 import SuperconnectProducer
 
-/// Stable failure stages for the paid display-topology transaction. CoreGraphics error codes stay
+/// Stable failure stages for the display-topology transaction. CoreGraphics error codes stay
 /// private; product/UI layers consume only the typed result and never infer that a mutation worked.
 public enum PrimaryDisplayTopologyError: Error, Equatable, Sendable {
     case snapshotUnavailable
@@ -186,7 +186,7 @@ public enum PrimaryDisplayRestorationOutcome {
     )
 }
 
-/// Performs one atomic paid topology mutation and creates the complete token required to undo it.
+/// Performs one atomic topology mutation and creates the complete token required to undo it.
 public enum PrimaryDisplayController {
     public struct RestoreToken: Equatable, Sendable {
         fileprivate let original: DisplayTopologySnapshot

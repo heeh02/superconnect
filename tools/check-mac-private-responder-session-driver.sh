@@ -36,7 +36,7 @@ fi
 
 driver="$source_root/MacPrivateResponderSessionDriver.swift"
 dispatch="$source_root/MacPrivateResponderSessionEffectDispatch.swift"
-rg -q 'PortableSessionRuntime' "$driver" || {
+rg -Fq 'runtime = try PortableSecureConnectionRuntime(configuration: configuration)' "$driver" || {
     printf 'mac_private_responder_portable_runtime_missing\n' >&2
     exit 1
 }

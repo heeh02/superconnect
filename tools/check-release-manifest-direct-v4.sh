@@ -27,10 +27,10 @@ python3 -m unittest \
 python3 "$root/tools/release_manifest_direct_v4.py" --help >/dev/null
 python3 "$root/tools/direct_update_feed_v1.py" --help >/dev/null
 
-# The additive profile keeps the Store v3 CLI and its independent retired-tier negatives callable.
+# Exercise the independent Store v3 binding and CLI in the same run.
 python3 "$root/tools/release_manifest_v3.py" --help >/dev/null
 python3 -m unittest \
-  tools.tests.test_release_manifest_v3.ReleaseManifestV3Tests.test_periodic_consumable_and_custom_service_fields_fail_closed \
+  tools.tests.test_release_manifest_v3.ReleaseManifestV3Tests.test_artifact_hash_signature_receipt_and_core_abi_are_immutable \
   tools.tests.test_mac_release_manifest_v3.MacReleaseManifestV3Tests.test_cli_rejects_retired_or_duplicate_options
 
-print 'release_manifest_direct_v4_contract:PASS:standalone-standard:sdk13-source-only:mac-android-release-hold:windows-x64:native-inspector-snapshotted:durable-advancing-feeds'
+print 'release_manifest_direct_v4_contract:PASS:standalone-standard:package-and-source-bound:windows-x64:native-inspector-snapshotted:durable-advancing-feeds'

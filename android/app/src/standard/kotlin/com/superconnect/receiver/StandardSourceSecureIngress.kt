@@ -56,8 +56,8 @@ internal class StandardSourceSecureIngress(
 
     private fun route(frame: SecureInboundFrame) {
         if (frame.channel == Channel.INPUT.value) {
-            if (phase() == StandardSourceSessionPhase.Ready ||
-                phase() == StandardSourceSessionPhase.Streaming) input(frame.payload)
+            // A connection waiting for the system capture prompt cannot accept gestures.
+            if (phase() == StandardSourceSessionPhase.Streaming) input(frame.payload)
             return
         }
         if (frame.channel != Channel.CONTROL.value) return fail(

@@ -82,13 +82,17 @@ if rg -n 'SC_SESSION_SIDE_INITIATOR|SC_SESSION_SIDE_RESPONDER' "$runtime"; then
 fi
 reverse_sink="$ROOT/mac/Sources/SuperconnectPrivateReverseSink"
 responder_driver="$reverse_sink/MacPrivateResponderSessionDriver.swift"
-reverse_session_users="$(rg -l 'PortableSessionRuntime' "$reverse_sink" || true)"
+if rg -n 'PortableSessionRuntime' "$reverse_sink"; then
+    printf 'mac_responder_independent_session_runtime_present\n' >&2
+    exit 1
+fi
+reverse_session_users="$(rg -l 'PortableSecureConnectionRuntime' "$reverse_sink" || true)"
 if [[ "$reverse_session_users" != "$responder_driver" ]]; then
     printf 'mac_portable_session_reverse_sink_owner_invalid\n' >&2
     printf '%s\n' "$reverse_session_users" >&2
     exit 1
 fi
-rg -q 'let runtime: PortableSessionRuntime' "$responder_driver" || {
+rg -q 'let runtime: PortableSecureConnectionRuntime' "$responder_driver" || {
     printf 'mac_portable_session_responder_owner_missing\n' >&2
     exit 1
 }

@@ -101,9 +101,11 @@ assert.match(effects, /case CoreSessionEffectKind\.SendAuth:[\s\S]*await this\.h
 assert.match(effects,
   /if \(this\.host\.side === CoreSessionSide\.Responder\) \{[\s\S]{0,120}releaseFinalAckOutbound\(\)/,
   'only the responder may release the final-ack outbound barrier');
-assert.match(driver, /corePeerId: \(\): string => this\.corePeerId/);
-assert.match(driver, /corePeerId = 'legacy-local-' \+ this\.ownerId/);
-assert.match(effects, /sessionIdentityMatches: effect\.identity === this\.host\.corePeerId\(\)/);
+assert.match(driver, /peerId: \(\): string => this\.peerId/);
+assert.match(driver, /if \(this\.peerId\.length === 0\) \{ throw new Error/);
+assert.match(driver, /peerIdentity: this\.peerId/);
+assert.doesNotMatch(driver, /legacy-local-|CoreSessionOrigin\.TrustedLocal/);
+assert.match(effects, /sessionIdentityMatches: effect\.identity === this\.host\.peerId\(\)/);
 assert.match(display, /canAdvertiseUpdate/);
 assert.match(sessionSource,
   /this\.side === CoreSessionSide\.Responder && this\.handshake\.isReady\(\)/,
@@ -156,7 +158,7 @@ assert.match(workQueue, /cannot retain keyframe/);
 assert.match(workQueue, /Promise\.resolve\(\)\.then/);
 
 assert.match(panel, /本机 → 接收设备/);
-assert.match(panel, /allDeviceAuthorized/);
+assert.match(panel, /if \(!this\.validateEndpoint\(\)\)/);
 assert.match(panel, /TextInput\(\{ placeholder: '接收端 IPv4 地址'/);
 assert.match(panel, /Copy.connect/);
 assert.match(panel, /tcp_connected/);
@@ -171,7 +173,7 @@ assert.match(ability, /audioRecording/);
 assert.match(module, /"ohos\.permission\.KEEP_BACKGROUND_RUNNING"/);
 assert.match(module, /"backgroundModes"[\s\S]*"audioRecording"/);
 assert.match(page, /SourceSharePanel/);
-assert.match(home, /this\.allDeviceAuthorized && this\.environment !== null/);
+assert.match(home, /this\.environment !== null/);
 assert.match(page, /this\.env\.onSourceChanged/);
 assert.match(page,
   /@State private sourceStatus: SourceStatusSnapshot = \{ state: 'idle', detail: '' \}/);

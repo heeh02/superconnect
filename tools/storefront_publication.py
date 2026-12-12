@@ -25,8 +25,8 @@ WORKER_HEADERS = (
     "release/submission/mac-harmony/privacy-support/hosting/cloudflare-workers/_headers"
 )
 PUBLIC_PATHS = (
-    "index.html", "terms/index.html", "refunds/index.html", "privacy/index.html",
-    "support/index.html", "account/delete/index.html", "assets/favicon.svg",
+    "index.html", "terms/index.html", "privacy/index.html",
+    "support/index.html", "assets/favicon.svg",
     "assets/site-v4.css", "robots.txt", "sitemap.xml", "site-manifest.json",
 )
 ROOT = Path(__file__).resolve().parents[1]
@@ -163,8 +163,8 @@ def validate(
 ) -> None:
     exact_keys(
         value,
-        {"status", "manifestSha256", "privacyUrl", "supportUrl", "accountDeletionUrl",
-         "licenseServiceOrigin", "supportEmail", "evidence", "publicReachability",
+        {"status", "manifestSha256", "privacyUrl", "supportUrl",
+         "supportEmail", "evidence", "publicReachability",
          "emailResponse"},
         "public-publication",
     )
@@ -180,9 +180,8 @@ def validate(
     common_evidence_keys = {
         "contract", "contentSourceSha", "observedAtUtc", "executionTrust",
         "verificationCommand", "baseUrl", "supportEmail",
-        "licenseServiceOrigin", "manifestSha256", "files",
+        "manifestSha256", "files",
         "edgeNoTransform", "requiredResponseHeaders", "emailResponse",
-        "licenseServiceReachability",
     }
     contract = evidence.get("contract")
     if contract == "superconnect.public-publication-evidence.v1":
@@ -197,7 +196,6 @@ def validate(
             or evidence["verificationCommand"] != "python3 tools/check-public-publication.py"
             or evidence["edgeNoTransform"] is not True
             or evidence["emailResponse"] != "NOT_EXECUTED"
-            or evidence["licenseServiceReachability"] != "NOT_EXECUTED"
             or not isinstance(evidence["contentSourceSha"], str)
             or not GIT_SHA.fullmatch(evidence["contentSourceSha"])
             or not isinstance(evidence["manifestSha256"], str)
@@ -216,20 +214,18 @@ def validate(
     _content_source_exists(evidence["contentSourceSha"], reject)
     if contract == "superconnect.public-publication-evidence.v2":
         _worker_hosting(evidence, exact_keys, reject)
-    for field in ("manifestSha256", "licenseServiceOrigin", "supportEmail", "emailResponse"):
+    for field in ("manifestSha256", "supportEmail", "emailResponse"):
         if value[field] != evidence[field]:
             reject("public-publication:evidence-binding:" + field)
     expected_urls = {
         "privacyUrl": evidence["baseUrl"] + "privacy/",
         "supportUrl": evidence["baseUrl"] + "support/",
-        "accountDeletionUrl": evidence["baseUrl"] + "account/delete/",
     }
     if any(value[field] != expected for field, expected in expected_urls.items()):
         reject("public-publication:url-binding")
     with tempfile.TemporaryDirectory(prefix="sc-publication-check-") as temporary:
         pack = Path(temporary) / "pack"
-        generate_pack(pack, evidence["baseUrl"], evidence["supportEmail"],
-                      evidence["licenseServiceOrigin"])
+        generate_pack(pack, evidence["baseUrl"], evidence["supportEmail"])
         if manifest_sha256(pack) != evidence["manifestSha256"]:
             reject("public-publication:manifest")
         if evidence["files"] != _expected_files(pack, evidence):

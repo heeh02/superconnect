@@ -1,7 +1,7 @@
 import {
   CAPABILITY_INTENT_V2_VERSION,
   CoreIntentV2EffectKind, CoreIntentV2EventKind, CoreIntentV2MessageKind,
-  CoreIntentV2Role, CoreIntentV2Side,
+  CoreIntentV2Input, CoreIntentV2Role, CoreIntentV2Side,
 } from './CoreCapabilityIntentV2Contract';
 import type {
   CoreIntentV2Binding, CoreIntentV2Effect, CoreIntentV2Message, CoreIntentV2Resolved,
@@ -44,6 +44,11 @@ export class SessionCapabilityIntentV2Driver {
   private pendingProfile: Uint8Array | null = null;
   private poisoned: boolean = false;
   private completedSuccessfully: boolean = false;
+  private committedInput: CoreIntentV2Input = CoreIntentV2Input.ViewOnly;
+
+  canReturnInput(): boolean {
+    return this.completedSuccessfully && this.committedInput === CoreIntentV2Input.RemoteControl;
+  }
 
   constructor(sendRaw: (payload: Uint8Array) => void,
               complete: (operation: number, success: boolean) => void,
@@ -131,6 +136,8 @@ export class SessionCapabilityIntentV2Driver {
     this.runtime?.dispose(); this.runtime = null;
     this.phase = IntentResponderPhase.Finished; this.operation = 0;
     this.pendingProfile = null; this.peerAdvertisement = null;
+    this.completedSuccessfully = false;
+    this.committedInput = CoreIntentV2Input.ViewOnly;
   }
 
   private openAndReceiveOffer(wire: CapabilityIntentV2Message): void {
@@ -188,7 +195,10 @@ export class SessionCapabilityIntentV2Driver {
         this.phase = IntentResponderPhase.AwaitingCommit;
         this.sendEncoded(encoded);
       } else if (effect.kind === CoreIntentV2EffectKind.Committed) {
-        if (!this.bindingMatches(effect.binding)) { this.fail(this.operation); return false; }
+        if (effect.binding === undefined || !this.bindingMatches(effect.binding)) {
+          this.fail(this.operation); return false;
+        }
+        this.committedInput = effect.binding.inputPolicy;
         this.log('Rust capability intent v2 binding committed');
       } else if (effect.kind === CoreIntentV2EffectKind.Connected) {
         if (!this.bindingMatches(effect.binding)) { this.fail(this.operation); return false; }

@@ -30,7 +30,7 @@ internal class ControlPanel(
         val wirelessOn: Boolean, val wifiIp: String,
         val pairedPeers: List<String>,
         val fingerAsPen: Boolean, val drawingMode: Boolean,
-        val inputDisabled: Boolean, val ballHidden: Boolean,
+        val controlAvailable: Boolean, val inputEnabled: Boolean, val ballHidden: Boolean,
         val receiverFullscreen: Boolean,
         val inspectorSource: () -> ReceiverSessionInspectorSource,
     )
@@ -38,17 +38,13 @@ internal class ControlPanel(
     class Callbacks(
         val onFingerAsPen: (Boolean) -> Unit,
         val onDrawingMode: (Boolean) -> Unit,
-        val onPauseInput: (Boolean) -> Unit,
+        val onEnableInput: (Boolean) -> Unit,
         val onHideBall: (Boolean) -> Unit,
         val onKeyboard: () -> Unit,
         val onToggleWireless: (Boolean) -> Unit,
         val onForgetPeer: (String) -> Unit,
         val onExitFullscreen: () -> Unit,
-        val onDeleteAccount: () -> Unit,
-        val onSignOut: (() -> Unit)?,
         val onClose: () -> Unit,
-        val showAccountAction: Boolean = true,
-        val accountActionTitle: String = "删除账号与授权数据",
     )
 
     private val dp = resources.displayMetrics.density
@@ -117,17 +113,23 @@ internal class ControlPanel(
             chrome.controlPanelMaxHeightPx,
         ).apply { topMargin = px(SuperconnectTheme.gap) })
 
-        section(col, "快捷开关")
-        toggleRow(col, "手指当笔（无触控笔也能手写）", s.fingerAsPen, cb.onFingerAsPen)
-        toggleRow(col, "绘画模式（触控笔 · 手掌防误触）", s.drawingMode, cb.onDrawingMode)
-        toggleRow(col, "暂停输入（操作平板本身）", s.inputDisabled, cb.onPauseInput)
-        toggleRow(col, "隐藏悬浮球", s.ballHidden, cb.onHideBall)
-        col.addView(Button(context).apply {
-            text = "显示软键盘 ⌨"; isAllCaps = false
-            textSize = SuperconnectTheme.bodySize
-            setTextColor(accent)
-            setOnClickListener { cb.onKeyboard(); cb.onClose() }
-        }, rowLp())
+        if (s.receiverFullscreen && s.controlAvailable) {
+            section(col, "本次会话")
+            toggleRow(col, "允许触控和键盘回传", s.inputEnabled, cb.onEnableInput)
+            caption(col, "默认仅查看。开启后，手势和输入内容会发送给已连接的设备。退出全屏时自动关闭。")
+        }
+        if (s.receiverFullscreen && s.inputEnabled && s.presentation.control == ReceiverPresentationControl.Remote) {
+            section(col, "快捷开关")
+            toggleRow(col, "手指当笔（无触控笔也能手写）", s.fingerAsPen, cb.onFingerAsPen)
+            toggleRow(col, "绘画模式（触控笔 · 手掌防误触）", s.drawingMode, cb.onDrawingMode)
+            toggleRow(col, "隐藏悬浮球", s.ballHidden, cb.onHideBall)
+            col.addView(Button(context).apply {
+                text = "显示软键盘 ⌨"; isAllCaps = false
+                textSize = SuperconnectTheme.bodySize
+                setTextColor(accent)
+                setOnClickListener { cb.onKeyboard(); cb.onClose() }
+            }, rowLp())
+        }
 
         section(col, "显示模式")
         if (s.receiverFullscreen) {
@@ -141,27 +143,6 @@ internal class ControlPanel(
             }, rowLp())
         } else {
             caption(col, "预览模式 · 确认画面后可进入全屏协作")
-        }
-
-        if (cb.showAccountAction) {
-            section(col, "账号与授权")
-            col.addView(Button(context).apply {
-                text = cb.accountActionTitle; isAllCaps = false
-                contentDescription = cb.accountActionTitle
-                textSize = SuperconnectTheme.bodySize
-                setTextColor(accent)
-                setOnClickListener { cb.onDeleteAccount() }
-            }, rowLp())
-            cb.onSignOut?.let { signOut ->
-                col.addView(Button(context).apply {
-                    text = "退出登录"; isAllCaps = false
-                    contentDescription = "退出当前账号并锁定投屏"
-                    textSize = SuperconnectTheme.bodySize
-                    setTextColor(accent)
-                    setOnClickListener { signOut(); cb.onClose() }
-                }, rowLp())
-            }
-            caption(col, "删除不会自动退款，也不会删除依法必须保留的支付记录。")
         }
 
         section(col, "协同状态")
@@ -260,6 +241,7 @@ internal class ControlPanel(
             },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(Switch(context).apply {
+                contentDescription = label
                 isChecked = on
                 setOnCheckedChangeListener { _, v -> onChange(v) }
             })

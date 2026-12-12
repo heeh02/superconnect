@@ -5,7 +5,7 @@ import re
 
 SOURCE_CAPABILITY = (
     "harmony/entry/src/main/ets/session/SourceCapabilityDriver.ets",
-    "7386692e5a1762a1352c60501ecedba72c77a8faad9886ef8ccdb2389c72f731",
+    "f1f1e8ddb500f1c978b95a0ece4c0e1fcae8f7a15d24479bd366f3e7a7db094c",
 )
 
 
@@ -100,15 +100,20 @@ def record_errors(sources, record, secure_abi_owners, secure_napi, method_span, 
     routes = {
         "session": ("this.handshake.pushBytes(data)", "this.handshake.sealFrame(channel",
                     "await this.routeInbound(frames[0])", "await this.handshake.waitForIdle()",
-                    "this.handshake.advanceBuffered()"),
+                    "this.handshake.advanceBuffered()", "this.handshake.canReturnInput()",
+                    "this.handshake.hasAuthenticatedRecords()", "if (!this.canReturnInput())"),
         "handshake": ("runtime.observeRecordVersion", "recordMaterial.prepare(",
-                      "recordsActivated(effect.operation", "snapshot().recordsActive"),
+                      "recordsActivated(effect.operation", "snapshot().recordsActive",
+                      "this.isReady() && this.capability.canReturnInput()",
+                      "CoreSessionOrigin.MutualAuthenticationRequired"),
         "secure_material": ("runtime.recordMaterialPrepared(", "secret?.fill(0)",
                             "pairSecret?.fill(0)"),
         "final_ack": ("finalAckSubmittedEvent(",),
-        "transport_owner": ("sendPreparedFrame(bytes)", "openAuxiliaryVideoRecord(record)"),
+        "transport_owner": ("sendPreparedFrame(bytes)", "openAuxiliaryVideoRecord(record)",
+                            "this.currentOwnerId !== this.readyOwnerId"),
         "transport_server": ("openActiveVideoRecord(record)",),
-        "receiver": ("openActiveVideoRecord(frame)", "drop unauthenticated UDP video record"),
+        "receiver": ("openActiveVideoRecord(frame)", "drop unauthenticated UDP video record",
+                     "enabled && this.canReturnInput()", "encodeInputReset(reason)"),
         "source_transport": ("sendCompleted(bytes: Uint8Array): Promise<void>",
                               "writer.submitMedia(bytes, keyframe)"),
         "source_owner": ("CoreSessionSide.Initiator", "CoreSessionMediaRole.Host",

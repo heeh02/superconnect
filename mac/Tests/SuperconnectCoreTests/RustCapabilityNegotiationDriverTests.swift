@@ -5,7 +5,7 @@ import XCTest
 
 final class RustCapabilityNegotiationDriverTests: XCTestCase {
     private static let localIdentity = try! PortableSessionIdentity("mac-capability-tests")
-    private final class MockTransport: Transport {
+    private final class MockTransport: InMemorySessionFixtureTransport {
         var onReceive: ((Data) -> Void)?
         var onStateChange: ((TransportState) -> Void)?
         private(set) var sent = [Data]()
@@ -53,7 +53,6 @@ final class RustCapabilityNegotiationDriverTests: XCTestCase {
             projectionMode: .mirror,
             authorizedCapabilities: Self.mirrorAuthorization
         )
-        session.peerIsLoopback = true
         var connected = 0
         session.onConnected = { connected += 1 }
         session.start()
@@ -89,7 +88,6 @@ final class RustCapabilityNegotiationDriverTests: XCTestCase {
     func testLegacyExtendRemainsCompatible() {
         let transport = MockTransport()
         let session = Session(transport: transport, role: "mac", localIdentity: Self.localIdentity)
-        session.peerIsLoopback = true
         var connected = 0
         session.onConnected = { connected += 1 }
         session.start()
@@ -107,7 +105,6 @@ final class RustCapabilityNegotiationDriverTests: XCTestCase {
             projectionMode: .mirror,
             authorizedCapabilities: Self.mirrorAuthorization
         )
-        session.peerIsLoopback = true
         var connected = 0
         var errors = [String]()
         session.onConnected = { connected += 1 }
@@ -126,7 +123,6 @@ final class RustCapabilityNegotiationDriverTests: XCTestCase {
             transport: transport, role: "mac", localIdentity: Self.localIdentity,
             projectionMode: .mirror,
             authorizedCapabilities: Self.mirrorAuthorization)
-        session.peerIsLoopback = true
         var connected = 0
         var errors = [String]()
         session.onConnected = { connected += 1 }
@@ -154,7 +150,6 @@ final class RustCapabilityNegotiationDriverTests: XCTestCase {
     func testMalformedEnvelopeFailsClosed() {
         let transport = MockTransport()
         let session = Session(transport: transport, role: "mac", localIdentity: Self.localIdentity)
-        session.peerIsLoopback = true
         var connected = 0
         var errors = [String]()
         session.onConnected = { connected += 1 }

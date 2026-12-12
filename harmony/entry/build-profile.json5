@@ -37,7 +37,7 @@
       "config": {
         "buildOption": {
           "sourceOption": {
-            // Optional low-latency receive is part of the one paid standard product.
+            // Include optional low-latency receive in the default product.
             "workers": [
               "./src/standard/ets/workers/UdpVideoWorker.ets"
             ]

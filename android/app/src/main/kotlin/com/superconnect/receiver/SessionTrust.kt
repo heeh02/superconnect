@@ -1,5 +1,9 @@
 package com.superconnect.receiver
 
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
 internal fun Session.TrustDecision.zeroizeSensitive() {
     when (this) {
         is Session.TrustDecision.Steady -> secret.fill(0)
@@ -8,7 +12,7 @@ internal fun Session.TrustDecision.zeroizeSensitive() {
             tabletEphPriv.fill(0)
             tabletEphPub.fill(0)
         }
-        Session.TrustDecision.Exempt, Session.TrustDecision.Reject -> Unit
+        Session.TrustDecision.Reject -> Unit
     }
 }
 
@@ -67,5 +71,49 @@ internal fun mintEnrollmentDecision(
             privateKey?.fill(0)
             publicKey?.fill(0)
         }
+    }
+}
+
+/** All calls run under the session lock. Core owns the token, the adapter owns wall time. */
+internal class ReceiverHandshakeDeadline(
+    private val scheduler: ScheduledExecutorService,
+    private val lock: Any,
+) {
+    private var timer: ScheduledFuture<*>? = null
+    private var token = 0L
+    private var revision = 0L
+    private var fired: (() -> Unit)? = null
+
+    fun arm(token: Long, fired: () -> Unit) {
+        check(token > 0 && timer == null)
+        this.token = token
+        this.fired = fired
+        schedule(30)
+    }
+
+    fun extendForPairing() {
+        if (token > 0) schedule(75)
+    }
+
+    private fun schedule(seconds: Long) {
+        timer?.cancel(false)
+        val expected = ++revision
+        timer = scheduler.schedule({
+            synchronized(lock) {
+                if (revision == expected) fired?.invoke()
+            }
+        }, seconds, TimeUnit.SECONDS)
+    }
+
+    fun cancel(token: Long) {
+        if (token == this.token) close()
+    }
+
+    fun close() {
+        revision++
+        timer?.cancel(false)
+        timer = null
+        fired = null
+        token = 0
     }
 }

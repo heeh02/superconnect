@@ -1,7 +1,7 @@
 //! Small, bounded TCP effects shared by native Superconnect adapters.
 //!
 //! This crate owns TCP operations only. It does not parse protocol bytes, authenticate peers,
-//! resolve names, or make pairing and licensing decisions.
+//! resolve names, or make pairing or input policy decisions.
 pub mod ffi;
 mod socket;
 #[cfg(windows)]

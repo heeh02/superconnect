@@ -10,8 +10,6 @@ import { AppGalleryUpdatePanel } from './AppGalleryUpdatePanel';
 export struct ProductHome {
   @StorageProp('pxDark') private dark: boolean = false;
   @Prop page: string = 'devices';
-  @Prop authorized: boolean = false;
-  @Prop allDeviceAuthorized: boolean = false;
   @Prop sourceState: string = 'idle';
   @Prop sourceDetail: string = '';
   @Prop receiving: boolean = false;
@@ -51,47 +49,39 @@ export struct ProductHome {
               .fontColor(this.dark ? Theme.accentDark : Theme.accent).backgroundColor($r('app.color.px_surface'))
               .onClick(() => { this.onTask('receiver'); })
             Text('附近设备').fontSize(20).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
-            Text(this.authorized ? '尚未执行附近设备搜索。可准备接收，或通过手动地址投出本机。' :
-              '激活后可搜索设备').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.secondaryTextDark : Theme.secondaryText)).width('100%')
+            Text('可在本机准备接收，或输入接收端的地址投出本机。').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.secondaryTextDark : Theme.secondaryText)).width('100%')
             Button('连接帮助').height(Theme.controlMinHeight).onClick(() => { this.onNavigate('help'); })
           } else if (this.page === 'source') {
-            if (this.allDeviceAuthorized && this.environment !== null) {
+            if (this.environment !== null) {
               SourceSharePanel({ environment: this.environment, sourceState: this.sourceState,
-                sourceDetail: this.sourceDetail, allDeviceAuthorized: this.allDeviceAuthorized })
-            } else { this.activation(); }
+                sourceDetail: this.sourceDetail })
+            } else {
+              Text('设备尚未就绪，请返回设备页重试。').fontSize(Theme.bodyMobile)
+            }
           } else if (this.page === 'receiver') {
             Text('其他设备 → ' + this.deviceName).fontSize(20).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
-            if (!this.authorized) { this.activation(); }
-            else {
-              Text(this.listening ? this.headline : '准备接收其他设备画面')
-                .fontSize(18).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
-              if (this.receiving) {
-                Button('查看画面').height(Theme.controlMinHeight).width('100%').onClick(() => { this.onNavigate('preview'); })
-                Button(experienceText(Copy.stop)).height(Theme.controlMinHeight).onClick(() => { this.onStop(); })
-              } else {
-                Button(this.listening ? '停止接收' : '开始接收').height(Theme.controlMinHeight).width('100%')
-                  .onClick(() => { if (this.listening) { this.onStop(); } else { this.onReceive(); } })
-              }
-              Row() {
-                Text('允许同网设备连接').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).layoutWeight(1)
-                Toggle({ type: ToggleType.Switch, isOn: this.wirelessOn }).enabled(this.listening)
-                  .accessibilityText('允许同网设备连接').onChange((v: boolean) => { this.onWireless(v); })
-              }.width('100%').height(Theme.controlMinHeight)
-              Text(this.wirelessOn && this.port > 0 ? '接收地址：' + this.address + ' : ' + this.port :
-                '无线接收尚未就绪').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.secondaryTextDark : Theme.secondaryText)).width('100%')
-              Text('USB 接收仅供已配置 HDC 转发的内部测试；普通插线不代表路由就绪。')
-                .fontSize(Theme.small).fontColor(this.dark ? Theme.supportTextDark : Theme.supportText).width('100%')
-              Button('连接与输入设置').height(Theme.controlMinHeight).onClick(() => { this.onControls(); })
+            Text(this.listening ? this.headline : '准备接收其他设备画面')
+              .fontSize(18).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
+            if (this.receiving) {
+              Button('查看画面').height(Theme.controlMinHeight).width('100%').onClick(() => { this.onNavigate('preview'); })
+              Button(experienceText(Copy.stop)).height(Theme.controlMinHeight).onClick(() => { this.onStop(); })
+            } else {
+              Button(this.listening ? '停止接收' : '开始接收').height(Theme.controlMinHeight).width('100%')
+                .onClick(() => { if (this.listening) { this.onStop(); } else { this.onReceive(); } })
             }
+            Row() {
+              Text('允许同网设备连接').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.wirelessOn }).enabled(this.listening)
+                .accessibilityText('允许同网设备连接').onChange((v: boolean) => { this.onWireless(v); })
+            }.width('100%').height(Theme.controlMinHeight)
+            Text(this.wirelessOn && this.port > 0 ? '接收地址：' + this.address + ' : ' + this.port :
+              '无线接收尚未就绪').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.secondaryTextDark : Theme.secondaryText)).width('100%')
+            Text('USB 接收仅供已配置 HDC 转发的内部测试；普通插线不代表路由就绪。')
+              .fontSize(Theme.small).fontColor(this.dark ? Theme.supportTextDark : Theme.supportText).width('100%')
+            Button('连接与输入设置').height(Theme.controlMinHeight).onClick(() => { this.onControls(); })
           } else if (this.page === 'settings') {
-            Text('账户与授权').fontSize(20).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
-            Text(this.authorized ? '本机授权已验证' : '激活 Superconnect 后连接设备')
-              .fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.secondaryTextDark : Theme.secondaryText)).width('100%')
-            Button('账户 / 激活与恢复').height(Theme.controlMinHeight).width('100%').onClick(() => { this.onNavigate('account'); })
             Button('权限与连接帮助').height(Theme.controlMinHeight).width('100%').onClick(() => { this.onNavigate('help'); })
-            if (this.authorized) {
-              Button('已配对设备与输入设置').height(Theme.controlMinHeight).width('100%').onClick(() => { this.onControls(); })
-            }
+            Button('已配对设备与输入设置').height(Theme.controlMinHeight).width('100%').onClick(() => { this.onControls(); })
             AppGalleryUpdatePanel({ sessionActive: this.listening || this.receiving || !sourceStateIsInactive(this.sourceState) })
           } else {
             Text('连接帮助').fontSize(22).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
@@ -123,11 +113,5 @@ export struct ProductHome {
         Button(experienceText(Copy.stop)).height(Theme.controlMinHeight).onClick(() => { this.onStop(); })
       }.width('100%')
     }.padding(16).width('100%').backgroundColor($r('app.color.px_surface')).borderRadius(16)
-  }
-
-  @Builder
-  private activation() {
-    Text('此操作需要有效授权；帮助和版本信息始终可查看。').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.secondaryTextDark : Theme.secondaryText))
-    Button('激活或恢复授权').height(Theme.controlMinHeight).width('100%').onClick(() => { this.onNavigate('account'); })
   }
 }

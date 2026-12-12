@@ -252,12 +252,22 @@ def main() -> None:
     terminal_callback = source_product.index("createdSession.onTerminal", recovery_callback)
     require("Task { @MainActor" not in source_product[recovery_callback:terminal_callback],
             "source_encoder_recovery_effect_hops_to_main_actor")
-    callback = app.index("commercialAccess.onGrantChanged")
-    source_grant_change = app.index("sourceComposition?.grantDidChange()", callback)
-    receiver_unlock = app.index("unlockAndStartReceiver()", callback)
-    receiver_lock = app.index("lockAndStopReceiver()", callback)
-    require(source_grant_change < receiver_unlock and source_grant_change < receiver_lock,
-            "grant_cleanup_after_receiver_transition")
+    validated = app.index("try IPadCoreABI.validate()")
+    require(validated < app.index("sourceComposition?.startDiscovery()") < app.index("startReceiver()"),
+            "discovery_and_receiver_must_follow_core_validation")
+    ready = source_product.index("createdSession.onMediaReady")
+    start_capture = source_product.index("self.startCaptureIfAuthorized()", ready)
+    require("self.session === createdSession" in source_product[ready:start_capture],
+            "stale_session_can_trigger_capture")
+    failure = source_product.index("createdCapture.onError")
+    report_error = source_product.index("self.captureFailed(error)", failure)
+    require("self.capture === createdCapture" in source_product[failure:report_error],
+            "stale_capture_can_stop_replacement")
+    lifecycle = (APP.parent / "IPadReceiverLifecycle.swift").read_text(encoding="utf-8")
+    listener_state = lifecycle.index("created.onState")
+    render_state = lifecycle.index("self.listenerState(state)", listener_state)
+    require("self.listener === created" in lifecycle[listener_state:render_state],
+            "retired_listener_can_overwrite_status")
     reset_start = app.index("    func resetVideoPipeline")
     reset_end = app.index("\n    private func sendProgressFeedbackIfDue", reset_start)
     reset = app[reset_start:reset_end]

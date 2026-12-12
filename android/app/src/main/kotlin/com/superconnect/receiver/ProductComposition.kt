@@ -7,7 +7,7 @@ import android.widget.FrameLayout
 
 /**
  * Product-neutral seams used by the shared receiver. Concrete implementations live in exactly one
- * single `src/standard` source set, so the product graph cannot silently split into local tiers.
+ * shared `src/standard` source set.
  */
 internal interface VideoDecoderPolicy {
     val queueCapacity: Int
@@ -40,9 +40,6 @@ internal interface LocalInputFeedback {
 /** Standard-owned workspace chrome. */
 internal interface EditionWorkspaceChrome {
     fun attach(root: FrameLayout)
-    fun setCommercialAuthorized(authorized: Boolean)
-    /** Separate source-role authorization; a supporter grant still permits the receiver runtime. */
-    fun setSourceAuthorized(authorized: Boolean)
     fun setReceiverFullscreen(fullscreen: Boolean)
     fun consumeBackPress(): Boolean
     fun onActivityResume() {}

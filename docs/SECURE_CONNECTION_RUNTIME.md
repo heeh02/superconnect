@@ -29,8 +29,8 @@ the exact operation and generation have activated SC-RECORD-v1. A queued platfor
 a completion. Stale generation or operation completions are inert and cannot release a held
 capability effect.
 
-The explicit `trusted-local` origin is the only policy that can omit records. Store state, purchase
-state, price and product tier are not inputs to this decision.
+Only an explicit trusted-local origin may omit records. Never infer that origin from a TCP
+loopback address or a forwarded USB port.
 
 ## Data plane and failure boundary
 

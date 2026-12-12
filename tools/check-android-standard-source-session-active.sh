@@ -66,9 +66,6 @@ mapfile_compat "$TMP/sources" find \
   "$ROOT/android/app/src/main/kotlin" \
   "$ROOT/android/app/src/standard/kotlin" -name '*.kt' -type f
 sort -o "$TMP/sources" "$TMP/sources"
-grep -Fvx -e "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/HuaweiAppGalleryIapBridge.kt" \
-  "$TMP/sources" > "$TMP/host-sources"
-
 HOST_CP="$JSON_JAR:$AJAR"
 BUILD_CONFIG_HOST_STUB="$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/BuildConfigHostStub.kt"
 [[ -f "$BUILD_CONFIG_HOST_STUB" ]] || {
@@ -76,7 +73,7 @@ BUILD_CONFIG_HOST_STUB="$ROOT/android/app/src/testFixtures/kotlin/com/superconne
   exit 1
 }
 "$KOTLINC" -cp "$HOST_CP" -jvm-target 17 \
-  $(<"$TMP/host-sources") \
+  $(<"$TMP/sources") \
   "$BUILD_CONFIG_HOST_STUB" \
   "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/StandardSourceSessionLoopbackCheck.kt" \
   "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/SecretStoreConcurrencyCheck.kt" \
@@ -91,7 +88,6 @@ BUILD_CONFIG_HOST_STUB="$ROOT/android/app/src/testFixtures/kotlin/com/superconne
   "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/StandardSourceConnectionRecoveryCheck.kt" \
   "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/StandardSourceConnectionRecoveryOwnerCheck.kt" \
   "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/StandardSourceLifecycleNativeCheck.kt" \
-  "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/HuaweiAppGalleryIapBridgeHostStub.kt" \
   -include-runtime -d "$TMP/standard-source-session.jar"
 "$JAVA" -Dsuperconnect.wire.library="$library" \
   -cp "$TMP/standard-source-session.jar:$HOST_CP" \

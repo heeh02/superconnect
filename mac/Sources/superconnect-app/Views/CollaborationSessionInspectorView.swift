@@ -2,7 +2,7 @@ import SwiftUI
 import SuperconnectDesignSystem
 
 /// Read-only per-device session inspector. Every value comes from the projection model; this view
-/// has no binding or action capable of changing connection, transport, entitlement or media policy.
+/// has no binding or action capable of changing connection, transport or media policy.
 struct CollaborationSessionInspectorView: View {
     let model: CollaborationSessionInspectorViewModel
 

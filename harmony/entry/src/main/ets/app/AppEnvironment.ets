@@ -18,9 +18,7 @@ export interface SourceStatusSnapshot {
   detail: string;
 }
 
-// AppEnvironment is the receiver composition root. Any future outbound implementation must provide a
-// real capture/encode/client-transport driver; it must not be represented by an always-failing
-// production stub or silently selected through this receiver-only graph.
+// Shared application resources. Listening and screen capture start only on explicit actions.
 export class AppEnvironment {
   static current: AppEnvironment | null = null;
   readonly manager: ConnectionManager;

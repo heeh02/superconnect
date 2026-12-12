@@ -37,7 +37,7 @@ def shell_registrars(root: Path) -> list[Path]:
         "android/build-apk.sh",
         "harmony/build-app-store.sh",
         "ipados/build-app-store.sh",
-        "ipados/build-wave-email-gui-tests.sh",
+        "transport/tests/abi-smoke.sh",
         "mac/test-core-active.sh",
     ):
         path = root / relative_path

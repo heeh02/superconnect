@@ -65,6 +65,7 @@ export class ReceiverInputOwnershipDriver implements InputSender {
   }
 
   connectionLost(): void {
+    this.captureRequested = false;
     this.transportActive = false;
     this.wire.dropAndReset();
     if (this.generation > 0) {

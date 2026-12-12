@@ -86,7 +86,6 @@ if [[ -f "$app/Contents/.missing-symbol" ]]; then
   symbols=("${(@)symbols:#$missing}")
 fi
 [[ ! -f "$app/Contents/.core-test-leak" ]] || symbols+=( _sc_core_test_panic_v1 )
-[[ ! -f "$app/Contents/.runtime-sdk" ]] || symbols+=( _sc_commercial_sdk_abi_version_v1 )
 print -l -- "${symbols[@]}"
 ZSH
 chmod +x "$FAKE_NM"
@@ -125,7 +124,7 @@ APP="$(make_app "$TMP/canonical")"
 run_checker --single "$APP" standard | grep -Fq 'standard identity/signature verified'
 
 RUNTIME_APP="$(make_app "$TMP/runtime")"
-touch "$RUNTIME_APP/Contents/.runtime-sdk" "$RUNTIME_APP/Contents/.apple-requirement"
+touch "$RUNTIME_APP/Contents/.apple-requirement"
 print -rn -- cms > "$RUNTIME_APP/Contents/.signature-kind"
 print -rn -- TEAM123456 > "$RUNTIME_APP/Contents/.team"
 print -rn -- fixture-leaf-certificate > "$RUNTIME_APP/Contents/.leaf-cert"

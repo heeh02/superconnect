@@ -1,5 +1,5 @@
 /**
- * PAID pro-mode "更跟手" ink model (auto_claude only). Holds the user's recent local stroke points with
+ * low-latency mode "更跟手" ink model. Holds the user's recent local stroke points with
  * timestamps; the InkOverlay renders them with a fade so handwriting appears instantly — ahead of the
  * host-rendered ink that must ride the encode→net→decode→display loop. The fade clock is STALL-AWARE:
  * while the decoder is frozen waiting for a keyframe, the fade pauses so local ink can't vanish before

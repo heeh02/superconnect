@@ -7,7 +7,7 @@ This index points to existing commands; it does not create another execution gra
 | Need | Entry point |
 |---|---|
 | Inspect gate definitions/closures | `tools/gates/run list`; `qa/gates/release-v1.json` |
-| Public source | `bash tools/check-source.sh [--linux-media]` |
+| Public source | `bash tools/check-source.sh [--linux-media]`, `python3 tools/check-free-source.py` |
 | Core toolchain | `tools/with-rust-toolchain.sh` |
 | Protocol vectors | `tools/check-protocol.sh` |
 | Secure runtime | `tools/check-secure-connection-runtime.sh` |
@@ -18,10 +18,9 @@ This index points to existing commands; it does not create another execution gra
 | iPad adapter/product | `tools/check-ipados-adapter.sh` |
 | Windows portable checks | `tools/check-windows-portable.sh`; native build in `windows/README.md` |
 | Shared GUI | `tools/check-ui-theme.sh` |
-| Commercial verifier/service | `tools/check-commercial-license.sh`, `tools/check-commercial-license-service.sh` |
 | Inventory / source size | `tools/check-test-inventory.sh`, `tools/check-module-size.sh` |
 | Public website | `tools/generate-privacy-support-pack.py`, `tools/check-privacy-support-pack.py`, `tools/check-public-publication.py` |
-| Paid private push | `tools/git/install-private-push-guard.sh`, `tools/git/push-private-review-branch.sh` |
+| Private backup | `tools/git/install-private-push-guard.sh`, `tools/git/push-private-review-branch.sh` |
 
 Read the script header/owning README for shell and SDK requirements. Lack of an OS-specific SDK is
 reported as unexecuted; it is not a reason to run a GitHub-hosted job.

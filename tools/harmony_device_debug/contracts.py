@@ -48,7 +48,6 @@ PRIVATE_LOG_KEYS = (
 )
 SOURCE_BOUND_HELPERS = (
     "tools/build-harmony-device-debug.py",
-    "tools/build-commercial-ffi.sh",
     "tools/with-rust-toolchain.sh",
     "tools/lib/rust-toolchain.sh",
     "rust-toolchain.toml",

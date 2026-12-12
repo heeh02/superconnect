@@ -3,7 +3,7 @@ import Network
 @testable import SuperconnectCore
 @testable import SuperconnectPrivateUdp
 
-/// Loopback integration test for the UDP video transport (Supporter path, private branch): a real
+/// Loopback integration test for the UDP video transport: a real
 /// localhost UDP send → receive → reassemble round-trip, proving the Mac side works without a device.
 final class UdpVideoTransportTests: XCTestCase {
 

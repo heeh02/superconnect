@@ -2,7 +2,7 @@ import UIKit
 
 extension IPadRootViewController {
     @objc func enterFullscreen() {
-        guard commercialAccess.castingAuthorized, hasDecodedFrame, !isFullscreen else { return }
+        guard coreAvailable, !isBackgrounded, hasDecodedFrame, !isFullscreen else { return }
         previewConstraints.forEach { $0.isActive = false }
         display.removeFromSuperview()
         isFullscreen = true

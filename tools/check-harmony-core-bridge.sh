@@ -111,7 +111,6 @@ if grep -Fq 'new FrameInputSender(engine.frameSink())' "$connection_manager"; th
   exit 1
 fi
 
-bash "$ROOT/tools/check-harmony-commercial.sh"
 
 secure_runtime="$ROOT/harmony/entry/src/main/ets/session/CoreSecureConnectionRuntime.ets"
 secure_driver="$ROOT/harmony/entry/src/main/ets/session/SessionHandshakeDriver.ets"
@@ -419,6 +418,10 @@ node --experimental-transform-types --no-warnings \
   "$ROOT/harmony/entry/src/test/ExperienceCopyFixture.mjs"
 node --experimental-transform-types --no-warnings \
   "$ROOT/harmony/entry/src/test/ProductExperienceFixture.mjs"
+node --experimental-transform-types --no-warnings \
+  "$ROOT/harmony/entry/src/test/SessionTeardownFixture.mjs"
+node --experimental-transform-types --no-warnings \
+  "$ROOT/harmony/entry/src/test/TcpPeerAuthenticationFixture.mjs"
 node --experimental-transform-types --no-warnings \
   "$ROOT/harmony/entry/src/test/UdpVideoWorkerOutboundFixture.mjs"
 node --experimental-transform-types --no-warnings \

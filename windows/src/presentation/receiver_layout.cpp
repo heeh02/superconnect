@@ -96,8 +96,14 @@ ReceiverWindowLayout receiver_window_layout(
     };
 }
 
-ReceiverWindowCommand ReceiverWindowModel::press_f11(ReceiverInputState input) noexcept {
-    if (closing_ || input != ReceiverInputState::local) return ReceiverWindowCommand::none;
+ReceiverWindowCommand ReceiverWindowModel::press_f11(
+    ReceiverInputState input, bool inputReturnSupported
+) noexcept {
+    // A view-only receiver has no input host. Unavailable on an input-capable
+    // receiver is a different state: local ownership has not been established.
+    const auto required = inputReturnSupported
+        ? ReceiverInputState::local : ReceiverInputState::unavailable;
+    if (closing_ || input != required) return ReceiverWindowCommand::none;
     if (mode_ == ReceiverWindowMode::windowed) {
         mode_ = ReceiverWindowMode::fullscreen;
         exitAffordanceVisible_ = false;

@@ -1,194 +1,49 @@
 import XCTest
-import SuperconnectBaselineEntitlement
 import SuperconnectCore
 import SuperconnectMacPlatform
 @testable import superconnect_app_standard
 
 final class SessionIntentAuthorizerTests: XCTestCase {
-    func testStandardAuthorizesSourceModesInputAndUdp() throws {
-        let authorizer = SessionIntentAuthorizer(entitlements: .standard)
+    func testDirectCastingFeatures() throws {
         for mode in [ProjectionMode.extend, .mirror, .primary] {
-            XCTAssertNoThrow(try authorizer.authorize(.init(mode: mode)))
+            for input in [InputPolicy.viewOnly, .remoteControl] {
+                for transport in [TransportProfile.tcp, .udpV2] {
+                    let intent = ProjectionIntent(
+                        mode: mode, inputPolicy: input, transportProfile: transport
+                    )
+                    XCTAssertEqual(try SessionIntentAuthorizer.authorize(intent), intent)
+                }
+            }
         }
-        XCTAssertNoThrow(try authorizer.authorize(.init(inputPolicy: .remoteControl)))
-        XCTAssertNoThrow(try authorizer.authorize(.init(transportProfile: .udpV2)))
+        let receiver = ProjectionIntent(localRole: .sink, mode: .mirror, inputPolicy: .viewOnly)
+        XCTAssertEqual(try SessionIntentAuthorizer.authorize(receiver), receiver)
     }
 
-    func testStandardV1RejectsUnshippedReverseRole() {
-        XCTAssertThrowsError(try SessionIntentAuthorizer(entitlements: .standard).authorize(
-            .init(localRole: .sink, mode: .mirror)
-        )) { XCTAssertEqual($0 as? ProjectionAuthorizationError, .localRole(.sink)) }
+    func testUnimplementedInputAndTransportAreRejected() {
+        XCTAssertThrowsError(try SessionIntentAuthorizer.authorize(.init(inputPolicy: .requestControl))) {
+            XCTAssertEqual($0 as? ProjectionAuthorizationError, .inputPolicy(.requestControl))
+        }
+        XCTAssertThrowsError(try SessionIntentAuthorizer.authorize(.init(transportProfile: .quic))) {
+            XCTAssertEqual($0 as? ProjectionAuthorizationError, .transportProfile(.quic))
+        }
     }
 
-    func testForgedSupporterSymmetricFlagCannotAuthorizeSinkRole() {
-        let forged = Entitlements(
-            commercialGrant: .supporter,
-            castingAuthorized: true,
-            mirrorDisplay: true,
-            lowLatency: true,
-            symmetricRoles: true,
-            primaryDisplay: true
-        )
-        let authorizer = SessionIntentAuthorizer(entitlements: forged)
-
-        XCTAssertFalse(authorizer.capabilities.localRoles.contains(.sink))
-        XCTAssertThrowsError(try authorizer.authorize(
-            .init(localRole: .sink, mode: .mirror)
-        )) { XCTAssertEqual($0 as? ProjectionAuthorizationError, .localRole(.sink)) }
-    }
-
-    func testLockedCommercialStateRejectsEveryCastingIntent() {
-        XCTAssertThrowsError(try SessionIntentAuthorizer(entitlements: .locked).authorize(
-            .init()
-        )) { XCTAssertEqual($0 as? ProjectionAuthorizationError, .commercialAccess) }
-    }
-
-    func testAllDeviceGrantAuthorizesSinkRoleAtTheProductBoundary() {
-        XCTAssertNoThrow(try SessionIntentAuthorizer(entitlements: .allDevice).authorize(
-            .init(localRole: .sink, mode: .mirror)
-        ))
-    }
-
-    func testRestrictedInjectedCapabilitiesFailClosed() {
-        let restricted = Entitlements(
-            commercialGrant: .supporter,
-            castingAuthorized: true,
-            mirrorDisplay: false,
-            lowLatency: false,
-            symmetricRoles: false,
-            primaryDisplay: false
-        )
-        let authorizer = SessionIntentAuthorizer(entitlements: restricted)
-        XCTAssertThrowsError(try authorizer.authorize(.init(mode: .mirror)))
-        XCTAssertThrowsError(try authorizer.authorize(.init(mode: .primary)))
-        XCTAssertThrowsError(try authorizer.authorize(.init(transportProfile: .udpV2)))
-    }
-
-    func testSignedV2DirectionRequiresExactPeerPlatformAndComplementaryRoles() {
-        let signed = Entitlements(
-            commercialGrant: .supporter,
-            castingAuthorized: true,
-            mirrorDisplay: true,
-            lowLatency: true,
-            symmetricRoles: false,
-            primaryDisplay: true,
-            effectiveDirectionCapabilities: [.macOSToAndroid]
-        )
-        let admission = MacCommercialDirectionAdmission(
-            entitlements: signed,
-            expectedPeerPlatform: "android"
-        )
-
-        XCTAssertTrue(admission.allows(
-            localRole: .source,
-            peerPlatform: "android",
-            peerRole: .sink
-        ))
-        XCTAssertFalse(admission.allows(
-            localRole: .source,
-            peerPlatform: "harmonyos",
-            peerRole: .sink
-        ))
-        XCTAssertFalse(admission.allows(
-            localRole: .source,
-            peerPlatform: nil,
-            peerRole: .sink
-        ))
-        XCTAssertFalse(admission.allows(
-            localRole: .source,
-            peerPlatform: "android",
-            peerRole: .source
-        ))
-        XCTAssertFalse(admission.allowsSource(peerPlatform: "android", peerRole: nil))
-        let spoofed = MacCommercialDirectionAdmission(
-            entitlements: signed,
-            expectedPeerPlatform: "windows"
-        )
-        XCTAssertFalse(spoofed.allowsSource(peerPlatform: "android", peerRole: .sink))
-        XCTAssertFalse(MacCommercialDirectionAdmission(
-            entitlements: signed,
-            expectedPeerPlatform: nil
-        ).allowsSource(peerPlatform: "android", peerRole: .sink))
-    }
-
-    func testSignedV2IncomingDirectionFailsClosedWithoutTrustedReceiverPlatformBinding() {
-        let signed = Entitlements(
-            commercialGrant: .allDevice,
-            castingAuthorized: true,
-            mirrorDisplay: true,
-            lowLatency: true,
-            symmetricRoles: true,
-            primaryDisplay: true,
-            effectiveDirectionCapabilities: [.androidToMacOS]
-        )
-
-        XCTAssertThrowsError(try SessionIntentAuthorizer(entitlements: signed).authorize(
-            .init(localRole: .source)
-        )) { XCTAssertEqual($0 as? ProjectionAuthorizationError, .commercialAccess) }
-        XCTAssertFalse(signed.receiverRoleAuthorized)
-        XCTAssertFalse(
-            SessionIntentAuthorizer(entitlements: signed).capabilities.localRoles.contains(.sink)
-        )
-        XCTAssertThrowsError(try SessionIntentAuthorizer(entitlements: signed).authorize(
-            .init(localRole: .sink, mode: .mirror)
-        )) { XCTAssertEqual($0 as? ProjectionAuthorizationError, .commercialAccess) }
-    }
-
-    func testLegacyV1DirectionBehaviorRemainsCompatible() {
-        let admission = MacCommercialDirectionAdmission(entitlements: .standard)
-        XCTAssertTrue(admission.allows(
-            localRole: .source,
-            peerPlatform: "android",
-            peerRole: .sink
-        ))
-        XCTAssertTrue(admission.allows(
-            localRole: .source,
-            peerPlatform: "harmonyos",
-            peerRole: .sink
-        ))
-        XCTAssertTrue(admission.allowsSource(peerPlatform: "android", peerRole: nil))
-    }
-
-    func testHostSessionRuntimeKeepsHandshakedFalseWhenSignedPeerRoleIsMissing() throws {
-        let signed = Entitlements(
-            commercialGrant: .supporter,
-            castingAuthorized: true,
-            mirrorDisplay: true,
-            lowLatency: true,
-            symmetricRoles: false,
-            primaryDisplay: true,
-            effectiveDirectionCapabilities: [.macOSToAndroid]
-        )
+    func testHostRequiresTheCommittedSinkRole() throws {
         let runtime = HostSessionRuntime(
-            lifeQ: DispatchQueue(label: "sc.test.direction-admission"),
+            lifeQ: DispatchQueue(label: "sc.test.role-admission"),
             pairingRuntime: MacPairingRuntimeContext(
-                localIdentity: try PortableSessionIdentity("mac-direction-v2-test"),
+                localIdentity: try PortableSessionIdentity("mac-source-test"),
                 pairSecretStore: InMemoryPairSecretStore(),
                 persistenceMode: .productIsolated(.sharedKeychainEntitlementUnavailable)
-            ),
-            commercialDirectionAdmission: .init(
-                entitlements: signed,
-                expectedPeerPlatform: "android"
             )
         )
-
-        XCTAssertFalse(runtime.admitConnectedPeer(peerPlatform: "android", peerRole: nil))
+        XCTAssertFalse(runtime.admitConnectedPeer(peerRole: .source))
         XCTAssertFalse(runtime.handshaked)
-        XCTAssertTrue(runtime.admitConnectedPeer(peerPlatform: "android", peerRole: .sink))
+        XCTAssertTrue(runtime.admitConnectedPeer(peerRole: .sink))
         XCTAssertTrue(runtime.handshaked)
-    }
-
-    func testOnlyNativeOwnedEndpointFactsBindV2PeerPlatform() {
-        XCTAssertEqual(
-            Endpoint.wiredAdb(serial: "android", port: 8888).trustedCommercialPeerPlatform,
-            "android"
-        )
-        XCTAssertEqual(
-            Endpoint.wiredHdc(serial: "harmony", port: 8888).trustedCommercialPeerPlatform,
-            "harmonyos"
-        )
-        XCTAssertNil(
-            Endpoint.tcp(host: "192.0.2.10", port: 8888).trustedCommercialPeerPlatform
-        )
+        _ = runtime.teardown()
+        XCTAssertFalse(runtime.handshaked)
+        XCTAssertFalse(runtime.admitConnectedPeer(peerRole: nil))
+        XCTAssertFalse(runtime.handshaked)
     }
 }

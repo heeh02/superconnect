@@ -17,14 +17,13 @@ enum class WindowsProductEdition : std::uint8_t {
     windowsLinuxDevelopmentInternal = 2,
 };
 
-enum class WindowsProductAuthorization : std::uint8_t {
-    commercial = 1,
+enum class WindowsRuntimeProfile : std::uint8_t {
+    standard = 1,
     g1MacPeerInternal = 2,
     windowsLinuxDevelopmentInternal = 3,
 };
 
-/// Physical executable composition. Only authorized capability bits cross into the generic core;
-/// product identity and entitlement boundaries remain in the Windows driver.
+/// Each executable advertises only the roles and input modes it implements.
 struct WindowsProductComposition {
     std::uint32_t apiVersion;
     WindowsProductEdition edition;
@@ -38,11 +37,10 @@ struct WindowsProductComposition {
     const wchar_t* originalFilename;
 };
 
-/// Target-bound native authorization, listener and storage identity. Internal compositions are
-/// compiled only into their separately opt-in executables; Standard keeps its commercial gate.
+/// Listener and peer storage are bound to the executable, never supplied by the peer.
 struct WindowsProductRuntimeComposition {
     std::uint32_t apiVersion;
-    WindowsProductAuthorization authorization;
+    WindowsRuntimeProfile profile;
     const wchar_t* peerSettingsRegistryPath;
     const wchar_t* peerSettingsValueName;
     const wchar_t* peerCredentialDirectory;

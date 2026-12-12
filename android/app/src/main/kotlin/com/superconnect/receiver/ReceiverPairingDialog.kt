@@ -16,7 +16,7 @@ internal class ReceiverPairingDialog(private val activity: Activity) {
         var decided = false
         dialog = AlertDialog.Builder(activity)
             .setTitle("允许连接？")
-            .setMessage("“$deviceName” 想通过无线网络连接到本机投屏。\n允许后将记住该设备。")
+            .setMessage("“$deviceName” 想连接到本机投屏。请核对设备后再允许。\n允许后将记住该设备。")
             .setCancelable(false)
             .setPositiveButton("允许") { _, _ ->
                 if (!decided) { decided = true; respond(promptId, true) }

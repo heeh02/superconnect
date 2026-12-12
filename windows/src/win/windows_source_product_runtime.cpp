@@ -38,7 +38,7 @@ std::unique_ptr<WindowsSourceRuntime> make_windows_source_product_runtime(
     WindowsSourceRuntimeCallbacks callbacks
 ) {
     const auto& source = windows_source_product_composition();
-    if (!source_profile_supported(source)) return nullptr;
+    if (!windows_product_profile_valid() || !source_profile_supported(source)) return nullptr;
     const auto& runtime = windows_product_runtime_composition();
     if (runtime.apiVersion != 1 || runtime.peerSettingsRegistryPath == nullptr
         || runtime.peerSettingsValueName == nullptr
@@ -53,7 +53,6 @@ std::unique_ptr<WindowsSourceRuntime> make_windows_source_product_runtime(
     config.videoConfig = SourceVideoConfig{1920, 1080, 60, 1};
     config.authenticator = std::make_shared<CngSourceAuthenticator>(
         peerId, runtime.peerCredentialDirectory);
-    config.allDeviceAuthorized = windows_source_product_authorized;
     config.callbacks = std::move(callbacks);
     return std::make_unique<WindowsSourceRuntime>(std::move(config));
 }

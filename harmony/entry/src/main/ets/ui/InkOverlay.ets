@@ -4,7 +4,7 @@ import sc from 'libsuperconnect.so';
 const FADE_MS: number = 260;   // ~glass-to-glass loop; host ink catches up by the time local ink fades
 
 /**
- * PAID pro-mode local-ink layer (auto_claude only): a non-interactive Canvas over the video that draws
+ * low-latency mode local-ink layer: a non-interactive Canvas over the video that draws
  * the user's own stroke instantly with a fade, masking the round-trip so handwriting "sticks to the
  * pen". Mounted only in pro-mode; fed via the shared InkModel. HitTestMode.None ⇒ never steals touch
  * (the InputOverlay below still captures + sends input). Cosmetic only.

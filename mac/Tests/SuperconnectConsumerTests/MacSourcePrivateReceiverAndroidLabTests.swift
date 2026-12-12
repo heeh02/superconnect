@@ -10,7 +10,7 @@ import SuperconnectProducer
 /// it dials the supplied endpoint with the production TcpTransport, performs the normal Session
 /// handshake using a test-only paired secret, seals synthetic H.264 access units as SC-RECORD-v1,
 /// and waits for the receiver's existing progress report. It never captures a private display,
-/// changes commercial authorization, or treats a local send completion as peer presentation.
+/// changes pairing policy, or treats a local send completion as peer presentation.
 final class MacSourcePrivateReceiverAndroidLabTests: XCTestCase {
     private static let receiverPeerID = "android-lab-receiver"
     private static let sourcePeerID = "mac-source"

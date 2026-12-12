@@ -4,7 +4,7 @@ extension AppViewModel {
     func setPrimaryDisplayEnabled(_ enabled: Bool, for deviceID: String) {
         primaryDisplayNotices[deviceID] = nil
         if enabled {
-            guard primaryDisplayAvailable, effectiveProjectionMode != .mirror,
+            guard effectiveProjectionMode != .mirror,
                   let intent = authorizedProjectionIntent(mode: .primary) else { return }
             primaryDisplayTargetsAwaitingDisable.remove(deviceID)
             storePrimaryDisplayTarget(deviceID)
@@ -66,8 +66,8 @@ extension AppViewModel {
             localRole: .source,
             mode: mode,
             inputPolicy: inputPolicy,
-            transportProfile: effectiveLowLatency ? .udpV2 : .tcp
+            transportProfile: lowLatencyEnabled ? .udpV2 : .tcp
         )
-        return try? SessionIntentAuthorizer(entitlements: entitlements).authorize(requested)
+        return try? SessionIntentAuthorizer.authorize(requested)
     }
 }

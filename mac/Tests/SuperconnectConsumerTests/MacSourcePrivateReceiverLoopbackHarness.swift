@@ -66,7 +66,6 @@ final class MacSourcePrivateReceiverEndpoint {
             )),
             collaborationIntent: MacSourcePrivateReceiverViewOnlyContract.sourceIntent
         )
-        session.peerIsLoopback = false
         session.onConnected = { [sourceReady] in sourceReady.increment() }
         session.onError = { [sourceErrors] in sourceErrors.append($0) }
         session.onLog = { [sourceLogs] in sourceLogs.append($0) }

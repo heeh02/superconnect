@@ -14,16 +14,6 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += "-DSC_REPO_ROOT=${rootProject.projectDir.parentFile.absolutePath}"
-                val purchaseChannel = providers.gradleProperty("scPurchaseChannel")
-                    .orElse("appgallery-store").get()
-                val runtimeSdkRoot = providers.gradleProperty("scCommercialRuntimeSdkRoot")
-                    .orNull?.trim()?.takeIf { it.isNotEmpty() }
-                if (purchaseChannel == "approved-direct-apk" && runtimeSdkRoot != null) {
-                    arguments += "-DSC_COMMERCIAL_RUNTIME_SDK_ROOT=$runtimeSdkRoot"
-                } else {
-                    // Clear a value retained by this variant's CMake cache after a prior Direct build.
-                    arguments += "-DSC_COMMERCIAL_RUNTIME_SDK_ROOT="
-                }
             }
         }
     }

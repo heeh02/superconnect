@@ -1,47 +1,10 @@
 #include "win/windows_gui_projection.hpp"
 
-#include "win/windows_commercial_access.hpp"
-
 namespace superconnect {
-namespace {
-
-WindowsGuiState activation_state(EmailActivationState state) noexcept {
-    switch (state) {
-    case EmailActivationState::locked:
-        return WindowsGuiState::locked;
-    case EmailActivationState::requestingEmailCode:
-    case EmailActivationState::verifyingEmailCode:
-    case EmailActivationState::openingDirectCheckout:
-        return WindowsGuiState::requestingEmailCode;
-    case EmailActivationState::awaitingEmailCode:
-        return WindowsGuiState::awaitingEmailCode;
-    case EmailActivationState::accountAuthenticated:
-    case EmailActivationState::verifyingPaymentOrRestore:
-    case EmailActivationState::enrollingDevice:
-    case EmailActivationState::refreshingGrant:
-    case EmailActivationState::deletingAccount:
-        return WindowsGuiState::accountAuthenticated;
-    case EmailActivationState::authorized:
-        return WindowsGuiState::activatedDisconnected;
-    }
-    return WindowsGuiState::locked;
-}
-
-}  // namespace
-
-bool windows_gui_receiver_access_allowed(
-    const WindowsCommercialAccessSnapshot& commercial
-) noexcept {
-    return commercial.state == WindowsCommercialAccessState::authorized
-        && commercial.authorized
-        && commercial.fenceBound
-        && commercial.listenerFence.valid();
-}
 
 WindowsGuiProjection project_windows_gui(const WindowsGuiFacts& facts) noexcept {
     WindowsGuiProjection result;
-    result.wirelessState = facts.receiverAuthorized
-        ? facts.wirelessState : WindowsWirelessSetupState::disabled;
+    result.wirelessState = facts.wirelessState;
     result.topToolbarVisible = !facts.fullscreen;
     result.edgeExitAffordanceVisible = facts.fullscreen
         && (facts.pointerNearExitEdge || facts.keyboardExitRequested
@@ -52,47 +15,38 @@ WindowsGuiProjection project_windows_gui(const WindowsGuiFacts& facts) noexcept 
     result.accessibilityExitReachable = true;
     result.runtimeWorkOnUiThread = false;
 
-    const auto activation = activation_state(facts.activationState);
-    if (!facts.receiverAuthorized && facts.activationState == EmailActivationState::authorized) {
-        result.state = WindowsGuiState::locked;
-    } else if (!facts.receiverAuthorized && activation != WindowsGuiState::locked) {
-        result.state = activation;
-    } else if (!facts.receiverAuthorized) {
-        result.state = WindowsGuiState::locked;
-    } else {
-        switch (facts.receiverPhase) {
-        case ReceiverPhase::idle:
-        case ReceiverPhase::listening:
-            result.state = WindowsGuiState::activatedDisconnected;
-            break;
-        case ReceiverPhase::authenticating:
-        case ReceiverPhase::awaitingApproval:
-        case ReceiverPhase::preparingMedia:
-            result.state = WindowsGuiState::connecting;
-            break;
-        case ReceiverPhase::awaitingAnchor:
-            result.state = facts.boundedPreviewAvailable
-                ? WindowsGuiState::preview : WindowsGuiState::connecting;
-            break;
-        case ReceiverPhase::streaming:
-        case ReceiverPhase::degraded:
-            result.state = WindowsGuiState::presenting;
-            break;
-        case ReceiverPhase::recovering:
-            result.state = WindowsGuiState::recovering;
-            break;
-        case ReceiverPhase::failed:
-            result.state = WindowsGuiState::terminal;
-            break;
-        }
+    switch (facts.receiverPhase) {
+    case ReceiverPhase::idle:
+    case ReceiverPhase::listening:
+        result.state = WindowsGuiState::disconnected;
+        break;
+    case ReceiverPhase::authenticating:
+    case ReceiverPhase::awaitingApproval:
+    case ReceiverPhase::preparingMedia:
+        result.state = WindowsGuiState::connecting;
+        break;
+    case ReceiverPhase::awaitingAnchor:
+        result.state = facts.boundedPreviewAvailable
+            ? WindowsGuiState::preview : WindowsGuiState::connecting;
+        break;
+    case ReceiverPhase::streaming:
+    case ReceiverPhase::degraded:
+        result.state = WindowsGuiState::presenting;
+        break;
+    case ReceiverPhase::recovering:
+        result.state = WindowsGuiState::recovering;
+        break;
+    case ReceiverPhase::failed:
+        result.state = WindowsGuiState::terminal;
+        break;
     }
 
     result.boundedPreviewVisible = !facts.fullscreen
         && (result.state == WindowsGuiState::preview
             || result.state == WindowsGuiState::presenting
             || result.state == WindowsGuiState::recovering);
-    result.wirelessEntryAvailable = facts.receiverAuthorized
-        && result.state == WindowsGuiState::activatedDisconnected;
+    result.wirelessEntryAvailable = result.state == WindowsGuiState::disconnected
+        && facts.wirelessState != WindowsWirelessSetupState::disabled;
     return result;
 }
 

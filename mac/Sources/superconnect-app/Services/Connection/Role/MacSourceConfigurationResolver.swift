@@ -61,12 +61,9 @@ struct MacSourceConfigurationResolver {
         )
     }
 
-    func codec(from caps: [String: Any]?) -> VideoCodec {
-        if UserDefaults.standard.bool(forKey: "sc.forceH264") { return .h264 }
-        let advertised = caps?["codecs"] as? [Any]
-        if advertised?.compactMap({ $0 as? String }).contains("hevc") == true { return .hevc }
-        return .h264
-    }
+    // The canonical video_config v1 currently defines H.264 SDR only. Advertising an
+    // additional decoder cannot extend the negotiated wire format.
+    func codec(from _: [String: Any]?) -> VideoCodec { .h264 }
 
     /// Private virtual displays currently have no EDR headroom, so HDR transport stays disabled.
     func hdrEnabled(from caps: [String: Any]?) -> Bool {

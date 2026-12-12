@@ -2,8 +2,6 @@ package com.superconnect.receiver
 
 import com.superconnect.protocol.AuthCrypto
 import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledFuture
-import java.util.concurrent.TimeUnit
 
 class Session(
     private val frameWriter: OrderedFrameWriter,
@@ -24,7 +22,8 @@ class Session(
     var onPairingPromptStarted: (() -> Unit)? = null
     var onAdmissionRejected: (() -> Unit)? = null
     var onAuthorized: ((authorized: Boolean, generation: Long) -> Unit)? = null
-    var onCapabilityCommitted: ((projection: Int) -> Unit)? = null; var onFatal: (() -> Unit)? = null
+    var onCapabilityCommitted: ((projection: Int) -> Unit)? = null
+    var onFatal: (() -> Unit)? = null
     val generation: Long get() = reducer.generation
     internal fun runtimeBinding(): SessionRuntimeBinding? = synchronized(lock) {
         val remote = pendingMacPeerId.takeIf { ready && it.isNotBlank() } ?: return@synchronized null
@@ -35,7 +34,9 @@ class Session(
     internal fun sealApplicationFrame(channel: Int, flags: Int, payload: ByteArray): ByteArray? =
         synchronized(lock) {
             if (disposed || !ready) return@synchronized null
-            if (listenerOrigin != ListenerOrigin.Wired && !reducer.snapshot().recordsActive) return@synchronized null
+            if (!reducer.snapshot().recordsActive) return@synchronized null
+            if (!receiverApplicationFrameAllowed(capabilityDriver.resolvedIntent()?.inputPolicy,
+                    channel, payload)) return@synchronized null
             runCatching { reducer.sealFrame(channel, flags, payload) }.getOrNull()
     }
     var trustGate: ((peerId: String, deviceName: String, isLocalhost: Boolean, ownerId: Int,
@@ -43,7 +44,6 @@ class Session(
                      onResult: (TrustDecision) -> Unit) -> Unit)? = null
 
     sealed class TrustDecision {
-        object Exempt : TrustDecision()
         data class Steady(val secret: ByteArray) : TrustDecision()
         data class Enroll(
             val secret: ByteArray,
@@ -57,7 +57,7 @@ class Session(
     private data class Enrollment(val secret: ByteArray, val persist: () -> Boolean)
 
     private val lock = Any()
-    private val reducer = SessionReducer(peerId.toByteArray(Charsets.UTF_8), listenerOrigin == ListenerOrigin.Wired)
+    private val reducer = SessionReducer(peerId.toByteArray(Charsets.UTF_8), trustedLocal = false)
     private val artifacts = SessionArtifactOwner()
     private val recordMaterial = SecureRecordMaterialOwner()
     private var hadAuthenticatedRecords = false
@@ -67,13 +67,12 @@ class Session(
     private var enrollment: Enrollment? = null
     private var pendingCredentialLoadOperation = 0L
     private val capabilityDriver: SessionCapabilityDriver
-    private var timer: ScheduledFuture<*>? = null
-    private var timerToken = 0L
     private var ready = false
     private var disposed = false
     private val scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "sc-session-deadline").apply { isDaemon = true }
     }
+    private val deadline = ReceiverHandshakeDeadline(scheduler, lock)
     private val controlWriter = SessionControlWriter(
         frameWriter,
         caps,
@@ -168,7 +167,7 @@ class Session(
             finalAckWriter.cancel()
             drive(SessionReducerEvent(SessionReducer.EVENT_TRANSPORT_CLOSED))
             disposed = true
-            timer?.cancel(false); timer = null; timerToken = 0
+            deadline.close()
             ready = false
             clearSensitiveState()
             capabilityDriver.close()
@@ -249,7 +248,7 @@ class Session(
                 }
                 SessionReducer.EFFECT_DISPOSE_RECORDS -> recordMaterial.close()
                 SessionReducer.EFFECT_COMMIT_CAPABILITIES -> {
-                    if (listenerOrigin != ListenerOrigin.Wired && !reducer.snapshot().recordsActive) {
+                    if (!reducer.snapshot().recordsActive) {
                         return failTransport()
                     }
                     capabilityDriver.begin(effect.operation)
@@ -285,7 +284,7 @@ class Session(
         pendingCredentialLoadOperation = effect.operation
         try {
             gate(pendingMacPeerId, pendingMacName, listenerOrigin == ListenerOrigin.Wired, ownerId,
-                pendingMacKeyArtifact != 0L, { onPairingPromptStarted?.invoke() }) { decision ->
+                pendingMacKeyArtifact != 0L, ::pairingPromptStarted) { decision ->
                 synchronized(lock) {
                     if (disposed || pendingCredentialLoadOperation != effect.operation) {
                         decision.zeroizeSensitive()
@@ -314,7 +313,7 @@ class Session(
                                     credentialState = SessionReducer.CREDENTIAL_MISSING,
                                     operation = effect.operation))
                             }
-                            else -> drive(SessionReducerEvent(
+                            TrustDecision.Reject -> drive(SessionReducerEvent(
                                 SessionReducer.EVENT_CREDENTIAL_LOADED,
                                 credentialState = SessionReducer.CREDENTIAL_MISSING,
                                 operation = effect.operation))
@@ -446,21 +445,17 @@ class Session(
         log("Rust session fatal=$reason")
     }
 
-    private fun armTimer(token: Long) {
-        check(token > 0 && timer == null)
-        timerToken = token
-        timer = scheduler.schedule({
-            synchronized(lock) {
-                if (!disposed && timerToken == token) drive(SessionReducerEvent(
-                    SessionReducer.EVENT_TIMER_FIRED, first = token))
-            }
-        }, HANDSHAKE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    private fun pairingPromptStarted() {
+        // Replace only this pending enrollment's timer. A queued old callback
+        // must not expire a new wait even if the Core token is unchanged.
+        deadline.extendForPairing()
+        onPairingPromptStarted?.invoke()
     }
 
-    private fun cancelTimer(token: Long) {
-        if (timerToken != token) return
-        timer?.cancel(false); timer = null; timerToken = 0
+    private fun armTimer(token: Long) = deadline.arm(token) {
+        if (!disposed) drive(SessionReducerEvent(SessionReducer.EVENT_TIMER_FIRED, first = token))
     }
+    private fun cancelTimer(token: Long) = deadline.cancel(token)
 
     private fun failTransport() {
         finalAckWriter.cancel()
@@ -477,7 +472,9 @@ class Session(
         if (value == null) return failTransport()
         controlWriter.sendEnrollment(value.encrypted, value.salt, value.nonce)
     }
-    fun requestKeyframe() = controlWriter.requestKeyframe()
+    fun requestKeyframe() = synchronized(lock) {
+        if (ready && !disposed) controlWriter.requestKeyframe()
+    }
 
     private fun clearEnrollment() {
         enrollment?.secret?.fill(0)
@@ -494,7 +491,4 @@ class Session(
 
     internal fun artifactCountForTesting(): Int = synchronized(lock) { artifacts.size() }
 
-    private companion object {
-        const val HANDSHAKE_TIMEOUT_SECONDS = 30L
-    }
 }

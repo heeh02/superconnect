@@ -15,11 +15,6 @@ windows/tests/capability_intent_v2_wire_tests.cpp
 windows/tests/check_core_abi_observer_products.ps1
 windows/tests/check_g1_mac_peer_internal_artifacts.ps1
 windows/tests/check_product_artifacts.ps1
-windows/tests/commercial_access_tests.cpp
-windows/tests/commercial_composition_tests.cpp
-windows/tests/commercial_grant_tests.cpp
-windows/tests/commercial_runtime_product_fixture.cmake
-windows/tests/commercial_runtime_tests.cpp
 windows/tests/core_abi_observer_command_tests.cpp
 windows/tests/core_abi_observer_product_fixture.cmake
 windows/tests/core_policy_shadow_forbid_tokens.txt

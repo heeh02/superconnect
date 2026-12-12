@@ -12,32 +12,29 @@ import re
 import shutil
 import tempfile
 import unicodedata
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any, NoReturn
 from urllib.parse import urlsplit
 
 from privacy_support_content import (
     CANONICAL_FIELDS,
-    COMMERCIAL_SENTENCE,
     CONTENT_FILES,
     CONTRACT,
     CONTRADICTORY_COPY,
     EXPECTED_DIRS,
-    FOSS_PREVIEW_LINKS,
+    EXTERNAL_LINKS,
+    SCOPE,
     GENERATOR,
     REQUIRED_TEXT,
-    RETIRED_COPY,
     SOURCE_FILES,
 )
 from privacy_support_publication import (
     BASE_PLACEHOLDER,
     EMAIL_PLACEHOLDER,
-    LICENSE_PLACEHOLDER,
     PLACEHOLDERS,
     PublicationInputError,
     normalize_base_url as _normalize_base_url,
     normalize_support_email as _normalize_support_email,
-    normalize_license_origin as _normalize_license_origin,
     publication_fields,
     publication_manifest,
 )
@@ -74,13 +71,6 @@ def normalize_base_url(value: str) -> str:
 def normalize_support_email(value: str) -> str:
     try:
         return _normalize_support_email(value)
-    except PublicationInputError as error:
-        fail(error.code)
-
-
-def normalize_license_origin(value: str) -> str:
-    try:
-        return _normalize_license_origin(value)
     except PublicationInputError as error:
         fail(error.code)
 
@@ -133,7 +123,7 @@ def _text(value: Any, code: str) -> str:
 
 
 def content_set_sha256(entries: list[dict[str, Any]]) -> str:
-    digest = hashlib.sha256(b"superconnect-privacy-support-content-v3\0")
+    digest = hashlib.sha256(b"superconnect-privacy-support-content-v4\0")
     for entry in sorted(entries, key=lambda item: item["path"]):
         digest.update(entry["path"].encode("utf-8") + b"\0")
         digest.update(entry["sha256"].encode("ascii") + b"\n")
@@ -141,20 +131,19 @@ def content_set_sha256(entries: list[dict[str, Any]]) -> str:
 
 
 def build_manifest(status: str, pack: Path, base_url: str | None,
-                   support_email: str | None, license_origin: str | None = None,
+                   support_email: str | None,
                    source_root: Path = ROOT) -> dict[str, Any]:
     if status not in {"TEMPLATE", "OFFLINE_READY"}:
         fail("status")
     if status == "OFFLINE_READY":
-        if base_url is None or support_email is None or license_origin is None:
+        if base_url is None or support_email is None:
             fail("ready-inputs")
         base = normalize_base_url(base_url)
         email = normalize_support_email(support_email)
-        license_service = normalize_license_origin(license_origin)
     else:
-        if base_url is not None or support_email is not None or license_origin is not None:
+        if base_url is not None or support_email is not None:
             fail("template-inputs")
-        base, email, license_service = BASE_PLACEHOLDER, EMAIL_PLACEHOLDER, LICENSE_PLACEHOLDER
+        base, email = BASE_PLACEHOLDER, EMAIL_PLACEHOLDER
     files: list[dict[str, Any]] = []
     for relative, media_type in sorted(CONTENT_FILES.items()):
         raw = (pack / relative).read_bytes()
@@ -162,32 +151,23 @@ def build_manifest(status: str, pack: Path, base_url: str | None,
                       "path": relative, "sha256": _sha256(raw)})
     sources = []
     for relative in SOURCE_FILES:
-        raw = (source_root / relative).read_bytes()
+        path = source_root / relative
+        if path.is_symlink() or not path.is_file():
+            fail("source:" + relative)
+        raw = path.read_bytes()
         sources.append({"bytes": len(raw), "path": relative, "sha256": _sha256(raw)})
     return {
         "contentSetSha256": content_set_sha256(files),
         "contract": CONTRACT,
         "files": files,
         "generator": GENERATOR,
-        "publication": publication_manifest(base, email, license_service),
+        "publication": publication_manifest(base, email),
         "readiness": {
             "emailResponse": "NOT_EXECUTED",
             "publicReachability": "NOT_EXECUTED",
             "scope": "offline-static-content",
         },
-        "scope": {
-            "acquisitionModel": "zero-capability-acquisition-shell",
-            "companionPlatform": "macos", "companionSalesModel": "licensed-companion",
-            "currency": "CNY", "storefrontPlatform": "harmonyos",
-            "offerPrices": [
-                {"id": "supporter-6", "priceMinor": 2800},
-                {"id": "all-device-66", "priceMinor": 6800},
-            ],
-            "externalService": {"id": "custom-request-666", "priceMinor": 66600},
-            "productEdition": "standard",
-            "releasePath": "macos-source-to-harmonyos-sink",
-            "runtimeGrants": ["supporter", "all-device"],
-        },
+        "scope": dict(SCOPE),
         "sources": sources,
         "status": status,
     }
@@ -281,16 +261,19 @@ def _validate_page(relative: str, body: str, publication: dict[str, Any],
     expected_email = publication["supportEmail"]
     if parser.mailto != [expected_email]:
         fail(relative + ":mailto")
+    external = EXTERNAL_LINKS.get(relative, set())
     for reference in parser.references:
-        parsed = urlsplit(reference)
+        if not reference or "\\" in reference or reference.strip() != reference:
+            fail(relative + ":reference")
+        try:
+            parsed = urlsplit(reference)
+        except ValueError:
+            fail(relative + ":reference")
         if reference.startswith("#"):
             if reference[1:] not in parser.ids:
                 fail(relative + ":fragment-target")
             continue
-        expected_delete = publication["licenseServiceOrigin"] + "/account/delete"
-        if reference == expected_delete and relative == "account/delete/index.html":
-            continue
-        if reference in FOSS_PREVIEW_LINKS.get(relative, ()):
+        if reference in external:
             continue
         if parsed.scheme or parsed.netloc or reference.startswith(("/", "#")):
             fail(relative + ":external-reference")
@@ -301,26 +284,21 @@ def _validate_page(relative: str, body: str, publication: dict[str, Any],
             target = posixpath.join(target, "index.html")
         if target not in allowed:
             fail(relative + ":reference-closure")
+    if not external.issubset(parser.references):
+        fail(relative + ":release-links")
     page_text = " ".join(" ".join(parser.text_parts).split())
     for token in REQUIRED_TEXT[relative]:
         if token not in page_text:
             fail(relative + ":semantic:" + token)
-    for pattern in RETIRED_COPY:
-        if re.search(pattern, page_text, re.IGNORECASE):
-            fail(relative + ":retired-tier")
-    commercial_additions = unicodedata.normalize(
-        "NFKC", page_text.replace(COMMERCIAL_SENTENCE, "")
-    )
-    if CONTRADICTORY_COPY.search(commercial_additions):
-        fail(relative + ":commercial-contradiction")
+    if CONTRADICTORY_COPY.search(unicodedata.normalize("NFKC", page_text)):
+        fail(relative + ":contradictory-copy")
     if "无需登录" not in page_text or "跟踪脚本" not in page_text:
         fail(relative + ":public-no-tracking")
     if status == "OFFLINE_READY" and any(marker in body for marker in PLACEHOLDERS):
         fail(relative + ":placeholder")
 
 
-def validate_pack(pack: Path, require_offline_ready: bool = False,
-                  source_root: Path = ROOT) -> dict[str, Any]:
+def _check_layout(pack: Path) -> None:
     if pack.is_symlink() or not pack.is_dir():
         fail("pack-root")
     pack = pack.resolve()
@@ -340,10 +318,15 @@ def validate_pack(pack: Path, require_offline_ready: bool = False,
             fail("pack-special-file")
     if actual_files != expected_files or actual_dirs != expected_dirs:
         fail("pack-exact-set")
+
+
+def validate_pack(pack: Path, require_offline_ready: bool = False,
+                  source_root: Path = ROOT) -> dict[str, Any]:
+    _check_layout(pack)
     manifest = _load_json(pack / MANIFEST_NAME)
     _keys(manifest, {"contentSetSha256", "contract", "files", "generator", "publication",
                      "readiness", "scope", "sources", "status"}, "manifest")
-    if manifest["contract"] != CONTRACT or manifest["status"] not in {"TEMPLATE", "OFFLINE_READY"}:
+    if manifest["contract"] != CONTRACT or manifest["status"] not in ("TEMPLATE", "OFFLINE_READY"):
         fail("manifest:contract-status")
     status = manifest["status"]
     if manifest["generator"] != GENERATOR:
@@ -358,31 +341,15 @@ def validate_pack(pack: Path, require_offline_ready: bool = False,
         fail("readiness")
     if status == "TEMPLATE":
         if publication != publication_manifest(
-            BASE_PLACEHOLDER, EMAIL_PLACEHOLDER, LICENSE_PLACEHOLDER
+            BASE_PLACEHOLDER, EMAIL_PLACEHOLDER
         ):
             fail("publication:template")
     else:
         base = normalize_base_url(publication["baseUrl"])
         email = normalize_support_email(publication["supportEmail"])
-        license_service = normalize_license_origin(publication["licenseServiceOrigin"])
-        if publication != publication_manifest(base, email, license_service):
+        if publication != publication_manifest(base, email):
             fail("publication:ready")
-    scope = _keys(manifest["scope"], {"acquisitionModel", "companionPlatform",
-                  "companionSalesModel", "currency", "storefrontPlatform", "offerPrices",
-                  "externalService", "productEdition", "releasePath", "runtimeGrants"}, "scope")
-    expected_scope = {
-        "acquisitionModel": "zero-capability-acquisition-shell",
-        "companionPlatform": "macos", "companionSalesModel": "licensed-companion",
-        "currency": "CNY", "storefrontPlatform": "harmonyos",
-        "offerPrices": [
-            {"id": "supporter-6", "priceMinor": 2800},
-            {"id": "all-device-66", "priceMinor": 6800},
-        ],
-        "externalService": {"id": "custom-request-666", "priceMinor": 66600},
-        "productEdition": "standard", "releasePath": "macos-source-to-harmonyos-sink",
-        "runtimeGrants": ["supporter", "all-device"],
-    }
-    if scope != expected_scope:
+    if manifest["scope"] != SCOPE:
         fail("scope")
     actual_entries: list[dict[str, Any]] = []
     files = manifest["files"]
@@ -406,9 +373,6 @@ def validate_pack(pack: Path, require_offline_ready: bool = False,
         if status == "OFFLINE_READY":
             expected_body = expected_body.replace(BASE_PLACEHOLDER, publication["baseUrl"])
             expected_body = expected_body.replace(EMAIL_PLACEHOLDER, publication["supportEmail"])
-            expected_body = expected_body.replace(
-                LICENSE_PLACEHOLDER, publication["licenseServiceOrigin"]
-            )
         if body != expected_body:
             fail(relative + ":template-drift")
     if files != actual_entries:
@@ -438,11 +402,23 @@ def _write_manifest(path: Path, document: dict[str, Any]) -> None:
                     encoding="utf-8")
 
 
+def refresh_template() -> None:
+    """Refresh the tracked hashes only after the edited template passes checks."""
+    _check_layout(TEMPLATE_ROOT)
+    with tempfile.TemporaryDirectory(prefix=".site-review.", dir=TEMPLATE_ROOT.parent) as temp:
+        stage = Path(temp) / "template"
+        shutil.copytree(TEMPLATE_ROOT, stage, symlinks=True)
+        _check_layout(stage)
+        manifest = build_manifest("TEMPLATE", stage, None, None)
+        _write_manifest(stage / MANIFEST_NAME, manifest)
+        validate_pack(stage)
+        os.replace(stage / MANIFEST_NAME, TEMPLATE_ROOT / MANIFEST_NAME)
+
+
 def generate_pack(output: Path, base_url: str | None = None,
-                  support_email: str | None = None,
-                  license_origin: str | None = None) -> dict[str, Any]:
+                  support_email: str | None = None) -> dict[str, Any]:
     validate_pack(TEMPLATE_ROOT)
-    supplied = (base_url is not None, support_email is not None, license_origin is not None)
+    supplied = (base_url is not None, support_email is not None)
     partial = any(supplied) and not all(supplied)
     if partial:
         fail("publication-inputs-must-be-paired")
@@ -461,12 +437,11 @@ def generate_pack(output: Path, base_url: str | None = None,
             destination.parent.mkdir(parents=True, exist_ok=True)
             _raw, body = _read_text(TEMPLATE_ROOT / relative, "template:" + relative)
             if status == "OFFLINE_READY":
-                assert base_url is not None and support_email is not None and license_origin is not None
+                assert base_url is not None and support_email is not None
                 body = body.replace(BASE_PLACEHOLDER, normalize_base_url(base_url))
                 body = body.replace(EMAIL_PLACEHOLDER, normalize_support_email(support_email))
-                body = body.replace(LICENSE_PLACEHOLDER, normalize_license_origin(license_origin))
             destination.write_text(body, encoding="utf-8")
-        manifest = build_manifest(status, stage, base_url, support_email, license_origin)
+        manifest = build_manifest(status, stage, base_url, support_email)
         _write_manifest(stage / MANIFEST_NAME, manifest)
         validate_pack(stage, require_offline_ready=(status == "OFFLINE_READY"))
         os.replace(stage, target)

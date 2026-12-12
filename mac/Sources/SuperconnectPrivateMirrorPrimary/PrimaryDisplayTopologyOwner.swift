@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import SuperconnectProducer
 
-/// Process-scoped owner for exactly one paid topology mutation. Restore failure deliberately keeps
+/// Process-scoped owner for exactly one topology mutation. Restore failure deliberately keeps
 /// both lease and the latest retry token so disconnect cleanup or an explicit retry can repair it.
 public final class PrimaryDisplayTopologyOwner {
     public struct Lease: Hashable, Sendable { fileprivate let id: UUID }

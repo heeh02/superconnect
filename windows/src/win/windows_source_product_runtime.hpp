@@ -8,8 +8,7 @@
 
 namespace superconnect {
 
-/// Constructs the selected Windows product target's native Source composition. Standard consumes
-/// the verified all-device fact; the private G1 target consumes only its compile-time admission.
+/// Validate the selected executable profile and peer namespace before opening Source.
 [[nodiscard]] std::unique_ptr<WindowsSourceRuntime> make_windows_source_product_runtime(
     WindowsSourceRuntimeCallbacks callbacks
 );

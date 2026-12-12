@@ -34,11 +34,6 @@ import {
 } from '../presentation/ReceiverPresentationTypes';
 import type { ReceiverProgressSnapshot } from '../services/connection/ReceiverProgress';
 import { uiAbilityHostContext } from '../ui/UIAbilityHostContext';
-import { CommercialActivationController } from '../commercial/CommercialActivationController';
-import { HarmonyCommercialProductComposition } from '../commercial/CommercialProductComposition';
-import { ProductAccountPage } from '../ui/ProductAccountPage';
-import { CommercialAccessStage } from '../commercial/CommercialAccessState';
-import type { CommercialAccessSnapshot } from '../commercial/CommercialAccessState';
 import {
   receiverAspect,
   receiverCopy,
@@ -57,15 +52,6 @@ struct Index {
   @State private sourceStatus: SourceStatusSnapshot = { state: 'idle', detail: '' };
   @State private listening: boolean = false;
   @State private version: string = '正在读取版本';
-  @State private commercialAuthorized: boolean = false;
-  @State private commercialStage: CommercialAccessStage = CommercialAccessStage.Locked;
-  @State private commercialDetail: string = '需要先验证邮箱账户；验证码本身不会解锁投屏。';
-  @State private commercialAllDeviceAuthorized: boolean = false;
-  @State private commercialActivationAvailable: boolean = false;
-  @State private commercialDeletionAvailable: boolean = false;
-  @State private commercialDeletionInFlight: boolean = false;
-  private readonly commercialActivation: CommercialActivationController =
-    new CommercialActivationController();
   @State private presentation: ReceiverPresentationSnapshot = receiverPresentationInitialSnapshot();
   @State private receiverProgress: ReceiverProgressSnapshot | null = null;
   @State private displayMode: DisplayMode = DisplayMode.Windowed;
@@ -80,6 +66,7 @@ struct Index {
   @State private firstRunHints: boolean = false;
   @State private ballHidden: boolean = false;
   @State private inputDisabled: boolean = true;
+  @State private inputAvailable: boolean = false;
   @State private vWidth: number = 0;
   @State private vHeight: number = 0;
   @State private vCodec: string = '';
@@ -99,36 +86,16 @@ struct Index {
   private uiPrefs: preferences.Preferences | null = null;
   private receiverProgressLatest: ReceiverProgressSnapshot | null = null;
   private receiverProgressUiAtMs: number = 0;
-  private receiverStarted: boolean = false;
   private receiverTeardown: Promise<void> | null = null;
   private readonly port: number = 8888;
   aboutToAppear(): void {
     productVersion().then((version: string): void => { this.version = version; });
-    this.commercialActivation.onStateChanged = (snapshot: CommercialAccessSnapshot): void => {
-      this.commercialStage = snapshot.stage;
-      this.commercialDetail = snapshot.detail;
-      this.commercialAuthorized = snapshot.canCast;
-      this.commercialAllDeviceAuthorized = snapshot.allDeviceAuthorized;
-      this.commercialActivationAvailable = this.commercialActivation.activationAvailable();
-      this.commercialDeletionAvailable = this.commercialActivation.accountDeletionAvailable();
-      this.commercialDeletionInFlight = this.commercialActivation.accountDeletionInFlight();
-      if (snapshot.canCast) { this.startReceiverIfAuthorized(); }
-      else if (this.receiverStarted) { this.stopReceiver(); }
-    };
-    const ctx: common.UIAbilityContext | undefined = uiAbilityHostContext(
-      this.getUIContext().getHostContext());
-    if (ctx !== undefined) {
-      HarmonyCommercialProductComposition.configure(ctx, this.commercialActivation);
-    }
-    this.commercialActivationAvailable = this.commercialActivation.activationAvailable();
-    this.commercialDeletionAvailable = this.commercialActivation.accountDeletionAvailable();
-    this.commercialActivation.restoreCachedGrant();
+    this.prepareEnvironment();
   }
-  private startReceiverIfAuthorized(): void {
-    if (!this.commercialAuthorized || this.receiverStarted || this.receiverTeardown !== null) { return; }
-    this.receiverStarted = true;
+  private prepareEnvironment(): void {
+    if (this.env !== null || this.receiverTeardown !== null) { return; }
     const ctx: common.UIAbilityContext | undefined = uiAbilityHostContext(this.getUIContext().getHostContext());
-    if (ctx === undefined) { this.receiverStarted = false; this.appendLog('UIAbility host context unavailable'); return; }
+    if (ctx === undefined) { this.appendLog('UIAbility host context unavailable'); return; }
     this.windowCtl = new WindowController(ctx, (m: string): void => { this.appendLog(m); });
     this.windowCtl.start();
     try { this.uiPrefs = preferences.getPreferencesSync(ctx, { name: 'sc_ui' }); }
@@ -151,12 +118,15 @@ struct Index {
     const p: number = this.env.wireless.currentPort();
     if (p > 0) { this.listenPort = p; }
     mgr.onLog = (msg: string): void => { this.appendLog(msg); };
-    mgr.onLowLatency = (on: boolean): void => {   // paid pro-mode → local-ink overlay (更跟手)
+    mgr.onLowLatency = (on: boolean): void => {   // low-latency mode → local-ink overlay (更跟手)
       this.isLowLatency = on;
       if (!on) { this.inkModel.clear(); }
     };
     mgr.onPresentation = (snapshot: ReceiverPresentationSnapshot): void => {
+      if (this.manager !== mgr) { return; }
       this.presentation = snapshot;
+      this.inputAvailable = snapshot.generation > 0 && snapshot.showsVideo && mgr.canReturnInput();
+      if (!this.inputAvailable && !this.inputDisabled) { this.setInputDisabled(true); }
       if (this.page === 'preview' && !snapshot.showsVideo) { this.navigate('receiver'); }
       if (snapshot.generation <= 0 || (this.receiverProgressLatest !== null &&
           this.receiverProgressLatest.sessionGeneration !== snapshot.generation)) {
@@ -193,19 +163,17 @@ struct Index {
       (): boolean => this.isDrawingMode,
     );
   }
-  aboutToDisappear(): void {
-    this.commercialActivation.cancelActivation();
-  }
   private stopReceiver(): Promise<void> {
     if (this.receiverTeardown !== null) { return this.receiverTeardown; }
     const teardown: Promise<void> = this.env?.dispose() ?? Promise.resolve();
     this.manager = null;
+    this.inputAvailable = false;
+    this.inputDisabled = true;
     this.env = null;
-    this.receiverStarted = false;
     this.listening = false;
     this.receiverTeardown = teardown.then((): void => {
       this.receiverTeardown = null;
-      this.startReceiverIfAuthorized();
+      this.prepareEnvironment();
     });
     this.receiverTeardown.catch((): void => { this.appendLog('receiver teardown failed; restart blocked'); });
     return this.receiverTeardown;
@@ -217,7 +185,7 @@ struct Index {
   private enterFullscreen(): void {
     this.displayMode = DisplayMode.Fullscreen;
     this.windowCtl?.enterFullscreen();
-    this.manager?.setCaptureEnabled(!this.inputDisabled, 'fullscreen_enter');
+    this.manager?.setCaptureEnabled(this.inputAvailable && !this.inputDisabled, 'fullscreen_enter');
     try {
       if (this.uiPrefs !== null && (this.uiPrefs.getSync('seenFullscreenHints', false) as boolean) === false) {
         this.firstRunHints = true;
@@ -237,7 +205,9 @@ struct Index {
   }
 
   private exitFullscreen(): void {
+    this.inputDisabled = true;
     this.manager?.setCaptureEnabled(false, 'fullscreen_exit');
+    this.kbd?.reset();
     this.displayMode = DisplayMode.Windowed;
     this.windowCtl?.exitFullscreen();
   }
@@ -247,14 +217,7 @@ struct Index {
   }
 
   build() {
-    if (this.page === 'account') {
-      ProductAccountPage({ controller: this.commercialActivation, stage: this.commercialStage,
-        detail: this.commercialDetail, available: this.commercialActivationAvailable,
-        deletionAvailable: this.commercialDeletionAvailable, deleting: this.commercialDeletionInFlight,
-        onBack: (): void => { this.navigate('devices'); },
-        onDelete: (): void => { this.deleteCommercialAccount(); } })
-    } else {
-      Stack({ alignContent: Alignment.Center }) {
+    Stack({ alignContent: Alignment.Center }) {
       Column()
         .width('100%').height('100%')
         .backgroundColor(Theme.videoBackdrop)
@@ -292,7 +255,7 @@ struct Index {
           InkOverlay({ model: this.inkModel })
         }
 
-        if (this.inputDisabled) {
+        if (this.inputAvailable && this.inputDisabled) {
           PausedBanner({ surfaceW: this.surfaceW, onResume: () => { this.setInputDisabled(false); } })
         }
 
@@ -331,8 +294,7 @@ struct Index {
       }
 
       if (this.page !== 'preview') {
-        ProductHome({ page: this.page, authorized: this.commercialAuthorized,
-          allDeviceAuthorized: this.commercialAllDeviceAuthorized, environment: this.env,
+        ProductHome({ page: this.page, environment: this.env,
           sourceState: this.sourceStatus.state, sourceDetail: this.sourceStatus.detail, receiving: receiverStreaming(this.presentation),
           listening: this.listening, headline: receiverCopy(this.presentation).headline,
           wirelessOn: this.wirelessOn, address: this.wifiIp, port: this.listenPort,
@@ -369,13 +331,10 @@ struct Index {
           onForgetPeer: (peerId: string) => { this.forgetPeer(peerId); },
           isDrawingMode: $isDrawingMode,
           ballHidden: $ballHidden,
-          inputDisabled: this.inputDisabled,
+          inputDisabled: this.inputDisabled, inputAvailable: this.inputAvailable,
           showExitFullscreen: receiverFullscreen(this.presentation, this.displayMode),
-          accountDeletionAvailable: this.commercialDeletionAvailable,
-          accountDeletionInFlight: this.commercialDeletionInFlight,
           onToggleInput: (v: boolean) => { this.setInputDisabled(v); },
           onExitFullscreen: () => { this.exitFullscreen(); },
-          onDeleteAccount: () => { this.deleteCommercialAccount(); },
           onClose: () => { this.showPanel = false; this.refocusIme(); },   // panel buttons stole focus → give it back (#kbd-focus)
           panelWidth: receiverPageLayout(this.surfaceW, this.surfaceH,
             receiverAspect(this.vWidth, this.vHeight)).panelWidth,
@@ -404,10 +363,10 @@ struct Index {
     }
       .width('100%')
       .height('100%')
-    }
   }
 
   private setInputDisabled(v: boolean): void {
+    if (!v && (!this.inputAvailable || this.manager?.canReturnInput() !== true)) { return; }
     this.inputDisabled = v;
     this.manager?.setCaptureEnabled(!v && receiverFullscreen(this.presentation, this.displayMode),
       v ? 'pause' : 'resume');
@@ -430,9 +389,10 @@ struct Index {
   }
 
   private beginReceiving(): void {
-    if (!this.commercialAuthorized || this.listening || this.receiverTeardown !== null) { return; }
-    this.startReceiverIfAuthorized();
-    this.manager?.start();
+    if (this.listening || this.receiverTeardown !== null) { return; }
+    this.prepareEnvironment();
+    if (this.manager === null) { return; }
+    this.manager.start();
     this.listening = true;
   }
 
@@ -442,11 +402,6 @@ struct Index {
     this.exitFullscreen();
     this.sourceStatus = { state: 'idle', detail: '' }; this.presentation = receiverPresentationInitialSnapshot();
     await this.stopReceiver();
-  }
-
-  private async deleteCommercialAccount(): Promise<void> {
-    const deleted: boolean = await this.commercialActivation.deleteAccount();
-    if (!deleted) { this.appendLog(this.commercialActivation.state().detail); }
   }
 
   private setWireless(v: boolean): void {

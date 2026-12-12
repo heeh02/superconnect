@@ -1,7 +1,7 @@
 # Device acceptance runbook
 
 Begin with a fixed source SHA and the intended artifact. Distinguish developer installation from
-a final signed/Store build. A successful debug install does not establish paid release acceptance.
+a final signed/Store build. A successful debug install does not establish formal release acceptance.
 
 1. Identify the actual platform, OS/API level, architecture and device type. Android uses ADB;
    HarmonyOS uses the appropriate HDC. Do not assume that a Huawei device accepts an APK.
@@ -12,10 +12,10 @@ a final signed/Store build. A successful debug install does not establish paid r
    Do not silently downgrade or uninstall another user's build.
 5. Obtain normal OS capture/local-network/input consent for the actual installed app identity.
    Do not bypass system security settings to make a release appear usable.
-6. Verify account/grant state, discovery, explicit trust, first frame, continued presentation,
+6. Verify discovery, explicit trust, first frame, continued presentation,
    input where supported, preview/fullscreen, interruption/recovery and clean stop.
 7. Record observations in private evidence storage; hash device identifiers and retain exact logs.
-   Final acceptance additionally checks purchase/restore/refund/revocation and install/upgrade.
+   Final acceptance additionally checks installation, permission revocation and upgrades.
 
 Harmony developer automation is available through `tools/build-harmony-device-debug.py` and
 `tools/install-harmony-device-debug.py`; inspect their current `--help` and required external

@@ -16,7 +16,6 @@ WindowsSourceRuntime::WindowsSourceRuntime(WindowsSourceRuntimeConfig config)
       nextStreamEpoch_(config_.videoConfig.streamEpoch == 0
                            ? 1
                            : config_.videoConfig.streamEpoch) {
-    if (!config_.allDeviceAuthorized) config_.allDeviceAuthorized = [] { return false; };
     install_default_effects();
     publish_snapshot();
     worker_ = std::jthread([this](std::stop_token token) { worker_loop(token); });
@@ -38,9 +37,11 @@ bool WindowsSourceRuntime::share(
     if (!receiverStopped || !valid_intent(intent)) return false;
     {
         std::scoped_lock lock(snapshotMutex_);
+        if (snapshot_.sourceStartQueued || snapshot_.state != WindowsSourceRuntimeState::idle) {
+            return false;
+        }
         snapshot_.sourceStartQueued = true;
     }
-    publish_snapshot();
     Event event;
     event.type = EventType::share;
     event.intent = intent;
@@ -50,7 +51,6 @@ bool WindowsSourceRuntime::share(
         std::scoped_lock lock(snapshotMutex_);
         snapshot_.sourceStartQueued = false;
     }
-    publish_snapshot();
     return false;
 }
 
@@ -232,7 +232,7 @@ void WindowsSourceRuntime::dispatch(Event event) {
     case EventType::sessionKeyframe:
         if (event.generation == 0 || event.generation != activeGeneration_) break;
         if (stopInFlight_) break;
-        if (!encoderStarted_ || !authorized() || !effects_.requestKeyframe
+        if (!encoderStarted_ || !effects_.requestKeyframe
             || !effects_.requestKeyframe()) {
             begin_stop(StopMode::terminal);
         }

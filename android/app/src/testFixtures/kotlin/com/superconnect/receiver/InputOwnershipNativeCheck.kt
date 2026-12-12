@@ -6,7 +6,7 @@ private fun activate(
     states: MutableList<InputOwnershipState>,
     resetAvailable: Boolean = true,
 ): InputOwnershipRuntime = InputOwnershipRuntime(
-    sendRemoteReset = { reason -> resets += reason; resetAvailable },
+    sendRemoteReset = { owner, reason -> check(owner == generation); resets += reason; resetAvailable },
     onStateChanged = { _, state -> states += state },
 ).also {
     it.begin(generation)
@@ -17,7 +17,9 @@ private fun escapeIsLocalOnly() {
     val resets = mutableListOf<String>()
     val states = mutableListOf<InputOwnershipState>()
     activate(7, resets, states).use { ownership ->
-        check(ownership.routeInput(InputOwnershipKind.Key))
+        check(!ownership.routeInput(InputOwnershipKind.Key, 6))
+        check(ownership.owns(7) && !ownership.owns(6))
+        check(ownership.routeInput(InputOwnershipKind.Key, 7))
         ownership.escapeGesture("right_alt")
         check(ownership.snapshot() == InputOwnershipSnapshot(InputOwnershipState.Local, 0))
         check(!ownership.routeInput(InputOwnershipKind.Key))

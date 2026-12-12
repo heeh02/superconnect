@@ -67,11 +67,11 @@ if rg -n 'MacReceiverMediaRuntime' "$ROOT/mac/Sources/superconnect-app"; then
 fi
 
 grep -Fq 'MacReceiverMediaRuntime.self' "$PRIVATE/CompositionMarker.swift" || {
-    printf 'mac_private_receiver_media_vip_marker_missing\n' >&2
+    printf 'mac_private_receiver_media_marker_missing\n' >&2
     exit 1
 }
 grep -Fq 'MacPrivateReceiverRecoveryCoordinator.self' "$PRIVATE/CompositionMarker.swift" || {
-    printf 'mac_private_receiver_recovery_vip_marker_missing\n' >&2
+    printf 'mac_private_receiver_recovery_marker_missing\n' >&2
     exit 1
 }
 for fact in beginReliableRecovery requestKeyframe handleRecoverableFailure; do

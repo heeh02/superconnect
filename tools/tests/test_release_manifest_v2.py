@@ -48,14 +48,6 @@ class ReleaseManifestV2Tests(unittest.TestCase):
                 "version": "1.0.0",
                 "build": "1",
             },
-            "commercial": {
-                "edition": "standard",
-                "storefront": "appgallery",
-                "salesModel": "paid-download",
-                "currency": "CNY",
-                "priceMinor": 600,
-                "listingId": "superconnect-cn-standard",
-            },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
                 "coreAbi": 1,
@@ -121,17 +113,14 @@ class ReleaseManifestV2Tests(unittest.TestCase):
             create_manifest(self.draft_path, self.manifest_path)
         self.assertEqual(code, raised.exception.code)
 
-    def test_schema_and_manifest_fix_one_paid_standard_product(self):
+    def test_schema_and_manifest_fix_one_standard_product(self):
         schema = json.loads(
             (ROOT / "qa/contracts/release-manifest-v2.schema.json").read_text(encoding="utf-8")
         )
-        self.assertEqual("Superconnect paid standard release manifest v2", schema["title"])
-        self.assertIn("app-store", schema["properties"]["commercial"]["properties"]
-                      ["storefront"]["enum"])
+        self.assertEqual("Superconnect Standard release manifest v2", schema["title"])
         self.assertIn("ipados", schema["$defs"]["artifact"]["properties"]["platform"]["enum"])
         manifest = self.create()
         self.assertEqual(2, manifest["contract"]["version"])
-        self.assertEqual(600, manifest["commercial"]["priceMinor"])
         self.assertEqual(["standard", "standard"], [a["edition"] for a in manifest["artifacts"]])
         self.assertEqual(
             hashlib.sha256(self.manifest_path.read_bytes()).hexdigest(),
@@ -147,35 +136,27 @@ class ReleaseManifestV2Tests(unittest.TestCase):
 
     def test_app_store_manifest_accepts_only_ipados_standard_receiver(self):
         draft = copy.deepcopy(self.draft)
-        draft["commercial"]["storefront"] = "app-store"
-        draft["commercial"]["listingId"] = "superconnect-ipados-cn"
         draft["artifacts"][1] = self.artifact(
             "ipad-standard", "ipados", "com.superconnect.ipad", ["receiver"]
         )
         manifest = self.create(draft)
-        self.assertEqual("app-store", manifest["commercial"]["storefront"])
         self.assertEqual(["ipados", "macos"], [item["platform"] for item in manifest["artifacts"]])
 
-        wrong_store = copy.deepcopy(draft)
-        wrong_store["commercial"]["storefront"] = "appgallery"
-        self.assert_rejected(wrong_store, "storefront-platform")
-
-    def test_appgallery_requires_exactly_one_paid_receiver_platform(self):
-        both_paid_platforms = copy.deepcopy(self.draft)
-        both_paid_platforms["artifacts"].append(
+    def test_appgallery_requires_exactly_one_receiver_platform(self):
+        both_platforms = copy.deepcopy(self.draft)
+        both_platforms["artifacts"].append(
             self.artifact(
                 "android-standard", "android", "com.superconnect.android", ["receiver"]
             )
         )
-        self.assert_rejected(both_paid_platforms, "storefront-platform")
+        self.assert_rejected(both_platforms, "storefront-platform")
 
-    def test_appgallery_accepts_android_as_the_single_paid_receiver_platform(self):
+    def test_appgallery_accepts_android_as_the_single_receiver_platform(self):
         draft = copy.deepcopy(self.draft)
         draft["artifacts"][1] = self.artifact(
             "android-standard", "android", "com.superconnect.android", ["receiver"]
         )
         manifest = self.create(draft)
-        self.assertEqual("appgallery", manifest["commercial"]["storefront"])
         self.assertEqual(
             ["android", "macos"], [item["platform"] for item in manifest["artifacts"]]
         )
@@ -188,15 +169,7 @@ class ReleaseManifestV2Tests(unittest.TestCase):
         marker["artifacts"][1]["productMarkers"] = ["sc_harmony_vip_composition_v1"]
         self.assert_rejected(marker, "product-marker")
 
-    def test_price_storefront_and_encrypted_record_contract_are_fixed(self):
-        for field, value, code in (
-            ("priceMinor", 500, "commercial"),
-            ("salesModel", "iap", "commercial"),
-            ("storefront", "local", "commercial"),
-        ):
-            draft = copy.deepcopy(self.draft)
-            draft["commercial"][field] = value
-            self.assert_rejected(draft, code)
+    def test_encrypted_record_contract_is_fixed(self):
         no_record = copy.deepcopy(self.draft)
         del no_record["compatibility"]["protocol"]["record"]
         self.assert_rejected(no_record, "missing-field")

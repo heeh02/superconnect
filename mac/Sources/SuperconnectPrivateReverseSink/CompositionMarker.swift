@@ -47,7 +47,7 @@ public func macPrivateReverseSinkCompositionMarker() -> UInt32 {
     }
 }
 
-/// Physical Standard all-device proof for the fixed mirror/windowed/view-only/reliable/direct contract.
+/// Physical Standard proof for the fixed mirror/windowed/view-only/reliable/direct contract.
 @_cdecl("sc_mac_private_view_only_receiver_contract_marker")
 @inline(never)
 public func macPrivateViewOnlyReceiverContractMarker() -> UInt32 {
@@ -81,7 +81,7 @@ public func macPrivateResponderAuthStoreCompositionMarker() -> UInt32 {
     }
 }
 
-/// Physical product proof for the paid, post-ready typed media CONTROL seam.
+/// Physical product proof for the post-ready typed media CONTROL seam.
 @_cdecl("sc_mac_private_receiver_media_control_marker")
 @inline(never)
 public func macPrivateReceiverMediaControlMarker() -> UInt32 {
@@ -117,7 +117,7 @@ public func macPrivateResponderSessionDriverCompositionMarker() -> UInt32 {
     }
 }
 
-/// Physical product proof for the paid owner-scoped Rust wire ingress.
+/// Physical product proof for the owner-scoped Rust wire ingress.
 @_cdecl("sc_mac_private_receiver_wire_ingress_marker")
 @inline(never)
 public func macPrivateReceiverWireIngressMarker() -> UInt32 {
@@ -126,7 +126,7 @@ public func macPrivateReceiverWireIngressMarker() -> UInt32 {
     }
 }
 
-/// Physical product proof for the paid typed responder Session control codec/driver seam.
+/// Physical product proof for the typed responder Session control codec/driver seam.
 @_cdecl("sc_mac_private_session_control_wire_marker")
 @inline(never)
 public func macPrivateSessionControlWireMarker() -> UInt32 {

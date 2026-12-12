@@ -1,32 +1,19 @@
-# Releasing the one Superconnect Standard product family
+# Superconnect distribution
 
-This procedure governs Standard paid releases. The 2026-09-23 FOSS-P1 exception in PROPOSAL governs
-one free open-source compatibility preview; its source/export, security, signing and device checks
-remain mandatory, while paid-provider/Store admission is not its prerequisite. No internal-root
-binary or relabelled old release is permitted. Every paid Store artifact belongs to
-the same `standard` family and starts with no casting access. CNY 28.00 purchases issue the
-`supporter` grant; CNY 68.00 purchases issue the inheriting `all-device` grant. CNY 666.00 is a
-separate requirement-review service and never a release entitlement. The matching Mac sender is a
-signed companion, not another paid or free edition.
+## Development previews
 
-Pricing amendment 2026-09-10: Paddle is the selected direct-payment provider, with new CNY 28/68
-offers and the unchanged separate CNY 666 service. Alipay/WeChat are deferred. Machine contracts,
-Store/provider price IDs and validators must be migrated by the payment owner before new-price
-release admission. This procedure states the new target, not that those changes have executed;
-old real receipts/price observations and valid purchase restoration must remain intact.
-Direction amendment 2026-09-14: release claims and actual grant projection must also match
-[MONETIZATION section 2](MONETIZATION.md#2-三个档位的真实边界). A correct 28/68 price or signed
-token alone does not prove the desktop-to-mobile restriction or four-platform interoperability.
+A reviewed preview may publish a Standard Windows x64 portable ZIP and an Android arm64
+debug APK. Tag one clean public source revision, build the default apps, inspect their
+contents, run the source and native test suites, and provide SHA-256 checksums. Record
+the lack of an Authenticode signature and the Android debug signature. Mark the GitHub
+release as a prerelease and retain the previous stable channel. Exclude debug symbols,
+operational data, signing keys, private development variants and root packages.
 
-The checked-in release-manifest v2 fixtures still encode the retired single-CNY-6 paid-download
-model. They remain useful negative migration fixtures but **cannot create a current signed
-candidate**. Production binders use v3: the fail-closed validator binds the commercial contract,
-exact one-time Store product, platform inspection receipt, target Core ABI identities and
-SC-SECURE-CONNECTION-v1. Release remains blocked until the exact Store price point is verified; the
-validator deliberately refuses a real manifest while the machine authority says
-`pricePointStatus=UNVERIFIED`. A `VERIFIED` status is also insufficient by itself: the authority
-must carry separate nonzero ¥28 and ¥68 observation SHA-256 values, and each v3 release manifest
-binds the digest for its exact grant.
+## Stable releases
+
+Use signed, inspected artifacts, independently reviewed device evidence and explicit
+channel approval. Never use a debug package, a preview checksum or a host-only fixture
+as a substitute for formal release evidence.
 
 ## Local-only gate execution
 
@@ -72,18 +59,15 @@ A complete source revision may produce the following immutable Standard release 
 - one release-signed Android APK, package `com.superconnect.receiver`;
 - one App Store Connect iPadOS IPA, bundle `com.superconnect.ipad`;
 - one signed Windows MSIX containing the inspected Standard `superconnect.exe`;
-- `edition=standard`, commercial contract identity, exact Store product ID and either the verified
-  `supporter` or `all-device` grant in every storefront release object;
+- `edition=standard` in each application artifact, with no alternate product required,
 - the exact signer fingerprints, content hashes, source commit, product version, platform-native
   build and release-set `releaseBuild`, product markers,
   capabilities, Core ABI and `SC-AUTH-v1` / `SC-RECORD-v1` compatibility.
 
 The `superconnect.release-manifest` v3 contract is the immutable compatibility receipt for
-one storefront artifact, its exact purchased grant and the exact Mac companion. `appgallery`
-accepts Android or HarmonyOS, `app-store` accepts iPadOS and `microsoft-store` accepts Windows; a
-manifest cannot relabel platforms, Stores or a ¥28 receipt as ¥68. Each Store flight ID,
-Store-returned artifact identity, product ID, signer and device evidence must be archived before the
-storefront can be marked ready.
+one inspected receiver artifact and its notarized Mac companion. Each binder verifies the
+target platform, roles and signed artifacts. Archive the Store flight identity, exact
+delivered bytes, signer and on-device results before claiming availability.
 
 An unsigned/debug HAP, ad-hoc/self-signed Mac app, dirty build, host test, locally edited manifest,
 or source-only composition check is not a release artifact.
@@ -91,26 +75,11 @@ or source-only composition check is not a release artifact.
 ## 1. Prepare a clean source revision
 
 All release binders require a clean worktree, including untracked files. Commit the reviewed source
-and tag the intended revision only after all gates pass. The following shows the required v3
-commercial identity; remaining v2 binders must reject it until their migration is complete:
+and use the corresponding version, build and full revision in a v3 draft like this one.
 
 ```json
 {
   "artifacts": [],
-  "commercial": {
-    "currency": "CNY",
-    "edition": "standard",
-    "contractId": "SC-COMMERCIAL-OFFERINGS-v1",
-    "grant": "supporter",
-    "listingId": "STOREFRONT_LISTING_ID",
-    "offerId": "CURRENT_SUPPORTER_OFFER_ID",
-    "platform": "harmonyos",
-    "priceMinor": 2800,
-    "priceObservationSha256": "STORE_PRICE_OBSERVATION_SHA256",
-    "productId": "PROVIDER_CONFIRMED_SUPPORTER_PRODUCT_ID",
-    "salesModel": "one-time-digital-grant",
-    "storefront": "appgallery"
-  },
   "compatibility": {
     "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
     "coreAbi": 1,
@@ -133,12 +102,7 @@ commercial identity; remaining v2 binders must reject it until their migration i
 }
 ```
 
-Use `appgallery`, `app-store` or `microsoft-store` for the listing being bound. `all-device` uses
-`priceMinor=6800` and its own provider-confirmed product ID. The placeholder IDs above must be
-resolved from the migrated machine contract, not invented or renamed by price alone; the sample
-is not an executable release draft until then. Version/build must match
-`mac/app/product-identities.conf` and the selected artifact. Price and listing identity are release
-metadata; they never enter the Rust core or wire protocol.
+The version and native build must match `mac/app/product-identities.conf` and the selected artifact.
 
 ## 2. Build, sign, notarize, and bind the Mac companion
 
@@ -176,17 +140,14 @@ python3 tools/mac_release_manifest_v3.py \
   --output /private/release-set/mac-standard-base-v3.json
 ```
 
-The v3 Mac binder requires a clean matching HEAD, a verified exact Store price point in the selected
-commercial draft, exact Standard plist/capabilities, canonical Rust and
+The v3 Mac binder requires a clean matching HEAD, exact Standard plist/capabilities, canonical Rust and
 record ABIs, a Developer ID signature, pinned certificate, Gatekeeper acceptance and a stapled
 notarization ticket. It copies the app to
 `artifacts/macos/superconnect-standard-<tree-sha256>.app`, re-runs every check on that copy, and
 publishes both a canonical content-addressed inspection receipt and the base atomically without
-replacement. It cannot consume or emit Free/VIP or subscription metadata. The HarmonyOS, Android,
-Windows and iPadOS v3 binders below consume this exact Mac base; each Store platform uses a separate
-commercial draft and release set.
+replacement. Each platform binder consumes the same reviewed Mac base in its own release set.
 
-## 3. Build and bind the HarmonyOS paid product
+## 3. Build and bind the HarmonyOS product
 
 Keep all secrets outside Git. The private signing directory must contain the release `.p12`, public
 certificate and the bundle-bound AppGallery release `.p7b` profile. Build exactly the `default`
@@ -237,7 +198,7 @@ re-opens the content-addressed artifact, creates a canonical inspection receipt,
 OHOS full Core ABI identity and re-verifies the entire release set before create-only publication of
 the final v3 manifest.
 
-## 4. Build the Android AppGallery paid artifact
+## 4. Build the Android AppGallery artifact
 
 Use the checked-in Gradle 8.9 wrapper with strict dependency verification. Provision the stable
 release key (or a separately registered upload key when Huawei App Signing owns the distribution
@@ -297,7 +258,6 @@ for the formal build; a simulator or macOS archive is rejected. Copy
 SC_IPADOS_CORE_ARCHIVE=/private/ipados/libsuperconnect_core.a \
 SC_IPADOS_CORE_RECEIPT=/private/ipados/core-ffi-receipt-v1.json \
 SC_IPADOS_CORE_ABI_MANIFEST=/private/ipados/core-abi-manifest-v1.json \
-SC_IPADOS_COMMERCIAL_ARCHIVE=/private/ipados/libsuperconnect_commercial.a \
 SC_IPADOS_DEVELOPMENT_TEAM=APPLE_TEAM_ID \
 SC_IPADOS_EXPECTED_TEAM_ID=APPLE_TEAM_ID \
 SC_IPADOS_EXPECTED_CERT_SHA256=APPLE_DISTRIBUTION_CERT_SHA256 \
@@ -346,21 +306,17 @@ the native iPadOS build and release-set build as separate fields.
 
 ## 6. Build the direct Windows artifact; keep Microsoft Store optional
 
-The first Windows paid release follows the commercial authority's
-`trusted-signed-direct-download` route. It requires a production Authenticode-signed installer, an
-approved direct-checkout provider, SC-EMAIL-ACTIVATION-v1 account proof, server-side payment
-verification, device proof and a separately signed grant. Email verification alone never unlocks
-casting. Its signed evidence uses two owned hosts: Windows runs the official reinspection and
+Use a trusted Authenticode-signed Windows installer for stable direct distribution.
+A signed Store release uses two hosts. Windows runs the official reinspection and
 `windows/create-host-reinspection-attestation.ps1` signs the exact source, release manifest, MSIX,
 native inspection receipt, signer and inspector digest with an enrolled host Ed25519 key. The Mac
 gate separately reinspects the notarized companion and accepts the Windows result only after
 checking that attestation against `qa/gates/trust/windows-hosts-v1.json`. Until a host key is
-enrolled and the production provider, trusted signing certificate and Windows-device evidence
-exist, direct Windows release remains `BLOCKED`.
+enrolled and signing and device evidence are verified, stable release remains blocked.
 
 The Microsoft Store/MSIX flow below is retained as an optional post-launch distribution path. Its
 unverified listing, product IDs and Partner Center evidence do not block the direct Windows launch,
-and must not be used as evidence that the direct checkout path executed.
+and cannot establish direct installation or update success.
 
 Reserve the Partner Center identity, sign the physical Standard EXE, retain its trusted link map and
 run `windows/build-store-msix.ps1` with the matching certificate subject, SHA-1 thumbprint and pinned
@@ -413,7 +369,7 @@ git diff --check
 
 Run `tools/gate-platform-products.sh --full` on a machine with DevEco when the complete local gate is
 required. Passing these gates proves source and artifact composition; it does not prove device UX,
-latency, presentation, store installation, or store payment.
+latency, presentation or store installation.
 
 ## 8. Exact signed-device acceptance
 
@@ -421,7 +377,7 @@ Install each exact signed artifact or Store-returned build on the advertised sen
 Record device identifiers as hashes rather than plaintext serials. The immutable artifacts must
 pass:
 
-- clean install, paid-store install, upgrade, uninstall/reinstall and first launch;
+- clean install, store install, upgrade, uninstall/reinstall and first launch,
 - USB discovery, home/office Wi-Fi discovery, manual-address fallback and reconnect;
 - first pairing, reject, timeout, wrong secret, revoked peer and disconnect reset;
 - extend, mirror and primary-display requests that the final OS/device accepts;
@@ -470,74 +426,15 @@ This review is an authority over the submitted evidence, not an automatic camera
 oracle. The reviewer must independently inspect the raw physical-device capture, recovery/fault
 injection, Store API export and observer execution claimed by that bundle. Hashing a video and an
 observer output does not prove the output was extracted from those frames; a signed review cannot
-create a recovery or purchase fact that the dossier never recorded. The Harmony optical review is a
+create a recovery or device fact that the dossier never recorded. The Harmony optical review is a
 separate presentation-specific signature and is included as ordinary signed input to this full
 bundle review; neither signature substitutes for the other.
 
-## 9. Paid Store launch
+## 9. Store acceptance
 
-Prepare the first Mac-to-Harmony submission inputs through
-`release/submission/mac-harmony/README.md`. Its three lane checkers can produce only `TEMPLATE`,
-`BLOCKED` or narrowly scoped `OFFLINE_READY`; they deliberately reject global `READY` and do not
-alter the storefront contract. Keep signed artifacts, provider receipts, raw captures and account
-exports in the private evidence directory, never beside the committed templates.
-
-Create the four listings recorded by `qa/storefronts/commercial-v2.json` and configure two distinct
-one-time products: CNY 28.00 Supporter and CNY 68.00 all-device. They are neither monthly/yearly
-periods nor aliases for one subscription. Record each Store-returned product ID and the immutable
-price-observation export separately. Upload the exact verified artifact, privacy policy, support
-contact, permission explanations, screenshots, descriptions and reviewer notes. Complete each
-store's applicable real-name, merchant, filing, agreement and software-copyright prerequisites.
-
-Submit first to internal/open testing. For each grant, a test account must independently complete
-purchase, restore, refund/revoke, install, launch and upgrade without a local entitlement bypass.
-Any artifact-byte change requires a new build number, receipt/manifest, signed-device acceptance set
-and store upload. Production rollout for a platform is allowed only after those facts are archived
-together with the signer fingerprints and listing receipt. Cross-store purchase restoration is not
-supported.
-
-Do not mark a listing or the Mac companion `submissionReady` by merely deleting its pending items.
-When the Supporter evidence is complete, set `supporterEvidenceDossier` to its relative v3 JSON
-path. Set `allDeviceEvidenceDossier` only after the inherited all-device offer has its own complete
-transaction and direction evidence. Windows additionally requires `packageId`, `publisherId` and
-`storePackageId`. Run the policy gate with the private evidence directory:
-
-```bash
-python3 tools/check-standard-storefronts.py \
-  --evidence-root /private/superconnect-store-evidence --require-ready
-```
-
-The dossier contract is `superconnect.storefront-evidence.v3`. ¥28 and ¥68 use separate identities,
-price-observation hashes and release manifests. Each dossier contains typed receipts for every
-platform-specific category, the exact grant-specific release manifest and the Store-returned
-artifact. Purchase, restore, refund, revoke, install and upgrade are six independent transactions
-with their own operation, start/completion time, PASS result and authority attestation; one cannot
-stand in for another. Every receipt binds the source SHA, release-manifest hash, Store artifact,
-signer, package/listing identity, version/build and immutable raw logs. The two grant dossiers must
-bind the same target artifact and the same signed Mac companion even though their commercial
-manifests and price observations are intentionally different.
-
-The Mac companion's separate `evidenceDossier` uses
-`superconnect.mac-companion-evidence.v1`. It is accepted only after at least one Store grant dossier
-has validated a release-manifest v3 containing that exact Mac artifact. Its six typed receipts bind
-the Developer ID application certificate, notarization profile, production commercial trust
-anchor, signed-grant cache/restore, signed-device acceptance and public download/update channel to
-the same source SHA, release-manifest hash, artifact hash, signer, version and build. Deleting the
-companion's pending items without this byte-bound dossier remains fail closed.
-
-`--require-ready` means Store listings plus the licensed Mac companion; the out-of-band ¥666
-requirement-review service cannot block a Store artifact submission or become a runtime grant. Its
-separate launch gate is `--require-service-ready`. The typed contract
-`superconnect.requirement-review-service-evidence.v1` requires owner-approved terms,
-refund/cancellation, privacy/retention and intake workflow receipts from an independent reviewer,
-plus public checkout/support ownership from an independent collector or reviewer. All receipts bind
-the same canonical identity: CNY 66600, one-time feasibility review, separate service channel and
-`runtimeGrant=null`. The validator is implemented; readiness remains blocked until the public URLs
-and real external dossier exist.
-
-The checker rejects absolute paths, parent traversal, symlinks, empty or changed files, duplicate or
-missing categories, authority/category mismatches and cross-artifact identity drift. These typed JSON
-attestations provide semantic and byte binding; they are not by themselves a cryptographic Store
-trust root. Retain the original Store API export or independently signed review material in the
-private dossier, keep signing keys, account exports and device receipts outside Git, and check in
-only the audited readiness state.
+The `store-all` stage requires the signed releases, physical-device checks and a reviewed
+bundle with matching release manifests. Include nonempty, distinct records named
+`store-acceptance-<platform>`, `store-install-<platform>` and `store-upgrade-<platform>`
+for each platform. Bind every record to the corresponding submitted artifact, platform,
+build and listing. A developer-generated log does not establish store acceptance.
+Keep raw evidence private and bind independent review to the exact bundle.

@@ -1,4 +1,4 @@
-export enum AuthVerdict { Exempt, Refuse, Steady, Enroll }
+export enum AuthVerdict { Refuse = 1, Steady, Enroll }
 
 export interface AuthDecision {
   verdict: AuthVerdict;

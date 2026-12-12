@@ -17,12 +17,6 @@ set(SUPERCONNECT_CORE_ARCHIVE
     "${SUPERCONNECT_CORE_OUTPUT_ROOT}/${SUPERCONNECT_CORE_TARGET}/${SUPERCONNECT_CORE_PROFILE}/libsuperconnect_core.a")
 set(SUPERCONNECT_CORE_BUILD_SCRIPT
     "${SUPERCONNECT_REPOSITORY_ROOT}/tools/build-core-ffi.sh")
-set(SUPERCONNECT_COMMERCIAL_OUTPUT_ROOT
-    "${SUPERCONNECT_REPOSITORY_ROOT}/.build/commercial-ffi")
-set(SUPERCONNECT_COMMERCIAL_ARCHIVE
-    "${SUPERCONNECT_COMMERCIAL_OUTPUT_ROOT}/${SUPERCONNECT_CORE_TARGET}/${SUPERCONNECT_CORE_PROFILE}/libsuperconnect_commercial.a")
-set(SUPERCONNECT_COMMERCIAL_BUILD_SCRIPT
-    "${SUPERCONNECT_REPOSITORY_ROOT}/tools/build-commercial-ffi.sh")
 set(SUPERCONNECT_CORE_ARCHIVE_MODE "build" CACHE STRING
     "Canonical Core source mode: build or verified-prebuilt")
 set_property(CACHE SUPERCONNECT_CORE_ARCHIVE_MODE PROPERTY STRINGS
@@ -48,25 +42,6 @@ if(SUPERCONNECT_CORE_ARCHIVE_MODE STREQUAL "build")
     )
     add_custom_target(superconnect_core_ohos_archive
         DEPENDS "${SUPERCONNECT_CORE_ARCHIVE}")
-    file(GLOB_RECURSE SUPERCONNECT_COMMERCIAL_RUST_SOURCES
-        "${SUPERCONNECT_REPOSITORY_ROOT}/commercial/rust/src/*.rs")
-    add_custom_command(
-        OUTPUT "${SUPERCONNECT_COMMERCIAL_ARCHIVE}"
-        COMMAND "${CMAKE_COMMAND}" -E env
-            "SC_COMMERCIAL_FFI_OUTPUT_ROOT=${SUPERCONNECT_COMMERCIAL_OUTPUT_ROOT}"
-            zsh "${SUPERCONNECT_COMMERCIAL_BUILD_SCRIPT}"
-            --target "${SUPERCONNECT_CORE_TARGET}"
-            --profile "${SUPERCONNECT_CORE_PROFILE}"
-        DEPENDS
-            "${SUPERCONNECT_COMMERCIAL_BUILD_SCRIPT}"
-            "${SUPERCONNECT_REPOSITORY_ROOT}/commercial/rust/Cargo.toml"
-            "${SUPERCONNECT_REPOSITORY_ROOT}/commercial/rust/Cargo.lock"
-            ${SUPERCONNECT_COMMERCIAL_RUST_SOURCES}
-        COMMENT "Building commercial grant verifier for HarmonyOS"
-        VERBATIM
-    )
-    add_custom_target(superconnect_commercial_ohos_archive
-        DEPENDS "${SUPERCONNECT_COMMERCIAL_ARCHIVE}")
 elseif(SUPERCONNECT_CORE_ARCHIVE_MODE STREQUAL "verified-prebuilt")
     set(SUPERCONNECT_CORE_ABI_MANIFEST
         "${SUPERCONNECT_CORE_OUTPUT_ROOT}/${SUPERCONNECT_CORE_TARGET}/${SUPERCONNECT_CORE_PROFILE}/core-abi-manifest-v1.json")
@@ -90,10 +65,6 @@ elseif(SUPERCONNECT_CORE_ARCHIVE_MODE STREQUAL "verified-prebuilt")
         message(FATAL_ERROR "canonical prebuilt Core receipt verification failed")
     endif()
     add_custom_target(superconnect_core_ohos_archive)
-    if(NOT EXISTS "${SUPERCONNECT_COMMERCIAL_ARCHIVE}")
-        message(FATAL_ERROR "commercial verifier prebuilt archive missing")
-    endif()
-    add_custom_target(superconnect_commercial_ohos_archive)
 else()
     message(FATAL_ERROR
         "SUPERCONNECT_CORE_ARCHIVE_MODE must be build or verified-prebuilt")
@@ -103,14 +74,8 @@ set_target_properties(superconnect_core_ffi PROPERTIES
     IMPORTED_LOCATION "${SUPERCONNECT_CORE_ARCHIVE}"
     INTERFACE_INCLUDE_DIRECTORIES "${SUPERCONNECT_REPOSITORY_ROOT}/core/include"
 )
-add_library(superconnect_commercial_ffi STATIC IMPORTED GLOBAL)
-set_target_properties(superconnect_commercial_ffi PROPERTIES
-    IMPORTED_LOCATION "${SUPERCONNECT_COMMERCIAL_ARCHIVE}"
-    INTERFACE_INCLUDE_DIRECTORIES "${SUPERCONNECT_REPOSITORY_ROOT}/commercial/include"
-)
 
 add_library(superconnect SHARED
-    CommercialGrantNapi.cpp
     CoreAbiObserverV1.cpp
     CoreAdmissionActiveBridge.cpp
     CoreAdmissionNapi.cpp
@@ -152,7 +117,7 @@ add_library(superconnect SHARED
     video_decoder_lifecycle.cpp
     video_decoder_pipeline.cpp
 )
-add_dependencies(superconnect superconnect_core_ohos_archive superconnect_commercial_ohos_archive)
+add_dependencies(superconnect superconnect_core_ohos_archive)
 
 # Keep canonical public entry points independent of Rust codegen-unit layout.
 target_link_options(superconnect PRIVATE
@@ -202,12 +167,9 @@ target_link_options(superconnect PRIVATE
     "LINKER:--undefined=sc_udp_video_reassembler_ingest_v1"
     "LINKER:--undefined=sc_udp_video_reassembler_next_frame_v1"
     "LINKER:--undefined=sc_udp_video_reassembler_state_v1")
-target_link_options(superconnect PRIVATE
-    "LINKER:--undefined=sc_commercial_grant_verify_v1")
 
 target_link_libraries(superconnect PUBLIC
     superconnect_core_ffi
-    superconnect_commercial_ffi
     libace_napi.z.so          # napi
     libace_ndk.z.so           # XComponent (OH_NativeXComponent)
     libnative_window.so       # OHNativeWindow

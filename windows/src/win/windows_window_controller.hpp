@@ -8,8 +8,8 @@
 
 namespace superconnect {
 
-/// Owns only Win32 window effects and the typed window-mode model. It has no commercial or
-/// protocol authority; an edge affordance is discoverability while Escape remains accessible.
+/// Owns only Win32 window effects and the typed window-mode model. Escape remains
+/// accessible regardless of whether the edge affordance is visible.
 class WindowsWindowController final {
 public:
     [[nodiscard]] ReceiverWindowModel& model() noexcept { return model_; }

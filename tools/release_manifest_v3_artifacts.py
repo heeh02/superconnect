@@ -157,7 +157,7 @@ def artifact(raw: Any, path: str, release: Dict[str, Any], canonical: bool) -> D
     return result
 
 
-def composition(artifacts: List[Dict[str, Any]], commercial: Dict[str, Any]) -> None:
+def composition(artifacts: List[Dict[str, Any]]) -> None:
     if len({item["name"] for item in artifacts}) != len(artifacts) or len(
         {item["file"] for item in artifacts}
     ) != len(artifacts):
@@ -168,12 +168,11 @@ def composition(artifacts: List[Dict[str, Any]], commercial: Dict[str, Any]) -> 
     by_platform = {item["platform"]: item for item in artifacts}
     if len(by_platform) != len(artifacts) or "macos" not in by_platform:
         reject("platform-set", "$.artifacts", "one Mac companion and one Store artifact required")
-    paid = set(by_platform) - {"macos"}
-    expected = STOREFRONT_PLATFORMS[commercial["storefront"]]
-    if len(paid) != 1 or not paid.issubset(expected) or paid != {commercial["platform"]}:
-        reject("storefront-platform", "$.artifacts", "Store artifact differs from storefront")
+    receivers = set(by_platform) - {"macos"}
+    if len(receivers) != 1 or not receivers.issubset(STANDARD_MARKERS):
+        reject("storefront-platform", "$.artifacts", "expected one supported receiver")
     if {role for item in artifacts for role in item["roles"]} != ROLES:
         reject("companion-role", "$.artifacts", "sender and receiver roles are required")
-    platform = commercial["platform"]
+    platform = next(iter(receivers))
     if "receiver" not in by_platform[platform]["roles"]:
         reject("platform-set", "$.artifacts", "Store artifact must include receiver role")

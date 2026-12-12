@@ -42,11 +42,11 @@ def reject(code: str, detail: str) -> NoReturn:
 def _load_base(path: Path) -> Dict[str, Any]:
     document = load_json(path, missing_code="base-draft-missing")
     if not isinstance(document, dict) or set(document) != {
-        "release", "commercial", "compatibility", "artifacts"
+        "release", "compatibility", "artifacts"
     }:
         reject(
             "base-draft",
-            "v2 base keys must be exactly artifacts,commercial,compatibility,release",
+            "v2 base keys must be exactly artifacts,compatibility,release",
         )
     artifacts = document["artifacts"]
     if not isinstance(artifacts, list) or len(artifacts) != 1:

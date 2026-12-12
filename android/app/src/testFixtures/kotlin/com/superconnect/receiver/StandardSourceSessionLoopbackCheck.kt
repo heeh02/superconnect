@@ -144,6 +144,7 @@ private fun runLoopback(
     sourceStore: MemoryPairSecretStore,
     receiverStore: MemoryPairSecretStore,
     peerBye: Boolean = false,
+    origin: ListenerOrigin = ListenerOrigin.Wireless,
 ): Trace {
     val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
     val sourceReady = CountDownLatch(1)
@@ -190,7 +191,7 @@ private fun runLoopback(
             }
             val receiver = Session(
                 frameWriter = frameWriter,
-                listenerOrigin = ListenerOrigin.Wireless,
+                listenerOrigin = origin,
                 ownerId = 7,
                 caps = ReceiverCaps(listOf("h264"), true, 1920, 1080, 1f, 60f),
                 deviceName = "Loopback Receiver",
@@ -198,7 +199,8 @@ private fun runLoopback(
                 productProfileV2 = ProductPolicy.intentProductProfileV2,
             )
             receiverRef.set(receiver)
-            receiver.trustGate = { peerId, _, _, _, peerKey, _, settle ->
+            receiver.trustGate = { peerId, _, wired, _, peerKey, prompt, settle ->
+                check(wired == (origin == ListenerOrigin.Wired))
                 val existing = receiverStore.secret(peerId)
                 if (existing != null) {
                     settle(Session.TrustDecision.Steady(existing))
@@ -206,6 +208,7 @@ private fun runLoopback(
                     check(peerKey)
                     val secret = AuthCrypto.newSecret()
                     val (privateKey, publicKey) = AuthCrypto.newEphemeralKeyPair()
+                    prompt()
                     enrolled.set(true)
                     settle(Session.TrustDecision.Enroll(secret, privateKey, publicKey) {
                         receiverStore.storeIfAbsent(secret, peerId) in setOf(
@@ -288,6 +291,15 @@ private fun runLoopback(
     }
     check(sourceStore.secret("android-receiver") != null)
     check(receiverStore.secret("android-standard-source") != null)
+    val passive = checkNotNull(receiverRef.get())
+    check(passive.runtimeBinding()?.inputPolicy == IntentV2InputPolicy.ViewOnly)
+    val text = checkNotNull(ControlEnvelopeNative.encodeText("must stay local"))
+    val reset = checkNotNull(InputOwnershipNative.nativeEncodeInputReset("right_alt"))
+    check(passive.sealApplicationFrame(Channel.INPUT.value, 0, byteArrayOf(1)) == null)
+    check(passive.sealApplicationFrame(Channel.CONTROL.value, 0, text) == null)
+    check(passive.sealApplicationFrame(Channel.CONTROL.value, 0, reset) == null)
+    text.fill(0)
+    reset.fill(0)
     val keyframeRequests = AtomicInteger(0)
     val keyframeRequested = CountDownLatch(1)
     source.onKeyframeRequested = {
@@ -754,11 +766,11 @@ fun main() {
     sourceMediaContractIsExplicitAndFailClosed()
     val sourceStore = MemoryPairSecretStore()
     val receiverStore = MemoryPairSecretStore()
-    val first = runLoopback(sourceStore, receiverStore)
+    val first = runLoopback(sourceStore, receiverStore, origin = ListenerOrigin.Wired)
     check(first.enrolled)
     val steady = runLoopback(sourceStore, receiverStore)
     check(!steady.enrolled)
-    runLoopback(sourceStore, receiverStore, peerBye = true)
+    runLoopback(sourceStore, receiverStore, peerBye = true, origin = ListenerOrigin.Wired)
     timerIsFailClosed()
     syntacticallyMalformedControlIsUnclaimedAndTerminal()
     outOfOrderAuthAckIsBounded()

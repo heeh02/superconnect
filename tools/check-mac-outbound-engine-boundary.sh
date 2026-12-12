@@ -37,24 +37,20 @@ if [[ "$engine_conformers" != "$expected_conformer" ]]; then
 fi
 
 environment="$APP/App/AppEnvironment.swift"
+engine_factory="$(sed -n '/engineFor: { _ in/,/^[[:space:]]*},$/p' "$environment")"
 for required in \
     'engineFor: { _ in' \
-    'HostConnection(pairingRuntime: pairingRuntime, displayGraph: displayGraph)' \
+    'HostConnection(' \
+    'pairingRuntime: pairingRuntime' \
+    'opticalEvidenceSessionLease: opticalEvidenceSessionLease' \
     'primaryDisplayDriver: OptionalPrimaryDisplayDriver(owner: primaryDisplayOwner)' \
     'displayGraph: displayGraph'
 do
-    grep -Fq "$required" "$environment" || {
-        printf 'mac_outbound_product_factory_not_host_only\n' >&2
+    [[ "$(grep -Fc "$required" <<< "$engine_factory")" -eq 1 ]] || {
+        printf 'mac_outbound_product_factory_not_host_only: %s\n' "$required" >&2
         exit 1
     }
 done
-engine_factory="$({
-    sed -n '/engineFor: { _ in/,/^[[:space:]]*},$/p' "$environment"
-} || true)"
-[[ "$(grep -c 'HostConnection(' <<< "$engine_factory")" -eq 2 ]] || {
-    printf 'mac_outbound_product_factory_not_host_only\n' >&2
-    exit 1
-}
 if grep -Eq 'Receiver(Connection|Engine)\(' <<< "$engine_factory"; then
     printf 'mac_outbound_product_factory_not_host_only\n' >&2
     exit 1

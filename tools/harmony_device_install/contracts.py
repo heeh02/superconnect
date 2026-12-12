@@ -262,63 +262,12 @@ def _validate_tools(value: Any) -> dict[str, Any]:
     tools = _object(
         value,
         ("builderSha256", "hvigorSha256", "nodeSha256", "javaSha256",
-         "provisionVerifierSha256", "hapVerifierSha256", "llvmNmSha256",
-         "commercialLlvmNmSha256"),
+         "provisionVerifierSha256", "hapVerifierSha256", "llvmNmSha256"),
         "build-tools",
     )
     for digest in tools.values():
         _digest(digest, "build-tools")
     return tools
-
-
-def _validate_commercial(
-    repo: Path,
-    value: Any,
-    source: dict[str, Any],
-    tools: dict[str, Any],
-) -> None:
-    commercial = _object(
-        value,
-        ("archiveFile", "archiveSha256", "archiveSize", "coreSymbolLeak", "inputs",
-         "profile", "receiptStatus", "sourceGitSha", "sourceGitTree",
-         "symbolToolSha256", "target", "verifySymbol"),
-        "build-commercial",
-    )
-    inputs = _object(
-        commercial["inputs"],
-        ("buildScriptSha256", "cargoLockSha256", "cargoManifestSha256",
-         "publicHeaderSha256", "rustToolchainSha256"),
-        "build-commercial-inputs",
-    )
-    for field in ("archiveSha256", "symbolToolSha256"):
-        _digest(commercial[field], "build-commercial")
-    for value_digest in inputs.values():
-        _digest(value_digest, "build-commercial-inputs")
-    _positive(commercial["archiveSize"], "build-commercial")
-    if (
-        commercial["archiveFile"] != "libsuperconnect_commercial.a"
-        or commercial["coreSymbolLeak"] is not False
-        or commercial["profile"] != "ffi-release"
-        or commercial["receiptStatus"] != "VERIFIED"
-        or commercial["sourceGitSha"] != source["gitSha"]
-        or commercial["sourceGitTree"] != source["gitTree"]
-        or commercial["target"] != "aarch64-unknown-linux-ohos"
-        or commercial["verifySymbol"] != "sc_commercial_grant_verify_v1"
-        or commercial["symbolToolSha256"] != tools["commercialLlvmNmSha256"]
-    ):
-        reject("build-commercial")
-    input_paths = {
-        "buildScriptSha256": "tools/build-commercial-ffi.sh",
-        "cargoLockSha256": "commercial/rust/Cargo.lock",
-        "cargoManifestSha256": "commercial/rust/Cargo.toml",
-        "publicHeaderSha256": "commercial/include/superconnect_commercial.h",
-        "rustToolchainSha256": "rust-toolchain.toml",
-    }
-    for field, relative in input_paths.items():
-        raw = _git(repo, "show", source["gitSha"] + ":" + relative, binary=True)
-        assert isinstance(raw, bytes)
-        if hashlib.sha256(raw).hexdigest() != inputs[field]:
-            reject("build-commercial-inputs")
 
 
 def _validate_log(directory: Path, value: Any) -> Path:
@@ -367,7 +316,7 @@ def load_build_evidence(repo: Path, path: Path) -> BuildEvidence:
     _object(
         document,
         ("contract", "classification", "source", "product", "dependencies", "core",
-         "commercial", "signing", "artifact", "tools", "log", "createdAtUtc"),
+         "signing", "artifact", "tools", "log", "createdAtUtc"),
         "build-receipt-fields",
     )
     if document["contract"] != {
@@ -383,7 +332,6 @@ def load_build_evidence(repo: Path, path: Path) -> BuildEvidence:
     _validate_signing(document["signing"])
     tools = _validate_tools(document["tools"])
     _validate_source(repo, source, tools)
-    _validate_commercial(repo, document["commercial"], source, tools)
     artifact_info = _object(
         document["artifact"],
         ("file", "sha256", "size", "composition", "hvigorOutputSet"),

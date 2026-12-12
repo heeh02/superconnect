@@ -2,7 +2,7 @@ import XCTest
 @testable import SuperconnectCore
 @testable import SuperconnectPrivateUdp
 
-/// Unit + wire-format tests for the low-latency UDP video packetizer (Supporter path, private branch).
+/// Unit + wire-format tests for the low-latency UDP video packetizer.
 /// 2b will lift the byte-layout assertion into proto/vectors.json for cross-language conformance.
 final class UdpVideoPacketTests: XCTestCase {
 

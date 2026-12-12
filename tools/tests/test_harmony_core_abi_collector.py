@@ -201,14 +201,6 @@ class HarmonyCoreAbiCollectorTests(unittest.TestCase):
                 "version": "0.2.1",
                 "build": "3",
             },
-            "commercial": {
-                "edition": "standard",
-                "storefront": "appgallery",
-                "salesModel": "paid-download",
-                "currency": "CNY",
-                "priceMinor": 600,
-                "listingId": "fixture-superconnect-standard",
-            },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-cap1",
                 "coreAbi": 1,

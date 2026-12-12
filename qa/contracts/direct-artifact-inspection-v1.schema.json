@@ -12,7 +12,6 @@
     "platform",
     "product",
     "compatibility",
-    "runtime",
     "artifact",
     "packageBinding",
     "signing",
@@ -30,7 +29,6 @@
     "platform": {"$ref": "#/$defs/platform"},
     "product": {"$ref": "#/$defs/product"},
     "compatibility": {"$ref": "#/$defs/compatibility"},
-    "runtime": {"$ref": "#/$defs/runtime"},
     "artifact": {"$ref": "#/$defs/receiptArtifact"},
     "packageBinding": {"$ref": "#/$defs/packageBinding"},
     "signing": {"$ref": "#/$defs/receiptSigning"},
@@ -143,21 +141,6 @@
                 ]
               }
             }
-          },
-          "runtime": {
-            "properties": {
-              "kind": {"const": "macos-commercial-direct-files"},
-              "licenseConfig": {
-                "properties": {
-                  "file": {"pattern": "^runtime/macos/commercial-license-config-[0-9a-f]{64}\\.json$"}
-                }
-              },
-              "runtimeConfig": {
-                "properties": {
-                  "file": {"pattern": "^runtime/macos/commercial-runtime-config-[0-9a-f]{64}\\.json$"}
-                }
-              }
-            }
           }
         }
       }
@@ -194,21 +177,6 @@
                   "official-windows-direct-reinspection-v1",
                   "fixture-windows-direct-reinspection-v1"
                 ]
-              }
-            }
-          },
-          "runtime": {
-            "properties": {
-              "kind": {"const": "windows-commercial-runtime-files"},
-              "config": {
-                "properties": {
-                  "file": {"pattern": "^runtime/windows/commercial-runtime-config-[0-9a-f]{64}\\.json$"}
-                }
-              },
-              "trust": {
-                "properties": {
-                  "file": {"pattern": "^runtime/windows/commercial-runtime-trust-config-[0-9a-f]{64}\\.json$"}
-                }
               }
             }
           }
@@ -252,21 +220,6 @@
                   "official-android-direct-reinspection-v1",
                   "fixture-android-direct-reinspection-v1"
                 ]
-              }
-            }
-          },
-          "runtime": {
-            "properties": {
-              "kind": {"const": "android-commercial-direct-inputs"},
-              "runtimeConfig": {
-                "properties": {
-                  "file": {"pattern": "^runtime/android/commercial-runtime-config-[0-9a-f]{64}\\.json$"}
-                }
-              },
-              "resources": {
-                "properties": {
-                  "file": {"pattern": "^runtime/android/compiled-runtime-resources-[0-9a-f]{64}\\.json$"}
-                }
               }
             }
           }
@@ -480,52 +433,6 @@
                 }
               }
             }
-          }
-        }
-      ]
-    },
-    "runtimeFile": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["file", "kind", "sha256", "sizeBytes", "selection"],
-      "properties": {
-        "file": {"$ref": "#/$defs/relativePath"},
-        "kind": {"const": "file"},
-        "sha256": {"$ref": "#/$defs/sha256"},
-        "sizeBytes": {"type": "integer", "minimum": 1},
-        "selection": {"const": "standard-public"}
-      }
-    },
-    "runtime": {
-      "oneOf": [
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["kind", "licenseConfig", "runtimeConfig"],
-          "properties": {
-            "kind": {"const": "macos-commercial-direct-files"},
-            "licenseConfig": {"$ref": "#/$defs/runtimeFile"},
-            "runtimeConfig": {"$ref": "#/$defs/runtimeFile"}
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["kind", "config", "trust"],
-          "properties": {
-            "kind": {"const": "windows-commercial-runtime-files"},
-            "config": {"$ref": "#/$defs/runtimeFile"},
-            "trust": {"$ref": "#/$defs/runtimeFile"}
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["kind", "runtimeConfig", "resources"],
-          "properties": {
-            "kind": {"const": "android-commercial-direct-inputs"},
-            "runtimeConfig": {"$ref": "#/$defs/runtimeFile"},
-            "resources": {"$ref": "#/$defs/runtimeFile"}
           }
         }
       ]

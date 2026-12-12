@@ -12,12 +12,13 @@ export interface ConnectionEngine {
   stop(): Promise<void>;
   /** Receiver-owned semantic input sender; no raw video byte sink crosses this interface. */
   inputSender(): InputSender;
+  canReturnInput(): boolean;
   /** UI produces only local intent; the role's Rust owner decides the resulting ownership state. */
-  setInputCaptureEnabled(enabled: boolean, reason: string): void;
+  setInputCaptureEnabled(enabled: boolean, reason: string): boolean;
   onStatus?: (s: ConnectionStatus) => void;
   onStreamInfo?: (info: StreamInfo) => void;
   onLog?: (msg: string) => void;
-  /** Paid pro-mode (video_config.lowLatency) → drives the UI local-ink overlay (更跟手). */
+  /** low-latency mode (video_config.lowLatency) → drives the UI local-ink overlay (更跟手). */
   onLowLatency?: (on: boolean) => void;
   /** Presentation-only observation of typed driver facts; never consumed by a driver. */
   onPresentation?: (fact: ReceiverPresentationFact) => void;

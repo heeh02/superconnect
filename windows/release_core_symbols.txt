@@ -1,6 +1,5 @@
 sc_core_abi_version_v1
 sc_core_abi_identity_v1
-sc_commercial_grant_verify_v1
 sc_frame_encode_header_v1
 sc_frame_encode_v1
 sc_frame_decoder_new_v1

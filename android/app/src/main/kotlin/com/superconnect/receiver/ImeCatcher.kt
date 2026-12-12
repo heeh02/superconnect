@@ -25,8 +25,8 @@ class ImeCatcher(
     private val onKey: (KeyEvent) -> Boolean,
 ) : EditText(context) {
     init {
-        isFocusable = true
-        isFocusableInTouchMode = true
+        isFocusableInTouchMode = false
+        isFocusable = false
         alpha = 0f
         setBackgroundColor(0)
     }

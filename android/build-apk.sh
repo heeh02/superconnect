@@ -1,8 +1,7 @@
 #!/bin/zsh
 # Build one developer-only Android Standard or maintainer-only root debug APK through Gradle.
 # Formal release artifacts use the same graph with assembleStandardRelease and protected signing.
-# Usage: android/build-apk.sh [--standard|--direct-apk|--root-debug] [--no-install]
-# Direct Runtime config: SC_COMMERCIAL_RUNTIME_CONFIG_PATH=/path/config.json
+# Usage: android/build-apk.sh [--standard|--root-debug] [--no-install]
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -13,7 +12,6 @@ TOOLCHAIN_LOCK="$ROOT/release/TOOLCHAINS.lock.json"
 }
 
 INSTALL=1
-PURCHASE_CHANNEL=appgallery-store
 BUILD_KIND=standard
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
@@ -23,16 +21,7 @@ while [[ "$#" -gt 0 ]]; do
       }
       shift
       ;;
-    --direct-apk)
-      [[ "$BUILD_KIND" == standard ]] || {
-        print -u2 -- 'android_root_debug_cannot_use_direct_checkout'; exit 64
-      }
-      PURCHASE_CHANNEL=approved-direct-apk; shift
-      ;;
     --root-debug)
-      [[ "$PURCHASE_CHANNEL" == appgallery-store ]] || {
-        print -u2 -- 'android_root_debug_cannot_use_direct_checkout'; exit 64
-      }
       BUILD_KIND=root; shift
       ;;
     --release)
@@ -41,22 +30,12 @@ while [[ "$#" -gt 0 ]]; do
       ;;
     --no-install) INSTALL=0; shift ;;
     -h|--help)
-      print -- 'usage: android/build-apk.sh [--standard|--direct-apk|--root-debug] [--no-install]'
+      print -- 'usage: android/build-apk.sh [--standard|--root-debug] [--no-install]'
       exit 0
       ;;
     *) print -u2 -- "unknown argument: $1"; exit 64 ;;
   esac
 done
-
-if [[ "$BUILD_KIND" == root ]]; then
-  for variable in SC_COMMERCIAL_SERVICE_ORIGIN SC_COMMERCIAL_LICENSE_ISSUER \
-    SC_COMMERCIAL_LICENSE_PUBLIC_KEY SC_COMMERCIAL_RUNTIME_CONFIG_PATH \
-    SC_COMMERCIAL_RUNTIME_SDK_ROOT; do
-    [[ -z "${(P)variable:-}" ]] || {
-      print -u2 -- 'android_root_debug_rejects_commercial_configuration'; exit 64
-    }
-  done
-fi
 
 SDK="${ANDROID_HOME:-${HOME:?}/Library/Android/sdk}"
 STUDIO="/Applications/Android Studio.app/Contents"
@@ -81,30 +60,6 @@ python3 "$ROOT/tools/check-toolchain-lock.py"
 "$ROOT/tools/check-android-manifest-flavors.sh"
 
 print -- "SDK=$SDK build-tools=35.0.0 platform=android-35 ndk=27.2.12479018 cmake=3.22.1"
-commercial_args=()
-if [[ -n "${SC_COMMERCIAL_SERVICE_ORIGIN:-}" ]]; then
-  [[ "${SC_COMMERCIAL_ENVIRONMENT:-}" == staging ]] || {
-    print -u2 -- 'android_debug_commercial_configuration_requires_staging'; exit 1
-  }
-  commercial_args+=("-PscCommercialEnvironment=staging")
-fi
-for pair in \
-  scCommercialServiceOrigin:SC_COMMERCIAL_SERVICE_ORIGIN \
-  scCommercialLicenseIssuer:SC_COMMERCIAL_LICENSE_ISSUER \
-  scCommercialLicensePublicKey:SC_COMMERCIAL_LICENSE_PUBLIC_KEY; do
-  property="${pair%%:*}"; variable="${pair##*:}"; value="${(P)variable:-}"
-  [[ -z "$value" ]] || commercial_args+=("-P${property}=${value}")
-done
-if [[ -n "${SC_COMMERCIAL_RUNTIME_CONFIG_PATH:-}" ]]; then
-  [[ "$PURCHASE_CHANNEL" == "approved-direct-apk" ]] || {
-    print -u2 -- 'android_runtime_config_requires_direct_apk'; exit 1
-  }
-  commercial_args+=("-PscCommercialRuntimeConfig=${SC_COMMERCIAL_RUNTIME_CONFIG_PATH}")
-fi
-if [[ -n "${SC_COMMERCIAL_RUNTIME_SDK_ROOT:-}" ]]; then
-  commercial_args+=("-PscCommercialRuntimeSdkRoot=${SC_COMMERCIAL_RUNTIME_SDK_ROOT}")
-fi
-
 if [[ "$BUILD_KIND" == root ]]; then
   GRADLE_TASK=:app:assembleRootDebug
   GRADLE_APK="$HERE/app/build/outputs/apk/root/debug/app-root-debug.apk"
@@ -113,7 +68,7 @@ if [[ "$BUILD_KIND" == root ]]; then
   EXPECTED_VERSION_CODE=1000003
   EXPECTED_VERSION_NAME=1.0.0-root
   EXPECTED_LABEL=superconnect_root
-  # The existing d940 root app and preserved pair/grant data use this 5070 debug signer. A changed
+  # The existing d940 root app and preserved pair data use this 5070 debug signer. A changed
   # certificate is a different install identity and must fail before the artifact is renamed.
   EXPECTED_SIGNER_SHA256=80f866d2614df189d01433c2d2229d3e1f4db158e7319d1e2b28784ff5ea623c
 else
@@ -128,8 +83,6 @@ else
 fi
 
 "$GRADLEW" --no-daemon --dependency-verification strict -p "$HERE" \
-  -PscPurchaseChannel="$PURCHASE_CHANNEL" \
-  "${commercial_args[@]}" \
   "$GRADLE_TASK"
 
 [[ -s "$GRADLE_APK" ]] || {

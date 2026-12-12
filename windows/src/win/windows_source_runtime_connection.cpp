@@ -23,14 +23,12 @@ void WindowsSourceRuntime::handle_share(
 ) {
     {
         std::scoped_lock lock(snapshotMutex_);
+        // Publish the transition atomically. The UI must never restart the
+        // listener between dequeuing a Share and starting its first dial.
         snapshot_.sourceStartQueued = false;
-    }
-    publish_snapshot();
-    if (!receiverStopped || stopInFlight_ || session_ || activeAttempt_ != 0
-        || snapshot().state != WindowsSourceRuntimeState::idle) return;
-    if (!authorized()) {
-        log("Windows Source share denied by the injected all-device fence");
-        return;
+        if (!receiverStopped || stopInFlight_ || session_ || activeAttempt_ != 0
+            || snapshot_.state != WindowsSourceRuntimeState::idle) return;
+        snapshot_.state = WindowsSourceRuntimeState::selecting;
     }
     intent_ = intent;
     endpointId_ = endpoint_id(intent.endpoint);
@@ -38,10 +36,6 @@ void WindowsSourceRuntime::handle_share(
         log("Windows Source recovery owner unavailable");
         set_state(WindowsSourceRuntimeState::terminal);
         return;
-    }
-    {
-        std::scoped_lock lock(snapshotMutex_);
-        snapshot_.authorizationAllowed = true;
     }
     RustConnectionRecoveryEffects effects;
     if (recovery_->start(effects) != SC_OK) {
@@ -255,10 +249,6 @@ void WindowsSourceRuntime::finish_stop() {
         pendingDial_.reset();
         intent_.reset();
         endpointId_ = 0;
-        {
-            std::scoped_lock lock(snapshotMutex_);
-            snapshot_.authorizationAllowed = false;
-        }
         set_state(WindowsSourceRuntimeState::idle);
         if (config_.callbacks.onIdle) config_.callbacks.onIdle();
     } else if (stopMode_ == StopMode::recover) {
@@ -343,14 +333,6 @@ void WindowsSourceRuntime::set_state(WindowsSourceRuntimeState state) {
 
 void WindowsSourceRuntime::log(std::string message) {
     if (config_.callbacks.onLog) config_.callbacks.onLog(std::move(message));
-}
-
-bool WindowsSourceRuntime::authorized() const noexcept {
-    try {
-        return config_.allDeviceAuthorized && config_.allDeviceAuthorized();
-    } catch (...) {
-        return false;
-    }
 }
 
 bool WindowsSourceRuntime::active_transport(

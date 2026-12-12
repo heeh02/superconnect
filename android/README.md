@@ -1,10 +1,13 @@
-# Superconnect — Android Standard
+# Superconnect for Android
 
-Android builds one product only: `standard`. It uses package
-`com.superconnect.receiver`, version `1.0.0` / build `1000003`, and the full portable Rust core.
-There is no Free or VIP flavor, package or APK and no local self-grant. AppGallery Store
-authorization remains in the Android composition root and Rust SC-LICENSE-v1 verifier. Direct
-Runtime authorization uses the pinned Commercial SDK 1.3.0 C ABI and its SC-LICENSE-v2 verifier.
+The Standard build opens directly to the device home. All implemented features are free, with
+no account or server activation. Choose **接收画面** to receive a paired desktop stream or
+**投出本机** to select a receiver. Use a trusted local network or an explicit USB forward.
+Discovery starts only in the source workspace. Sending requires a ready authenticated connection
+and a fresh Android MediaProjection prompt. Returning to receiver mode stops the outgoing stream.
+The Standard sender shares a view-only screen. Receiver touch, pen and keyboard events require
+negotiated input ownership. The experimental gesture service remains disabled in Standard.
+Pairing secrets are protected using AndroidKeyStore. Users can forget peers in the control panel.
 
 The app can receive a Mac screen over TCP or Wi-Fi, return touch/stylus input, and expose an
 explicit source workspace backed by MediaProjection. Product-specific Kotlin and resources live in
@@ -12,21 +15,6 @@ explicit source workspace backed by MediaProjection. Product-specific Kotlin and
 authentication, admission, session, capability intent, recovery, lifecycle, media ledger, receiver
 progress/presentation, and input ownership decisions route through `libsuperconnect_wire.so` and the
 same versioned Rust C ABI used by the other platforms.
-
-The Android product is one Standard graph with explicitly separated AppGallery and Direct acquisition
-effects. Current one-time prices are CNY 28.00 Supporter and CNY 68.00 all-device; the stable legacy
-product IDs containing `supporter6` / `all-device66` and valid historical restore remain unchanged.
-AppGallery and compatibility-container deliveries use a non-Direct channel and must never route to
-Paddle. The product is not submission-ready until
-the purchase adapter, license service, real release signer, exact signed APK, physical-device
-install/upgrade evidence and paid Store flight exist.
-
-Account activation is a separate composition-root flow. The six-digit email code creates only a
-short-lived account session. AppGallery submits an opaque provider reference through Huawei IAP;
-Direct Runtime uses its SDK-owned Hosted flow. AndroidKeyStore P-256 proof binds the installation.
-The Store verifier accepts SC-LICENSE-v1; the Direct SDK verifies SC-LICENSE-v2. Missing or invalid
-configuration keeps Direct locked. Email, order, price and grant state never enter the casting
-protocol or capability profile.
 
 ## Modules
 
@@ -36,7 +24,9 @@ protocol or capability profile.
 
 ## Build and test
 
-Where Gradle and the Android SDK are installed:
+Use a clean Git checkout for the native archive identity. Install JDK 17, Rust 1.97.1 with
+the aarch64-linux-android target, Android SDK 35, build-tools 35.0.0, NDK 27.2.12479018,
+and CMake 3.22.1. Set ANDROID_HOME and JAVA_HOME before building.
 
 ```bash
 ./android/gradlew --dependency-verification strict -p android \
@@ -61,14 +51,14 @@ android/build-apk.sh --root-debug --no-install
 
 ### Opt-in secure-media lab
 
-`app/src/androidTest` contains a separate instrumentation APK, not a production unlock path.
+`app/src/androidTest` contains a separate instrumentation APK, separate from the main application.
 It composes the real receiver Session/TCP/MediaCodec pipeline with an in-memory paired test secret
 and a headless EGL Surface consumer. Synthetic senders use known H.264 test-pattern frames; the
 Windows real-WGC mode uses actual desktop frames. Both peers authenticate. Every observed presented
 ID must have matching receive/submit/output/render facts, and both native observations and valid
 Rust progress must reach at least ten frames before `MEDIA_READY`.
 This proves emulator/native media behavior, not screen capture consent, physical scanout, latency,
-payment or the ordinary application's account/discovery flow.
+or the ordinary application's discovery flow.
 
 Build app and instrumentation on the owned server from one clean source SHA. For exact-SHA
 evidence, refresh the canonical Core archive and relink JNI: a Gradle `UP-TO-DATE` result alone
@@ -92,7 +82,6 @@ the matching server-built Core before starting this bounded receiver session, th
 ```bash
 SC_ANDROID_LAB_HOST=127.0.0.1 SC_ANDROID_LAB_PORT=MAC_LOOPBACK_PORT \
 SC_REQUIRE_VT_ROUNDTRIP=1 SC_MAC_CORE_FFI_LIBRARY_PATH=SERVER_BUILT_APPLE_CORE_DIRECTORY \
-SC_MAC_COMMERCIAL_FFI_LIBRARY_PATH=COMMERCIAL_ARCHIVE_DIRECTORY \
   bash mac/test-core-active.sh --skip-build --filter MacSourcePrivateReceiverAndroidLabTests
 ```
 
@@ -118,36 +107,7 @@ Do not interpret threshold-oriented runs or their differing frame totals as a la
 benchmark. Normal keyframes are passed to Rust as facts; enhanced recovery ACK identities remain
 separately bound to the matching decoder callbacks.
 
-### Direct Runtime SDK 1.3
-
-The default wrapper build is AppGallery/Store-only. A Direct debug build uses the current
-Commercial SDK 1.3.0 package and an external COMMERCIAL-SDK-C-v1 operator config containing the
-SC-LICENSE-v2 trust block. The static config comes from the Android entry in
-[config-successor-v2.json](../commercial/sdk/config-successor-v2.json); the app injects its
-AndroidKeyStore installation ID and public-key thumbprint when it creates the SDK client.
-
-```bash
-SC_COMMERCIAL_RUNTIME_CONFIG_PATH=/path/to/android-direct-sandbox.json \
-SC_COMMERCIAL_RUNTIME_SDK_ROOT=/path/to/sdk/android-arm64 \
-android/build-apk.sh --direct-apk --no-install
-```
-
-A missing or invalid config keeps the Direct app locked; it never falls back to the retired browser
-checkout callback. The SDK package is an external input with a pinned source SHA, header, archive and
-build metadata. The configuration successor is source-adoption input only. Its
-releaseEligibleDirections is empty, so this build does not establish production availability or
-release authority.
-
-Direct authorization requires the SDK's locally verified effective capabilities, including
-screen_cast.direction.macos.android for the receiver direction. Tier labels, entitledCapabilities
-and generic screen_cast do not unlock casting. Android does not yet have an authenticated
-peer-platform fact: SC-AUTH-v1 binds peer IDs and nonces, not the HELLO platform field. The Android
-Direct path therefore remains locked even when a v2 direction is present, until that identity gap is
-resolved through an approved interface. Do not use HELLO platform or role claims as authorization.
-
-AppGallery continues through Huawei IAP and the existing Store composition. The Direct SDK contains
-no provider credential or signing secret; Paddle/Resend credentials and licence signing keys remain
-server-side.
+### Build verification
 
 The wrapper delegates compilation, manifest/resource merging, native packaging and debug signing to
 the checked-in Gradle 8.9 graph with strict dependency verification. Its final composition gate proves
@@ -165,21 +125,16 @@ bash tools/check-android-recovery-native-boundary.sh
 zsh tools/check-android-product-compositions.sh <standard.apk>
 ```
 
-The Android-local commercial boundary fixture is:
-
-```bash
-bash android/tools/tests/check-commercial-activation.sh
-```
-
-It proves strict account/license DTOs, operation-generation isolation, provider-reference-only
-purchase effects and P-256 proof encoding. Provider credentials, AppGallery SDK callbacks, release
-signing, and physical-device activation remain external evidence.
-
 ## Device bring-up
 
 Wireless uses the `_superconnect._tcp` service after SC-AUTH-v1 pairing. Wired development uses
 `adb forward tcp:8888 tcp:8888`; the Mac companion owns the corresponding ADB tunnel. Unknown LAN
-peers require explicit approval. Host tests and APK inspection do not prove vendor Wi-Fi/USB,
+peers and USB-forwarded peers both require explicit first pairing. All TCP listeners require
+SC-AUTH-v1 and authenticated records. Older USB senders without mutual authentication cannot connect.
+Each session starts with input paused. In a negotiated RemoteControl session, enter fullscreen
+and tap the floating control to allow input. Leaving fullscreen or losing focus revokes this choice.
+
+Host tests and APK inspection do not prove vendor Wi-Fi/USB,
 MediaProjection consent, decoder presentation, latency, or stability; those require the exact signed
 artifact on real devices.
 

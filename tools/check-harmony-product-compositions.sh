@@ -229,11 +229,6 @@ for strings_file in "$STANDARD_STRINGS"; do
     coreMediaRecoveryWireEncode coreMediaRecoveryWireDecode \
     coreKeyframeRequestWireEncode coreKeyframeRequestWireDecode \
     coreVideoConfigWireEncode coreVideoConfigWireDecode \
-    commercialVerifierAvailable commercialGrantVerify CommercialGrantVerifier \
-    HuksCommercialDeviceKey AssetCommercialGrantCache HarmonyCommercialAccessRuntime \
-    CommercialDeviceProof CommercialLicenseServiceWire CommercialLicenseTransport \
-    CommercialLicenseExchange \
-    CommercialAccessGate CommercialLockedView \
     coreInputResetWireEncode coreInputResetWireDecode \
     coreReceiverProgressClose coreReceiverProgressWatchFrame \
     setReceiverProgressStageCallback coreMediaRecoveryAbiVersion \
@@ -331,7 +326,7 @@ for native_strings in "$CHECK_TMP/standard-libsuperconnect.so.strings"; do
     coreControlEnvelopeDecode coreControlCapsUpdateEncode \
     coreControlTextEncode coreControlErrorEncode \
     coreControlSessionFatalErrorEncode coreControlUdpAuxEncode \
-    coreControlAuxAnchorAcceptedEncode commercialGrantVerify \
+    coreControlAuxAnchorAcceptedEncode \
     coreEncodeVideoMeta startSourceCapture stopSourceCapture; do
     if ! grep -Fqx -- "$descriptor" "$native_strings"; then
       print -u2 -- "harmony_product_missing_native_descriptor: $descriptor"; exit 1
@@ -370,7 +365,6 @@ for symbols_file in "$STANDARD_NATIVE_SYMBOLS"; do
   forbid_text "$symbols_file" sc_harmony_capability_intent_v2_shadow_marker \
     harmony_product_contains_intent_v2_shadow_marker
   for symbol in sc_harmony_core_abi_observe_fd_v1 \
-    sc_commercial_grant_verify_v1 \
     sc_harmony_wire_active_marker_v1 sc_core_abi_version_v1 \
     sc_core_abi_identity_v1 sc_frame_encode_v1 sc_frame_decoder_new_v1 \
     sc_input_encode_v1 sc_input_decode_v1 \

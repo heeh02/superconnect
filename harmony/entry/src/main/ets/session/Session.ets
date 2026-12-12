@@ -78,15 +78,11 @@ export class Session {
     this.handshake.setCapabilityIntentProductProfile(profile);
   }
 
-  /** The connected peer's v2 identity ('' until hello / for a v1 peer). Read by the transport so a
-   *  re-connect from the SAME authenticated peer can evict the stale half-open session it replaces. */
+  /** The authenticated peer identity used to retire a stale session. */
   remotePeerId(): string { return this.handshake.remotePeerId(); }
   peerMediaRecoveryVersion(): number { return this.handshake.peerMediaRecoveryVersion(); }
 
-  /** Install the SC-AUTH-v1 trust gate (the transport does this per connection when wireless is on). */
-  setAuthGate(gate: AuthGate): void {
-    this.handshake.setAuthGate(gate);
-  }
+  setAuthGate(gate: AuthGate): void { this.handshake.setAuthGate(gate); }
 
   setUdpVideoCapability(version: number, port: number): void {
     const capability: OptionalMediaCapability = normalizeOptionalMediaCapability(version, port);
@@ -95,7 +91,6 @@ export class Session {
     this.handshake.setUdpVideoCapability(capability.version, capability.port);
   }
 
-  /** Atomically claim the receiver slot after authentication. false means another peer won the race. */
   onAuthenticationReady: (() => boolean) | null = null;
   /** The gate returned Enroll and its user prompt is now active; replace the ordinary auth deadline. */
   onPairingPromptStarted: (() => void) | null = null;
@@ -212,7 +207,6 @@ export class Session {
     this.outbound.dispose();
     this.handshake.dispose();
   }
-  /** Report a platform transport failure into the reducer; its effects own cleanup and close. */
   transportFailed(): void { this.handshake.transportFailed(); }
 
   isSourceReady(): boolean {
@@ -239,7 +233,6 @@ export class Session {
       ptsUs, sourceFrameID, accessUnitSeq, streamEpoch);
   }
 
-  /** Feed raw bytes from the socket. */
   onBytes(data: Uint8Array): void {
     const owned: Uint8Array = data.slice();
     data.fill(0);
@@ -315,7 +308,14 @@ export class Session {
     return this.outbound.submitFinal(Channel.CONTROL, 0, payload, generation, operation);
   }
 
+  canReturnInput(): boolean {
+    if (this.disposed || !this.handshake.canReturnInput()) { return false; }
+    try { return this.handshake.hasAuthenticatedRecords(); }
+    catch (error) { return false; }
+  }
+  // FrameInputSender emits both INPUT and IME text here. Reset uses sendControlBytes.
   sendPreparedFrame(bytes: Uint8Array): boolean {
+    if (!this.canReturnInput()) { return false; }
     const accepted: boolean | undefined = this.outbound.sendPrepared(bytes);
     if (accepted === false) { this.handshake.transportFailed(); }
     return accepted === true;

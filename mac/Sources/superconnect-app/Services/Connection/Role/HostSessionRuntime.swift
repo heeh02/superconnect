@@ -37,19 +37,16 @@ final class HostSessionRuntime: @unchecked Sendable {
 
     private let lifeQ: DispatchQueue
     private let pairingRuntime: MacPairingRuntimeContext
-    private let commercialDirectionAdmission: MacCommercialDirectionAdmission
     private(set) var transport: TcpTransport?
     private(set) var session: Session?
     private(set) var handshaked = false
 
     init(
         lifeQ: DispatchQueue,
-        pairingRuntime: MacPairingRuntimeContext,
-        commercialDirectionAdmission: MacCommercialDirectionAdmission
+        pairingRuntime: MacPairingRuntimeContext
     ) {
         self.lifeQ = lifeQ
         self.pairingRuntime = pairingRuntime
-        self.commercialDirectionAdmission = commercialDirectionAdmission
     }
 
     func open(_ config: HostSessionConfiguration, hooks: Hooks) {
@@ -72,7 +69,6 @@ final class HostSessionRuntime: @unchecked Sendable {
             collaborationIntent: .init(projectionIntent: config.projectionIntent)
         )
         session.pairingToken = config.pairingToken
-        session.peerIsLoopback = TcpTransport.isLoopback(config.host)
         self.transport = transport
         self.session = session
         handshaked = false
@@ -83,11 +79,14 @@ final class HostSessionRuntime: @unchecked Sendable {
             guard let self, let session else { return }
             self.lifeQ.async {
                 guard hooks.isCurrent(generation, session) else { return }
+                guard session.hasAuthenticatedRecords else {
+                    hooks.failed("auth_required", generation)
+                    return
+                }
                 guard self.admitConnectedPeer(
-                    peerPlatform: session.peerPlatform,
                     peerRole: session.peerAcceptedMediaRole
                 ) else {
-                    hooks.failed("commercial_direction_unauthorized", generation)
+                    hooks.failed("unexpected_peer_role", generation)
                     return
                 }
                 hooks.connected(
@@ -149,11 +148,9 @@ final class HostSessionRuntime: @unchecked Sendable {
     }
 
     @discardableResult
-    func admitConnectedPeer(peerPlatform: String?, peerRole: MediaRole?) -> Bool {
-        guard commercialDirectionAdmission.allowsSource(
-            peerPlatform: peerPlatform,
-            peerRole: peerRole
-        ) else { return false }
+    func admitConnectedPeer(peerRole: MediaRole?) -> Bool {
+        // Session normalizes an omitted legacy role to .sink before it commits the handshake.
+        guard peerRole == .sink else { return false }
         handshaked = true
         return true
     }

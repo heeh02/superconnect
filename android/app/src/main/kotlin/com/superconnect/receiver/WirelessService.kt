@@ -22,8 +22,7 @@ import java.util.concurrent.TimeUnit
  * `_superconnect._tcp` so the Mac's
  * WirelessDiscovery (an NWBrowser for the SAME type that already finds HarmonyOS) auto-discovers this
  * device; the Wi-Fi IPv4 for the manual-connect hint; and the SC-AUTH-v1 trust gate (delegates to
- * SecretStore + an on-screen 允许/拒绝 prompt). Listener origin makes wired peers pairing-exempt;
- * LAN peers must prove the shared per-pair secret before the slot is claimed.
+ * SecretStore + an on-screen 允许/拒绝 prompt). All TCP peers must prove the shared per-pair secret before the slot is claimed.
  *
  * Deliberately uses only STANDARD Android APIs (NsdManager / ConnectivityManager) so it works across
  * brands; brand-specific quirks (background limits, vendor NSD oddities) are a later adaptation layer.
@@ -45,7 +44,7 @@ class WirelessService(
     private var regListener: NsdManager.RegistrationListener? = null
     private var multicastLock: WifiManager.MulticastLock? = null
 
-    /** Set by the UI: show the 允许/拒绝 prompt for an unknown LAN Mac. `promptId` binds the dialog to
+    /** Set by the UI: show the 允许/拒绝 prompt for an unknown peer. `promptId` binds the dialog to
      *  THIS prompt — the user's tap must echo it via [respondPairing] so a stale tap (its prompt already
      *  timed out / was cancelled) can't settle a prompt that replaced it (anti-hijack, mirrors HarmonyOS). */
     var onPairingRequest: ((peerId: String, deviceName: String, promptId: Int) -> Unit)? = null
@@ -188,7 +187,6 @@ class WirelessService(
      * ASYNC SC-AUTH-v1 gate, called on the transport read thread during `hello`. It DOES NOT block the read
      * loop — so a client disconnect is noticed immediately and the single-active slot frees at once. Resolves
      * a [Session.TrustDecision]:
-     *  - loopback (wired/adb) → Exempt (no auth, byte-compatible);
      *  - a SECRET already stored for this Mac → Steady(secret) (challenge it — no prompt);
      *  - unknown Mac → raise the 允许/拒绝 prompt; on 允许 MINT a candidate and resolve Enroll. The
      *    reducer requests persistence only after proof + admission; on 拒绝/timeout/disconnect → Reject.
@@ -196,10 +194,9 @@ class WirelessService(
      * A matching peerId NO LONGER auto-trusts (the old isTrusted allow-list is gone); only possession of the
      * secret (proven by the Mac's later `auth`) authenticates. Mirrors HarmonyOS evaluatePairing.
      */
-    fun evaluate(peerId: String, deviceName: String, isLocalhost: Boolean, ownerId: Int,
+    fun evaluate(peerId: String, deviceName: String, ownerId: Int,
                  hasMacEphPub: Boolean, onPromptStarted: () -> Unit,
                  onResult: (Session.TrustDecision) -> Unit) {
-        if (isLocalhost) { onResult(Session.TrustDecision.Exempt); return }   // wired/adb (loopback) → exempt
         if (!AuthCrypto.isValidPeerId(peerId)) { onResult(Session.TrustDecision.Reject); return }
         val existing = secrets.secret(peerId)
         if (existing != null) {

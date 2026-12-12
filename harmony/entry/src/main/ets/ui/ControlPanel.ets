@@ -1,6 +1,5 @@
 import { Theme } from './Theme';
 import { TrustedPeer } from '../services/wireless/PairingStore';
-import { CommercialAccountSettings } from '../commercial/CommercialAccountSettings';
 
 // ControlPanel — the settings / cheat-sheet / quick-toggles overlay. Status + stream info
 // are passed in; the toggles bind two-way (@Link) except "pause input" which has a side
@@ -30,13 +29,11 @@ export struct ControlPanel {
   onForgetPeer?: (peerId: string) => void;
   @Link isDrawingMode: boolean;
   @Link ballHidden: boolean;
-  @Prop inputDisabled: boolean = false;
+  @Prop inputDisabled: boolean = true;
+  @Prop inputAvailable: boolean = false;
   @Prop showExitFullscreen: boolean = false;
-  @Prop accountDeletionAvailable: boolean = false;
-  @Prop accountDeletionInFlight: boolean = false;
   onToggleInput?: (v: boolean) => void;
   onExitFullscreen?: () => void;
-  onDeleteAccount?: () => void;
   onClose?: () => void;
   @Prop panelWidth: number = 520;
   @Prop panelHeight: number = 600;
@@ -63,8 +60,13 @@ export struct ControlPanel {
             // Quick-Settings first: the controls the user reaches for most while streaming sit at the
             // top so they're a single tap away; reference info + cheat-sheets follow below.
             this.Section('快捷开关')
-            this.ToggleRow('绘画模式（手写笔）', this.isDrawingMode, (v: boolean) => { this.isDrawingMode = v; })
-            this.ToggleRow('暂停输入（操作平板）', this.inputDisabled, (v: boolean) => { this.onToggleInput?.(v); })
+            if (this.inputAvailable) {
+              this.ToggleRow('绘画模式（手写笔）', this.isDrawingMode, (v: boolean) => { this.isDrawingMode = v; })
+              this.ToggleRow('允许回传输入', !this.inputDisabled, (v: boolean) => { this.onToggleInput?.(!v); })
+            } else {
+              Text('仅查看 · 需要对端在当前会话中明确允许控制')
+                .fontSize(Theme.bodyMobile).fontColor(Theme.secondaryText).width('100%')
+            }
             this.ToggleRow('隐藏悬浮球', this.ballHidden, (v: boolean) => { this.ballHidden = v; })
 
             this.Section('显示模式')
@@ -99,12 +101,6 @@ export struct ControlPanel {
               ? '同一 Wi‑Fi 下的 Mac 可自动发现，或手动输入上面的地址连接。'
               : '开启后可让同网段的 Mac 无线连接；关闭时仅支持数据线 (USB)。')
               .fontSize(12).fontColor(Theme.tertiaryText).width('100%')
-
-            CommercialAccountSettings({
-              available: this.accountDeletionAvailable,
-              deleting: this.accountDeletionInFlight,
-              onDeleteAccount: () => { this.onDeleteAccount?.(); },
-            })
 
             this.Section('已配对设备')
             if (this.pairedPeers.length === 0) {

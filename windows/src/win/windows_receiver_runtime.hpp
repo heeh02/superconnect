@@ -38,7 +38,7 @@ using WindowsReceiverApprovalCallback =
     WindowsReceiverConsentDialog showDialog = {}
 );
 
-void start_windows_receiver_if_authorized(
+void start_windows_receiver_if_ready(
     HWND renderWindow,
     WindowsReceiverRuntimeContext& context
 );

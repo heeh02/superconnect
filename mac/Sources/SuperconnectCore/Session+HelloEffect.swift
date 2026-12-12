@@ -3,17 +3,7 @@ import Foundation
 extension Session {
     /// Build the established hello CONTROL value. Key generation and JSON transmission are platform
     /// effects; capability decisions remain in the Rust reducers selected after hello_ack.
-    func sendHello(publicKey suppliedPublicKey: Data? = nil) {
-        // Always offer a fresh ephemeral key because peer identity is learned only in hello_ack.
-        let publicKey: Data
-        if let suppliedPublicKey {
-            publicKey = suppliedPublicKey
-        } else {
-            let privateScalar = AuthCrypto.newEphemeralPrivateScalar()
-            do { publicKey = try authCryptography.publicKey(privateScalar: privateScalar) }
-            catch { onError?("auth_failed: ephemeral key setup failed"); return }
-            macEphPriv = privateScalar
-        }
+    func sendHello(publicKey: Data) {
         var hello = PortableSessionHelloMessage(
             kind: .hello, legacyRole: role, peerID: localIdentity.rawValue)
         hello.authVersion = 1

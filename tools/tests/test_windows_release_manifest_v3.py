@@ -44,13 +44,6 @@ class WindowsReleaseManifestV3Tests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.release_set = self.root / "release-set"
         self.release_set.mkdir()
-        self.authority = json.loads(
-            (ROOT / "architecture/commercial-offerings-v1.json").read_text(encoding="utf-8")
-        )
-        for product in self.authority["plannedStoreProducts"]:
-            product["pricePointStatus"] = "VERIFIED"
-            product["supporterPriceObservationSha256"] = "b" * 64
-            product["allDevicePriceObservationSha256"] = "c" * 64
         self.source_sha = "4" * 40
         self.signer = "a" * 64
         self.empty = self.release_set / "empty-v3.json"
@@ -62,20 +55,6 @@ class WindowsReleaseManifestV3Tests(unittest.TestCase):
                 "createdAtUtc": "2026-08-27T00:00:00Z",
                 "version": "1.0.0",
                 "build": "1",
-            },
-            "commercial": {
-                "contractId": "SC-COMMERCIAL-OFFERINGS-v1",
-                "edition": "standard",
-                "storefront": "microsoft-store",
-                "platform": "windows",
-                "offerId": "supporter-6",
-                "grant": "supporter",
-                "salesModel": "one-time-digital-grant",
-                "currency": "CNY",
-                "priceMinor": 2800,
-                "priceObservationSha256": "b" * 64,
-                "productId": "superconnect-supporter-6-v1",
-                "listingId": "superconnect-windows-cn",
             },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
@@ -99,7 +78,6 @@ class WindowsReleaseManifestV3Tests(unittest.TestCase):
             self.mac,
             self.mac_base,
             FakeMacVerifier(),
-            commercial_authority=self.authority,
             _source_fixture=_ReleaseSourceFixture(self.source_sha),
         )
         self.msix = self.root / "Superconnect.Standard.msix"
@@ -140,14 +118,13 @@ class WindowsReleaseManifestV3Tests(unittest.TestCase):
             output=self.receipt,
         )
 
-    def bind(self, authority=None, signer=None):
+    def bind(self, signer=None):
         return bind_windows_release_manifest_v3(
             self.mac_base,
             self.msix,
             self.receipt,
             self.output,
             expected_signer_sha256=self.signer if signer is None else signer,
-            commercial_authority=self.authority if authority is None else authority,
             _source_fixture=_ReleaseSourceFixture(self.source_sha),
         )
 
@@ -167,13 +144,7 @@ class WindowsReleaseManifestV3Tests(unittest.TestCase):
                          windows["signing"]["inspectionReceiptSha256"])
         self.assertIn("release-manifest-v3-created", message)
 
-    def test_unverified_price_timestamp_and_signer_fail_closed(self) -> None:
-        current = json.loads(
-            (ROOT / "architecture/commercial-offerings-v1.json").read_text(encoding="utf-8")
-        )
-        with self.assertRaises(ReleaseManifestError) as raised:
-            self.bind(authority=current)
-        self.assertEqual("store-price-unverified", raised.exception.code)
+    def test_timestamp_and_signer_fail_closed(self) -> None:
         self.write_receipt(timestamped=False)
         with self.assertRaises(WindowsReleaseReceiptError) as raised:
             self.bind()

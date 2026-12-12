@@ -102,7 +102,6 @@ def bind_harmony_release_manifest_v3(
     verifier: HapSignatureVerifier,
     symbol_inspector: NativeSymbolInspector,
     *,
-    commercial_authority: Optional[Mapping[str, Any]] = None,
     _source_fixture: Optional[_ReleaseSourceFixture] = None,
 ) -> Tuple[dict[str, Any], str]:
     if base_path.is_symlink() or standard_artifact.is_symlink():
@@ -124,11 +123,10 @@ def bind_harmony_release_manifest_v3(
         require_mac_companion=True,
         _fixture=_source_fixture,
     )
-    base, authority = load_mac_base(
+    base, _ = load_mac_base(
         base_path,
         storefront="appgallery",
         platform="harmonyos",
-        commercial_authority=commercial_authority,
     )
     identity = inspect_harmony_release_artifact(standard_artifact, verifier, symbol_inspector)
     release = base["release"]
@@ -209,7 +207,7 @@ def bind_harmony_release_manifest_v3(
         candidate = output_path.parent / (".release-manifest-v3-%s.json" % receipt_digest)
         if candidate.exists() or candidate.is_symlink():
             reject("candidate-exists", "$", "temporary manifest candidate already exists")
-        manifest = create_manifest(Path(draft_name), candidate, authority)
+        manifest = create_manifest(Path(draft_name), candidate)
         final_rebound = inspect_harmony_release_artifact(bound, verifier, symbol_inspector)
         _same_identity(expected_metadata, final_rebound, identity["sha256"])
         verify_standard_release_source(
@@ -220,7 +218,7 @@ def bind_harmony_release_manifest_v3(
             _fixture=_source_fixture,
         )
         write_new(output_path, candidate.read_bytes(), prefix=".harmony-release-v3.")
-        result = load_and_validate_manifest(output_path, commercial_authority=authority)
+        result = load_and_validate_manifest(output_path)
         return result, "release-manifest-v3-created release=%s artifacts=%d sha256=%s" % (
             manifest["release"]["id"], len(manifest["artifacts"]), manifest_sha256(output_path)
         )

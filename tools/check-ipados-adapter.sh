@@ -2,50 +2,23 @@
 set -euo pipefail
 
 repo=${0:A:h:h}
-sdk=/Applications/Xcode-beta.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk
-simulator_sdk=/Applications/Xcode-beta.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.0.sdk
-macos_sdk=/Applications/Xcode-beta.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.0.sdk
-swiftc=/Applications/Xcode-beta.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc
+if (( $# > 1 )) || [[ $# -eq 1 && "${1:-}" != --structure-only ]]; then
+  print -u2 'usage: check-ipados-adapter.sh [--structure-only]'
+  exit 64
+fi
 header="$repo/ipados/Sources/SuperconnectIPadCoreFFI/include/SuperconnectIPadCoreFFI.h"
 sources=("$repo"/ipados/Sources/SuperconnectIPadAdapter/*.swift)
 app_sources=("$repo"/ipados/App/*.swift)
-protocol_sources=()
-commercial_sources=()
-for source in "${sources[@]}"; do
-  case "${source:t}" in
-    IPadStore*|IPadCommercial*) commercial_sources+=("$source") ;;
-    *) protocol_sources+=("$source") ;;
-  esac
-done
-module_cache="$repo/.build/ipados-clang-module-cache"
-archive_fixture="$(mktemp -d "${TMPDIR:-/tmp}/sc-ipados-archive.XXXXXX")"
-trap 'rm -rf "$archive_fixture"' EXIT
-
-test -d "$sdk"
-test -d "$simulator_sdk"
-test -d "$macos_sdk"
-test -x "$swiftc"
 test -f "$header"
 test -x "$repo/ipados/require-core-archive.sh"
 test -x "$repo/ipados/build-core-archives.sh"
 test -x "$repo/ipados/build-app-store.sh"
-test -f "$repo/ipados/App/commercial-license-config.json"
 test -f "$repo/tools/ipados_release_manifest.py"
 test -f "$repo/tools/ipados_release_manifest_v3.py"
 test -x "$repo/tools/check-ipados-xcode-integration.sh"
-mkdir -p "$module_cache"
-export CLANG_MODULE_CACHE_PATH="$module_cache"
-
-# The Store reference transport owns bounded commercial JSON outside the casting protocol. Keep the
-# protocol/parser-shadow ban over every other adapter source.
 if rg -n 'JSONSerialization|JSONDecoder|JSONEncoder|JSON\.parse|ReplayKit|RPBroadcastSampleHandler|Free|VIP' \
-  "${protocol_sources[@]}"; then
+  "${sources[@]}"; then
   print -u2 'ipados_adapter_contains_platform_protocol_or_retired_sku'
-  exit 1
-fi
-if rg -ni 'SC-AUTH|SC-RECORD|sc_(?:frame|session|capability|record|auth)_' \
-  "${commercial_sources[@]}"; then
-  print -u2 'ipados_commercial_adapter_contains_casting_wire_authority'
   exit 1
 fi
 
@@ -138,14 +111,98 @@ for source_file in \
     exit 1
   }
 done
-python3 - "$pbx" <<'PY'
+python3 - "$pbx" "${sources[@]}" "${app_sources[@]}" <<'PY'
 import re, sys
+from pathlib import Path
 text = open(sys.argv[1], encoding="utf-8").read().splitlines()
 ids = [m.group(1) for line in text
        if (m := re.match(r"\s*([0-9A-F]{24}) /\*.*\*/ = \{isa = ", line))]
 if len(ids) != len(set(ids)):
     raise SystemExit("ipados_duplicate_pbx_object_id")
+expected = {Path(source).name for source in sys.argv[2:]}
+actual = [m.group(1) for line in text
+          if (m := re.match(r"\s*[0-9A-F]{24} /\* (\w+[.]swift) in Sources \*/,", line))]
+if set(actual) != expected or len(actual) != len(expected):
+    raise SystemExit(f"ipados_target_source_mismatch:{sorted(set(actual) ^ expected)}")
 PY
+
+rg -q 'require-core-archive\.sh' "$repo/ipados/SuperconnectIPad.xcodeproj/project.pbxproj"
+rg -q -- '--verify-archive' "$repo/ipados/require-core-archive.sh"
+for token in SC_IPADOS_CORE_ARCHIVE SC_IPADOS_CORE_RECEIPT \
+  SC_IPADOS_CORE_ABI_MANIFEST core-ffi-receipt-v1.json core-abi-manifest-v1.json \
+  'build-core-ffi.sh" --target aarch64-apple-ios --profile ffi-release --variant full' \
+  ipados_xcode_unsigned_canonical_integration_ok; do
+  rg -q --fixed-strings "$token" "$repo/tools/check-ipados-xcode-integration.sh"
+done
+if rg -q 'core-stubs\.s|\.globl _\$symbol' "$repo/tools/check-ipados-xcode-integration.sh"; then
+  print -u2 'ipados_xcode_integration_uses_unreceipted_stubs'
+  exit 1
+fi
+if rg -n 'nm .*\|.*grep -q' "$repo/tools/check-ipados-xcode-integration.sh"; then
+  print -u2 'ipados_xcode_integration_has_pipefail_sigpipe_probe'
+  exit 1
+fi
+for token in aarch64-apple-ios aarch64-apple-ios-sim ipados_core_target_missing \
+  SC_CORE_CARGO_TARGET_DIR ipados_core_device_archive ipados_core_device_receipt \
+  ipados_core_simulator_archive ipados_core_simulator_receipt; do
+  rg -q --fixed-strings "$token" "$repo/ipados/build-core-archives.sh"
+done
+rg -q 'Assets\.xcassets in Resources' "$repo/ipados/SuperconnectIPad.xcodeproj/project.pbxproj"
+for token in 'try IPadCoreABI.validate()' 'sourceComposition?.startDiscovery()' 'startReceiver()' 'suspendReceiver()'; do
+  rg -q --fixed-strings "$token" "$repo/ipados/App/SuperconnectIPadApp.swift"
+done
+if rg -n 'IPadCommercial|IPadStoreKit|_sc_commercial_|-lsuperconnect_commercial' "$pbx"; then
+  print -u2 'ipados_retired_dependency_in_product'
+  exit 1
+fi
+rg -q 'IPadH264SampleBuilder\.swift in Sources' \
+  "$repo/ipados/SuperconnectIPad.xcodeproj/project.pbxproj"
+rg -q 'IPadCanonicalListenerLifecycle\.swift in Sources' "$pbx"
+rg -q 'IPadH264Decoder\.swift in Sources' "$pbx"
+rg -q 'IPadCanonicalReceiverProgress\.swift in Sources' "$pbx"
+rg -q 'private let lifecycle: IPadCanonicalListenerLifecycle' \
+  "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadReceiverListener.swift"
+rg -q --fixed-strings 'for effect in try lifecycle.apply(event)' \
+  "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadReceiverListener.swift"
+[[ "$(rg -c 'STRIP_STYLE = "non-global"' "$pbx")" == 1 ]]
+[[ "$(rg -c 'ALWAYS_SEARCH_USER_PATHS = NO' "$pbx")" == 2 ]]
+[[ "$(rg -c 'SDKROOT = iphoneos;' "$pbx")" == 2 ]]
+[[ "$(rg -c '_sc_ipados_standard_composition_v1' "$pbx")" == 2 ]]
+sed -n '/000000000703 .* Release/,/name = Release/p' "$pbx" | \
+  grep -q 'STRIP_STYLE = "non-global"'
+for release_token in app-store-connect SC_IPADOS_EXPECTED_TEAM_ID \
+  SC_IPADOS_EXPECTED_CERT_SHA256 ipados_release_identity.py \
+  SC_IPADOS_CORE_RECEIPT SC_IPADOS_CORE_ABI_MANIFEST core_ffi_receipt.py \
+  aarch64-apple-ios ipados_release_archive_signer_mismatch \
+  ipados_release_exported_signer_mismatch ipados_release_published_hash_mismatch \
+  'sha256=' harmony_release_publish.py; do
+  rg -q --fixed-strings "$release_token" "$repo/ipados/build-app-store.sh"
+done
+PYTHONDONTWRITEBYTECODE=1 python3 "$repo/tools/tests/test_ipados_release_identity.py"
+PYTHONDONTWRITEBYTECODE=1 python3 "$repo/tools/tests/test_ipados_release_manifest.py"
+PYTHONDONTWRITEBYTECODE=1 python3 "$repo/tools/tests/test_ipados_release_manifest_v3.py"
+PYTHONDONTWRITEBYTECODE=1 python3 "$repo/ipados/Tests/test_ipados_release_reinspection.py"
+python3 -B "$repo/ipados/Tests/test_ipados_source_slice.py"
+zsh "$repo/tools/tests/check-ipados-app-store-fixture.sh"
+if [[ "${1:-}" == --structure-only ]]; then
+  print 'ipados_adapter_structure_ok'
+  exit 0
+fi
+
+sdk=/Applications/Xcode-beta.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk
+simulator_sdk=/Applications/Xcode-beta.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.0.sdk
+macos_sdk=/Applications/Xcode-beta.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.0.sdk
+swiftc=/Applications/Xcode-beta.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc
+module_cache="$repo/.build/ipados-clang-module-cache"
+archive_fixture="$(mktemp -d "${TMPDIR:-/tmp}/sc-ipados-archive.XXXXXX")"
+trap 'rm -rf "$archive_fixture"' EXIT
+
+test -d "$sdk"
+test -d "$simulator_sdk"
+test -d "$macos_sdk"
+test -x "$swiftc"
+mkdir -p "$module_cache"
+export CLANG_MODULE_CACHE_PATH="$module_cache"
 
 xcrun --toolchain /Applications/Xcode-beta.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain \
   clang -fsyntax-only -target arm64-apple-ios17.0 -isysroot "$sdk" \
@@ -155,7 +212,6 @@ xcrun --toolchain /Applications/Xcode-beta.app/Contents/Developer/Toolchains/Xco
   -module-cache-path "$module_cache" -import-objc-header "$header" \
   -parse-as-library "${sources[@]}" "${app_sources[@]}"
 
-zsh "$repo/ipados/build-wave-email-gui-tests.sh"
 
 clang=/Applications/Xcode-beta.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang
 ar=/Applications/Xcode-beta.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ar
@@ -193,98 +249,6 @@ plutil -extract CFBundleIdentifier raw "$repo/ipados/App/Info.plist" | \
   grep -qx 'com.superconnect.ipad'
 plutil -extract NSBonjourServices.0 raw "$repo/ipados/App/Info.plist" | \
   grep -qx '_superconnect._tcp'
-rg -q 'require-core-archive\.sh' "$repo/ipados/SuperconnectIPad.xcodeproj/project.pbxproj"
-rg -q -- '--verify-archive' "$repo/ipados/require-core-archive.sh"
-for token in SC_IPADOS_CORE_ARCHIVE SC_IPADOS_CORE_RECEIPT \
-  SC_IPADOS_CORE_ABI_MANIFEST core-ffi-receipt-v1.json core-abi-manifest-v1.json \
-  SC_IPADOS_COMMERCIAL_ARCHIVE build-commercial-ffi.sh \
-  'build-core-ffi.sh" --target aarch64-apple-ios --profile ffi-release --variant full' \
-  ipados_xcode_unsigned_canonical_integration_ok; do
-  rg -q --fixed-strings "$token" "$repo/tools/check-ipados-xcode-integration.sh"
-done
-if rg -q 'core-stubs\.s|\.globl _\$symbol' "$repo/tools/check-ipados-xcode-integration.sh"; then
-  print -u2 'ipados_xcode_integration_uses_unreceipted_stubs'
-  exit 1
-fi
-if rg -n 'nm .*\|.*grep -q' "$repo/tools/check-ipados-xcode-integration.sh"; then
-  print -u2 'ipados_xcode_integration_has_pipefail_sigpipe_probe'
-  exit 1
-fi
-for token in aarch64-apple-ios aarch64-apple-ios-sim ipados_core_target_missing \
-  SC_CORE_CARGO_TARGET_DIR ipados_core_device_archive ipados_core_device_receipt \
-  ipados_core_simulator_archive ipados_core_simulator_receipt \
-  ipados_commercial_device_archive ipados_commercial_simulator_archive; do
-  rg -q --fixed-strings "$token" "$repo/ipados/build-core-archives.sh"
-done
-rg -q 'Assets\.xcassets in Resources' "$repo/ipados/SuperconnectIPad.xcodeproj/project.pbxproj"
-rg -q 'commercial-license-config\.json in Resources' "$repo/ipados/SuperconnectIPad.xcodeproj/project.pbxproj"
-rg -q 'IPadCommercialAccess\.swift in Sources' "$repo/ipados/SuperconnectIPad.xcodeproj/project.pbxproj"
-rg -q 'IPadCommercialGrantVerifier\.swift in Sources' "$repo/ipados/SuperconnectIPad.xcodeproj/project.pbxproj"
-rg -q --fixed-strings 'storeVerificationUrl' "$repo/ipados/App/commercial-license-config.json"
-rg -q --fixed-strings 'configuration.storeVerificationURL' \
-  "$repo/ipados/App/IPadCommercialAccess.swift"
-for token in 'setButtonsEnabled(coordinator != nil)' 'awaitingSignedGrant' \
-  'purchaseCoordinator' 'configureStore(' 'onGrantChanged'; do
-  rg -q --fixed-strings "$token" "$repo/ipados/App/IPadCommercialAccess.swift"
-done
-for token in 'unlockAndStartReceiver()' 'lockAndStopReceiver()' 'suspendReceiver()'; do
-  rg -q --fixed-strings "$token" "$repo/ipados/App/SuperconnectIPadApp.swift"
-done
-if rg -n 'grant\s*=\s*\.(supporter|allDevice)' "$repo/ipados/App"; then
-  print -u2 'ipados_storekit_local_grant_present'
-  exit 1
-fi
-for store_source in IPadStorePurchaseCoordinator.swift IPadStoreKit2Effect.swift \
-  IPadStoreReferenceHTTPTransport.swift; do
-  rg -q --fixed-strings "$store_source in Sources" "$pbx"
-done
-for commercial_source in IPadCommercialLicenseConfiguration.swift \
-  IPadCommercialDeviceProof.swift IPadCommercialDeviceKeyStore.swift \
-  IPadCommercialGrantCache.swift IPadCommercialLicenseServiceWire.swift \
-  IPadCommercialLicenseHTTPTransport.swift IPadCommercialAccessRuntime.swift \
-  IPadCommercialLicenseExchange.swift IPadCommercialStrictJSON.swift; do
-  rg -q --fixed-strings "$commercial_source in Sources" "$pbx"
-done
-for token in 'Product.products(for:' '.appAccountToken(appAccountToken)' 'AppStore.sync()' \
-  'Transaction.currentEntitlements' 'Transaction.updates'; do
-  rg -q --fixed-strings "$token" \
-    "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadStoreKit2Effect.swift"
-done
-for token in '/v1/store/verify' 'IPadCommercialStrictJSON.exactObject' 'protectedFactsMatch' \
-  'awaitingSignedGrant' 'IPadCommercialAccountSession'; do
-  rg -qi --fixed-strings "$token" \
-    "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadStoreReferenceHTTPTransport.swift" \
-    "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadCommercialStrictJSON.swift" \
-    "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadStorePurchaseCoordinator.swift"
-done
-for token in 'ecdsaSignatureMessageX962SHA256' \
-  'kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly' 'SC-DEVICE-PROOF-v1' \
-  'SC-LICENSE-HTTP-v1' 'IPadCommercialGrantVerifier.verify' \
-  'cache.store(IPadCommercialCachedGrant' 'licenseExchange.enroll()' \
-  'licenseExchange.refresh()' 'grantRefreshID == refreshID' \
-  'Task.checkCancellation()'; do
-  rg -q --fixed-strings "$token" \
-    "$repo/ipados/Sources/SuperconnectIPadAdapter" "$repo/ipados/App/IPadCommercialAccess.swift"
-done
-rg -q 'sc_commercial_grant_verify_v1' \
-  "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadCommercialGrantVerifier.swift"
-rg -q 'IPadH264SampleBuilder\.swift in Sources' \
-  "$repo/ipados/SuperconnectIPad.xcodeproj/project.pbxproj"
-rg -q 'IPadCanonicalListenerLifecycle\.swift in Sources' "$pbx"
-rg -q 'IPadH264Decoder\.swift in Sources' "$pbx"
-rg -q 'IPadCanonicalReceiverProgress\.swift in Sources' "$pbx"
-rg -q 'private let lifecycle: IPadCanonicalListenerLifecycle' \
-  "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadReceiverListener.swift"
-rg -q --fixed-strings 'for effect in try lifecycle.apply(event)' \
-  "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadReceiverListener.swift"
-[[ "$(rg -c 'STRIP_STYLE = "non-global"' "$pbx")" == 1 ]]
-[[ "$(rg -c 'ALWAYS_SEARCH_USER_PATHS = NO' "$pbx")" == 2 ]]
-[[ "$(rg -c 'SDKROOT = iphoneos;' "$pbx")" == 2 ]]
-[[ "$(rg -c '_sc_ipados_standard_composition_v1' "$pbx")" == 2 ]]
-[[ "$(rg -c '_sc_commercial_grant_verify_v1' "$pbx")" == 2 ]]
-[[ "$(rg -c -- '-lsuperconnect_commercial' "$pbx")" == 2 ]]
-sed -n '/000000000703 .* Release/,/name = Release/p' "$pbx" | \
-  grep -q 'STRIP_STYLE = "non-global"'
 icon="$repo/ipados/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
 test -f "$icon"
 [[ "$(sips -g pixelWidth "$icon" | tail -1 | tr -dc '0-9')" == 1024 ]]
@@ -300,22 +264,6 @@ if ! /Applications/Xcode-beta.app/Contents/Developer/usr/bin/actool \
   cat "$archive_fixture/actool.log" >&2
   exit 1
 fi
-for release_token in app-store-connect SC_IPADOS_EXPECTED_TEAM_ID \
-  SC_IPADOS_EXPECTED_CERT_SHA256 ipados_release_identity.py \
-  SC_IPADOS_CORE_RECEIPT SC_IPADOS_CORE_ABI_MANIFEST core_ffi_receipt.py \
-  SC_IPADOS_COMMERCIAL_ARCHIVE \
-  aarch64-apple-ios ipados_release_archive_signer_mismatch \
-  ipados_release_exported_signer_mismatch ipados_release_published_hash_mismatch \
-  'sha256=' harmony_release_publish.py; do
-  rg -q --fixed-strings "$release_token" "$repo/ipados/build-app-store.sh"
-done
-PYTHONDONTWRITEBYTECODE=1 python3 "$repo/tools/tests/test_ipados_release_identity.py"
-PYTHONDONTWRITEBYTECODE=1 python3 "$repo/tools/tests/test_ipados_release_manifest.py"
-PYTHONDONTWRITEBYTECODE=1 python3 "$repo/tools/tests/test_ipados_release_manifest_v3.py"
-PYTHONDONTWRITEBYTECODE=1 python3 "$repo/ipados/Tests/test_ipados_commercial_license_config.py"
-PYTHONDONTWRITEBYTECODE=1 python3 "$repo/ipados/Tests/test_ipados_release_reinspection.py"
-zsh "$repo/tools/tests/check-ipados-app-store-fixture.sh"
-zsh "$repo/tools/check-ipados-store-purchase.sh"
 zsh "$repo/tools/check-ipados-canonical-runtime.sh"
 zsh "$repo/tools/check-ipados-xcode-integration.sh"
 

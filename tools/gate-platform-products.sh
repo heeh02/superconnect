@@ -25,10 +25,7 @@ host_gates=(
   core-abi
   secure-connection-runtime
   cross-platform-capabilities
-  commercial-offerings
   release-manifest-v3-contract
-  commercial-license
-  commercial-license-service
   ui-theme
   module-size
   mac-core-active
@@ -84,10 +81,7 @@ run_gate core-layout zsh "$ROOT/tools/check-core-layout.sh"
 run_gate core-abi zsh "$ROOT/tools/check-core-abi.sh"
 run_gate secure-connection-runtime zsh "$ROOT/tools/check-secure-connection-runtime.sh"
 run_gate cross-platform-capabilities python3 "$ROOT/tools/check_cross_platform_capabilities.py"
-run_gate commercial-offerings python3 "$ROOT/tools/check-commercial-offerings.py"
 run_gate release-manifest-v3-contract zsh "$ROOT/tools/check-release-manifest-v3.sh"
-run_gate commercial-license zsh "$ROOT/tools/check-commercial-license.sh"
-run_gate commercial-license-service zsh "$ROOT/tools/check-commercial-license-service.sh"
 run_gate ui-theme zsh "$ROOT/tools/check-ui-theme.sh"
 run_gate module-size zsh "$ROOT/tools/check-module-size.sh"
 run_gate mac-core-active bash "$ROOT/mac/test-core-active.sh" --disable-sandbox

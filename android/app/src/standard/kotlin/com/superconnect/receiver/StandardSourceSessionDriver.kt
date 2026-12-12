@@ -188,6 +188,7 @@ internal class StandardSourceSessionDriver(
         )
         capability = capabilityDriver
         if (!capabilityDriver.observeHelloAck(message)) return
+        deadline.helloAccepted(::deadlineFired)
         peerId = remotePeer
         peerFrameMetaVersion = frameMetaVersion
         peerMediaRecoveryVersion = message.mediaRecoveryVersion
@@ -403,7 +404,12 @@ internal class StandardSourceSessionDriver(
     }
     private fun armTimer(token: Long) {
         if (token == 0L || deadline.hasTimer()) return failLocal("invalid session timer")
-        deadline.arm(token, ::fireTimerForTesting)
+        deadline.arm(token, ::deadlineFired)
+    }
+
+    private fun deadlineFired(token: Long, ticket: Long) = dispatch {
+        if (!terminal && deadline.isCurrent(token, ticket)) execute(reducer.apply(
+            SessionReducerEvent(SessionReducer.EVENT_TIMER_FIRED, first = token)))
     }
     private fun transportClosed() {
         if (terminal) return

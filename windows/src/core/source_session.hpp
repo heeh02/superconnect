@@ -116,7 +116,7 @@ struct SourceSessionCallbacks {
 };
 
 /// Transport-independent Windows initiator/host owner over the canonical Rust Session + Record.
-/// It consumes typed network bytes and exposes native effects; commercial authority remains above it.
+/// It consumes typed network bytes and exposes native effects.
 class SourceSession final {
 public:
     SourceSession(

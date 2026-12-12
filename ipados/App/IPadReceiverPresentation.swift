@@ -3,9 +3,7 @@ import UIKit
 extension IPadRootViewController {
     func renderGUI() {
         guard isViewLoaded else { return }
-        let authorized = commercialAccess.castingAuthorized
         guiState = IPadGUIProjection.receiver(
-            authorized: authorized,
             hasSession: session != nil,
             hasDecodedFrame: hasDecodedFrame,
             fullscreen: isFullscreen,
@@ -15,12 +13,12 @@ extension IPadRootViewController {
         wirelessStatus.text = "无线接收：\(wirelessText(wirelessGUIState))"
         wirelessStatus.accessibilityValue = wirelessStatus.text
         status.accessibilityValue = guiState.rawValue
-        wirelessButton.isEnabled = authorized
-        fullscreenButton.isEnabled = authorized && hasDecodedFrame && !isFullscreen
+        wirelessButton.isEnabled = coreAvailable && !isBackgrounded
+        fullscreenButton.isEnabled = coreAvailable && hasDecodedFrame && !isFullscreen
         if let sourceComposition {
             sourceButton.isHidden = !sourceComposition.entryState.visible
-            sourceButton.isEnabled = sourceComposition.entryState.enabled
-                || sourceComposition.isActive
+            sourceButton.isEnabled = coreAvailable && !isBackgrounded
+                && (sourceComposition.entryState.enabled || sourceComposition.isActive)
             configureButton(
                 sourceButton,
                 title: sourceComposition.isActive ? "停止发送画面" : "发送此 iPad 的画面"
@@ -48,7 +46,7 @@ extension IPadRootViewController {
     }
 
     @objc func showWirelessSetup() {
-        guard commercialAccess.castingAuthorized, presentedViewController == nil else { return }
+        guard coreAvailable, !isBackgrounded, presentedViewController == nil else { return }
         let alert = UIAlertController(
             title: "无线接收设置",
             message: "当前状态：\(wirelessText(wirelessGUIState))\n\n当前为无线接收模式；该模式不捕获本机屏幕且不注入远程输入。",

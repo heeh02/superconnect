@@ -62,13 +62,6 @@ class AndroidReleaseManifestV3Tests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.release_set = self.root / "release-set"
         self.release_set.mkdir()
-        self.authority = json.loads(
-            (ROOT / "architecture/commercial-offerings-v1.json").read_text(encoding="utf-8")
-        )
-        for product in self.authority["plannedStoreProducts"]:
-            product["pricePointStatus"] = "VERIFIED"
-            product["supporterPriceObservationSha256"] = "b" * 64
-            product["allDevicePriceObservationSha256"] = "c" * 64
         self.empty = self.release_set / "empty-v3.json"
         self.empty.write_text(json.dumps({
             "release": {
@@ -78,20 +71,6 @@ class AndroidReleaseManifestV3Tests(unittest.TestCase):
                 "createdAtUtc": "2026-08-27T00:00:00Z",
                 "version": "1.0.0",
                 "build": "1",
-            },
-            "commercial": {
-                "contractId": "SC-COMMERCIAL-OFFERINGS-v1",
-                "edition": "standard",
-                "storefront": "appgallery",
-                "platform": "android",
-                "offerId": "supporter-6",
-                "grant": "supporter",
-                "salesModel": "one-time-digital-grant",
-                "currency": "CNY",
-                "priceMinor": 2800,
-                "priceObservationSha256": "b" * 64,
-                "productId": "com.superconnect.commercial.supporter6.v1",
-                "listingId": "superconnect-cn-android",
             },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
@@ -115,7 +94,6 @@ class AndroidReleaseManifestV3Tests(unittest.TestCase):
             self.mac,
             self.mac_base,
             FakeMacVerifier(),
-            commercial_authority=self.authority,
             _source_fixture=_ReleaseSourceFixture("3" * 40),
         )
         self.apk = self.root / "superconnect-standard-release.apk"
@@ -125,13 +103,12 @@ class AndroidReleaseManifestV3Tests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def bind(self, verifier=None, authority=None):
+    def bind(self, verifier=None):
         return bind_android_release_manifest_v3(
             self.mac_base,
             self.apk,
             self.output,
             FakeAndroidVerifier() if verifier is None else verifier,
-            commercial_authority=self.authority if authority is None else authority,
             _source_fixture=_ReleaseSourceFixture("3" * 40),
         )
 
@@ -151,13 +128,14 @@ class AndroidReleaseManifestV3Tests(unittest.TestCase):
         self.assertEqual(3, len(verifier.calls))
         self.assertIn("release-manifest-v3-created", message)
 
-    def test_real_unverified_price_blocks_android_binding(self) -> None:
-        current = json.loads(
-            (ROOT / "architecture/commercial-offerings-v1.json").read_text(encoding="utf-8")
-        )
+    def test_unexpected_manifest_input_rejected_before_copy(self) -> None:
+        data = json.loads(self.mac_base.read_text(encoding="utf-8"))
+        data["extra"] = {}
+        self.mac_base.write_text(json.dumps(data), encoding="utf-8")
         with self.assertRaises(ReleaseManifestError) as raised:
-            self.bind(authority=current)
-        self.assertEqual("store-price-unverified", raised.exception.code)
+            self.bind()
+        self.assertEqual("base-draft", raised.exception.code)
+        self.assertFalse(self.output.exists())
 
     def test_mutated_copy_and_signer_drift_roll_back(self) -> None:
         for verifier in (FakeAndroidVerifier(mutate_bound=True), FakeAndroidVerifier(signer_drift=True)):
@@ -189,12 +167,13 @@ class AndroidReleaseManifestV3Tests(unittest.TestCase):
         self.assertEqual(before, (artifact.read_bytes(), receipt.read_bytes()))
 
     def test_product_version_and_cli_are_exact(self) -> None:
-        data = json.loads(self.mac_base.read_text(encoding="utf-8"))
-        data["commercial"]["platform"] = "harmonyos"
-        self.mac_base.write_text(json.dumps(data), encoding="utf-8")
+        class MismatchedVersion(FakeAndroidVerifier):
+            def inspect(self, apk: Path) -> dict:
+                return dict(super().inspect(apk), version="9.9.9")
+
         with self.assertRaises(ReleaseManifestError) as raised:
-            self.bind()
-        self.assertEqual("base-commercial", raised.exception.code)
+            self.bind(MismatchedVersion())
+        self.assertEqual("artifact-version", raised.exception.code)
         parsed = parse_args([
             "--base-draft", "base.json",
             "--standard-apk", "standard.apk",

@@ -84,9 +84,15 @@ export class TcpClientSocketOwner {
 
   activeOwnerId(): number { return this.currentOwnerId; }
 
+  canReturnInput(): boolean {
+    return this.currentOwnerId > 0 && this.readyOwnerId === this.currentOwnerId &&
+      this.currentSession?.canReturnInput() === true;
+  }
+
   sendFrame(bytes: Uint8Array): void {
+    if (this.currentOwnerId <= 0 || this.currentOwnerId !== this.readyOwnerId) { return; }
     if (this.currentSession !== null && !this.currentSession.sendPreparedFrame(bytes)) {
-      this.log('refused malformed prepared frame');
+      this.log('refused prepared input frame');
     }
   }
 

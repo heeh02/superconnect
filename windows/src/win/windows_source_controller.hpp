@@ -28,7 +28,6 @@ public:
     [[nodiscard]] bool needs_receiver_stopped() const noexcept;
     [[nodiscard]] bool blocks_receiver_start() const noexcept;
     void receiver_stopped();
-    void on_commercial_changed(bool sourceAuthorized);
     [[nodiscard]] bool source_active() const noexcept;
 
     void shutdown() noexcept;
@@ -38,7 +37,6 @@ private:
     WindowsSourceRuntime& runtime_;
     WindowsSourceView view_;
     HWND parent_ = nullptr;
-    bool sourceAuthorized_ = false;
     std::optional<WindowsSourceShareIntent> pendingShare_;
 };
 

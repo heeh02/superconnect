@@ -113,7 +113,6 @@ def bind_ipados_release_manifest_v3(
     output_path: Path,
     verifier: IPadArtifactVerifier,
     *,
-    commercial_authority: Optional[Mapping[str, Any]] = None,
     _source_fixture: Optional[_ReleaseSourceFixture] = None,
 ) -> Tuple[dict[str, Any], str]:
     if base_path.is_symlink() or standard_ipa.is_symlink():
@@ -138,11 +137,10 @@ def bind_ipados_release_manifest_v3(
         require_mac_companion=True,
         _fixture=_source_fixture,
     )
-    base, authority = load_mac_base(
+    base, _ = load_mac_base(
         base_path,
         storefront="app-store",
         platform="ipados",
-        commercial_authority=commercial_authority,
     )
     identity = verifier.inspect(standard_ipa)
     release = base["release"]
@@ -221,7 +219,7 @@ def bind_ipados_release_manifest_v3(
         candidate = output_path.parent / (".release-manifest-v3-%s.json" % receipt_digest)
         if candidate.exists() or candidate.is_symlink():
             reject("candidate-exists", "$", "temporary manifest candidate already exists")
-        manifest = create_manifest(Path(draft_name), candidate, authority)
+        manifest = create_manifest(Path(draft_name), candidate)
         if verifier.inspect(bound) != identity or _hash_ipa(bound) != digest:
             reject("bound-artifact", "$.artifacts[1]", "final iPadOS identity changed")
         verify_standard_release_source(
@@ -232,7 +230,7 @@ def bind_ipados_release_manifest_v3(
             _fixture=_source_fixture,
         )
         write_new(output_path, candidate.read_bytes(), prefix=".ipados-release-v3.")
-        result = load_and_validate_manifest(output_path, commercial_authority=authority)
+        result = load_and_validate_manifest(output_path)
         return result, "release-manifest-v3-created release=%s artifacts=%d sha256=%s" % (
             manifest["release"]["id"], len(manifest["artifacts"]), manifest_sha256(output_path)
         )

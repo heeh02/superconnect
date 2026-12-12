@@ -228,7 +228,7 @@
         "ipados/App/SuperconnectIPadApp.swift",
         "ipados/Sources/SuperconnectIPadAdapter/IPadGUIProjection.swift"
       ],
-      "hostGate": "ipados/build-wave-email-gui-tests.sh",
+      "hostGate": "tools/check-ipados-canonical-runtime.sh",
       "missing": ["install and exercise the exact current-SHA app on a physical iPad"]
     },
     "macos": {

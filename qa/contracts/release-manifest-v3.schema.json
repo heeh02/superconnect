@@ -1,86 +1,108 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://superconnect.local/contracts/release-manifest-v3.schema.json",
-  "title": "Superconnect commercial Standard release manifest v3",
-  "description": "Binds one verified Standard Store artifact and its notarized Mac companion to one exact one-time supporter or all-device product. Historical 6/66 and approved 28/68 price representations remain readable; new release creation must match the current commercial authority. The manifest does not prove Store purchase or device execution.",
+  "title": "Superconnect Standard release manifest v3",
+  "description": "A signed release pairing one macOS companion with a receiver. Validate the platform identity, compatibility, artifact hashes and signatures before publication.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["contract", "release", "commercial", "compatibility", "artifacts"],
+  "required": [
+    "contract",
+    "release",
+    "compatibility",
+    "artifacts"
+  ],
   "properties": {
     "contract": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "version"],
+      "required": [
+        "name",
+        "version"
+      ],
       "properties": {
-        "name": {"const": "superconnect.release-manifest"},
-        "version": {"const": 3}
+        "name": {
+          "const": "superconnect.release-manifest"
+        },
+        "version": {
+          "const": 3
+        }
       }
     },
     "release": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "gitSha", "dirty", "createdAtUtc", "version", "build"],
+      "required": [
+        "id",
+        "gitSha",
+        "dirty",
+        "createdAtUtc",
+        "version",
+        "build"
+      ],
       "properties": {
-        "id": {"$ref": "#/$defs/identifier"},
-        "gitSha": {"type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"},
-        "dirty": {"const": false},
-        "createdAtUtc": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
-        "version": {"$ref": "#/$defs/identifier"},
-        "build": {"$ref": "#/$defs/identifier"}
-      }
-    },
-    "commercial": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["contractId", "edition", "storefront", "platform", "offerId", "grant", "salesModel", "currency", "priceMinor", "priceObservationSha256", "productId", "listingId"],
-      "properties": {
-        "contractId": {"const": "SC-COMMERCIAL-OFFERINGS-v1"},
-        "edition": {"const": "standard"},
-        "storefront": {"enum": ["appgallery", "app-store", "microsoft-store"]},
-        "platform": {"enum": ["harmonyos", "android", "ipados", "windows"]},
-        "offerId": {"enum": ["supporter-6", "all-device-66"]},
-        "grant": {"enum": ["supporter", "all-device"]},
-        "salesModel": {"const": "one-time-digital-grant"},
-        "currency": {"const": "CNY"},
-        "priceMinor": {"enum": [600, 2800, 6600, 6800]},
-        "priceObservationSha256": {"type": "string", "pattern": "^(?!0{64}$)[0-9a-f]{64}$"},
-        "productId": {"$ref": "#/$defs/identifier"},
-        "listingId": {"$ref": "#/$defs/identifier"}
-      },
-      "oneOf": [
-        {
-          "properties": {
-            "offerId": {"const": "supporter-6"},
-            "grant": {"const": "supporter"},
-            "priceMinor": {"enum": [600, 2800]}
-          }
+        "id": {
+          "$ref": "#/$defs/identifier"
         },
-        {
-          "properties": {
-            "offerId": {"const": "all-device-66"},
-            "grant": {"const": "all-device"},
-            "priceMinor": {"enum": [6600, 6800]}
-          }
+        "gitSha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+        },
+        "dirty": {
+          "const": false
+        },
+        "createdAtUtc": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+        },
+        "version": {
+          "$ref": "#/$defs/identifier"
+        },
+        "build": {
+          "$ref": "#/$defs/identifier"
         }
-      ]
+      }
     },
     "compatibility": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["companionCompatibilityId", "coreAbi", "secureConnection", "protocol"],
+      "required": [
+        "companionCompatibilityId",
+        "coreAbi",
+        "secureConnection",
+        "protocol"
+      ],
       "properties": {
-        "companionCompatibilityId": {"$ref": "#/$defs/identifier"},
-        "coreAbi": {"const": 1},
-        "secureConnection": {"const": "SC-SECURE-CONNECTION-v1"},
+        "companionCompatibilityId": {
+          "$ref": "#/$defs/identifier"
+        },
+        "coreAbi": {
+          "const": 1
+        },
+        "secureConnection": {
+          "const": "SC-SECURE-CONNECTION-v1"
+        },
         "protocol": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["frame", "auth", "record", "capability"],
+          "required": [
+            "frame",
+            "auth",
+            "record",
+            "capability"
+          ],
           "properties": {
-            "frame": {"const": 1},
-            "auth": {"const": "SC-AUTH-v1"},
-            "record": {"const": "SC-RECORD-v1"},
-            "capability": {"const": 1}
+            "frame": {
+              "const": 1
+            },
+            "auth": {
+              "const": "SC-AUTH-v1"
+            },
+            "record": {
+              "const": "SC-RECORD-v1"
+            },
+            "capability": {
+              "const": 1
+            }
           }
         }
       }
@@ -90,7 +112,9 @@
       "minItems": 2,
       "maxItems": 2,
       "uniqueItems": true,
-      "items": {"$ref": "#/$defs/artifact"}
+      "items": {
+        "$ref": "#/$defs/artifact"
+      }
     }
   },
   "$defs": {
@@ -102,50 +126,165 @@
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "items": {"$ref": "#/$defs/identifier"}
+      "items": {
+        "$ref": "#/$defs/identifier"
+      }
     },
     "coreAbi": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["target", "variant", "identity"],
+      "required": [
+        "target",
+        "variant",
+        "identity"
+      ],
       "properties": {
-        "target": {"enum": ["aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-apple-ios", "aarch64-linux-android", "aarch64-unknown-linux-ohos", "aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"]},
-        "variant": {"const": "full"},
-        "identity": {"type": "string", "pattern": "^[0-9a-f]{16}$"}
+        "target": {
+          "enum": [
+            "aarch64-apple-darwin",
+            "x86_64-apple-darwin",
+            "aarch64-apple-ios",
+            "aarch64-linux-android",
+            "aarch64-unknown-linux-ohos",
+            "aarch64-pc-windows-msvc",
+            "x86_64-pc-windows-msvc"
+          ]
+        },
+        "variant": {
+          "const": "full"
+        },
+        "identity": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        }
       }
     },
     "signing": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["scheme", "certificateSha256", "inspectionReceipt", "inspectionReceiptSha256", "verified"],
+      "required": [
+        "scheme",
+        "certificateSha256",
+        "inspectionReceipt",
+        "inspectionReceiptSha256",
+        "verified"
+      ],
       "properties": {
-        "scheme": {"enum": ["codesign", "harmony-profile", "android-apk", "authenticode"]},
-        "certificateSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "inspectionReceipt": {"type": "string", "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\s]+$"},
-        "inspectionReceiptSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "verified": {"const": true}
+        "scheme": {
+          "enum": [
+            "codesign",
+            "harmony-profile",
+            "android-apk",
+            "authenticode"
+          ]
+        },
+        "certificateSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "inspectionReceipt": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\s]+$"
+        },
+        "inspectionReceiptSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "verified": {
+          "const": true
+        }
       }
     },
     "artifact": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "file", "kind", "sha256", "platform", "roles", "edition", "bundleId", "version", "build", "releaseBuild", "capabilities", "productMarkers", "coreAbis", "signing"],
+      "required": [
+        "name",
+        "file",
+        "kind",
+        "sha256",
+        "platform",
+        "roles",
+        "edition",
+        "bundleId",
+        "version",
+        "build",
+        "releaseBuild",
+        "capabilities",
+        "productMarkers",
+        "coreAbis",
+        "signing"
+      ],
       "properties": {
-        "name": {"$ref": "#/$defs/identifier"},
-        "file": {"type": "string", "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\s]+$"},
-        "kind": {"enum": ["file", "directory"]},
-        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "platform": {"enum": ["macos", "harmonyos", "android", "windows", "ipados"]},
-        "roles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["receiver", "sender"]}},
-        "edition": {"const": "standard"},
-        "bundleId": {"$ref": "#/$defs/identifier"},
-        "version": {"$ref": "#/$defs/identifier"},
-        "build": {"$ref": "#/$defs/identifier"},
-        "releaseBuild": {"$ref": "#/$defs/identifier"},
-        "capabilities": {"$ref": "#/$defs/stringSet"},
-        "productMarkers": {"$ref": "#/$defs/stringSet"},
-        "coreAbis": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/coreAbi"}},
-        "signing": {"$ref": "#/$defs/signing"}
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "file": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\s]+$"
+        },
+        "kind": {
+          "enum": [
+            "file",
+            "directory"
+          ]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "platform": {
+          "enum": [
+            "macos",
+            "harmonyos",
+            "android",
+            "windows",
+            "ipados"
+          ]
+        },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "receiver",
+              "sender"
+            ]
+          }
+        },
+        "edition": {
+          "const": "standard"
+        },
+        "bundleId": {
+          "$ref": "#/$defs/identifier"
+        },
+        "version": {
+          "$ref": "#/$defs/identifier"
+        },
+        "build": {
+          "$ref": "#/$defs/identifier"
+        },
+        "releaseBuild": {
+          "$ref": "#/$defs/identifier"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/stringSet"
+        },
+        "productMarkers": {
+          "$ref": "#/$defs/stringSet"
+        },
+        "coreAbis": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/coreAbi"
+          }
+        },
+        "signing": {
+          "$ref": "#/$defs/signing"
+        }
       }
     }
   }

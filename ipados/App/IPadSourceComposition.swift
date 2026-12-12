@@ -12,19 +12,16 @@ private protocol IPadSourceCompositionImplementing: AnyObject {
     func start(endpoint: NWEndpoint) -> Bool
     func startDiscovery()
     func stop()
-    func grantDidChange()
 }
 
-/// App composition owns the grant check and the user-action-to-capture boundary.
+/// App composition keeps system capture behind the user action and media-ready callback.
 @MainActor
 final class IPadSourceCompositionOwner {
-    private let access: IPadCommercialAccessGate
     private let implementation: any IPadSourceCompositionImplementing
 
-    init(access: IPadCommercialAccessGate, secureStore: IPadPairSecretStore) {
-        self.access = access
+    init(secureStore: IPadPairSecretStore) {
         if #available(iOS 27.0, *) {
-            implementation = IPadLiveSourceComposition(access: access, secureStore: secureStore)
+            implementation = IPadLiveSourceComposition(secureStore: secureStore)
         } else {
             implementation = IPadUnavailableSourceComposition()
         }
@@ -51,15 +48,12 @@ final class IPadSourceCompositionOwner {
 
     @discardableResult
     func userDidRequestSource(endpoint: NWEndpoint) -> Bool {
-        guard IPadSourceEntryPolicy.allowsCapture(
-            grant: access.grant, userDidTapSourceEntry: true
-        ), entryState.enabled else { return false }
+        guard entryState.enabled else { return false }
         return implementation.start(endpoint: endpoint)
     }
 
     func startDiscovery() { implementation.startDiscovery() }
     func stop() { implementation.stop() }
-    func grantDidChange() { implementation.grantDidChange() }
 }
 
 @MainActor
@@ -73,13 +67,11 @@ private final class IPadUnavailableSourceComposition: IPadSourceCompositionImple
     func start(endpoint: NWEndpoint) -> Bool { false }
     func startDiscovery() {}
     func stop() {}
-    func grantDidChange() {}
 }
 
 @available(iOS 27.0, *)
 @MainActor
 final class IPadLiveSourceComposition: IPadSourceCompositionImplementing {
-    let access: IPadCommercialAccessGate
     let secureStore: IPadPairSecretStore
     let discovery = IPadSourceReceiverDiscovery()
     let selectedEndpointID: UInt64 = 1
@@ -100,8 +92,7 @@ final class IPadLiveSourceComposition: IPadSourceCompositionImplementing {
     var onReceiversChanged: (() -> Void)?
     var onFinished: (() -> Void)?
 
-    init(access: IPadCommercialAccessGate, secureStore: IPadPairSecretStore) {
-        self.access = access
+    init(secureStore: IPadPairSecretStore) {
         self.secureStore = secureStore
         discovery.onUpdate = { [weak self] receivers in
             Task { @MainActor [weak self] in self?.discoveryUpdated(receivers) }
@@ -112,19 +103,13 @@ final class IPadLiveSourceComposition: IPadSourceCompositionImplementing {
     }
 
     var entryState: IPadSourceEntryState {
-        let policy = IPadSourceEntryPolicy.state(for: access.grant)
-        return .init(
-            visible: policy.visible,
-            enabled: policy.enabled && selectedEndpoint == nil
-        )
+        .init(visible: true, enabled: selectedEndpoint == nil)
     }
 
     var isActive: Bool { selectedEndpoint != nil }
 
     func start(endpoint: NWEndpoint) -> Bool {
-        guard IPadSourceEntryPolicy.allowsCapture(
-            grant: access.grant, userDidTapSourceEntry: true
-        ), selectedEndpoint == nil else { return false }
+        guard selectedEndpoint == nil else { return false }
         selectedEndpoint = endpoint
         captureRequested = true
         guard startConnectionRecovery() else {
@@ -162,26 +147,14 @@ final class IPadLiveSourceComposition: IPadSourceCompositionImplementing {
         onFinished?()
     }
 
-    func grantDidChange() {
-        if !IPadSourceEntryPolicy.state(for: access.grant).enabled {
-            discovery.cancel()
-            stop()
-        } else {
-            startDiscovery()
-        }
-    }
-
     func startCaptureIfAuthorized() {
-        guard captureRequested, !captureStarted,
-              IPadSourceEntryPolicy.state(for: access.grant).enabled,
-              IPadSourceEntryPolicy.allowsCapture(
-                  grant: access.grant, userDidTapSourceEntry: captureRequested
-              ) else {
-            if captureRequested { stop() }
-            return
-        }
+        guard IPadSourceEntryPolicy.allowsCapture(
+            userDidTapSourceEntry: captureRequested,
+            hasEndpoint: selectedEndpoint != nil,
+            alreadyStarted: captureStarted
+        ), let capture else { return }
         captureStarted = true
-        capture?.userDidRequestCapture()
+        capture.userDidRequestCapture()
     }
 
     func captureFailed(_ error: Error) {

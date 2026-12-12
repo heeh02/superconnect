@@ -105,6 +105,28 @@ class MacWireSourceClosureModes(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("mac_swift_production_source_seal_mismatch", result.stdout + result.stderr)
 
+    def test_full_mode_rejects_trusting_tcp_forwarders(self):
+        self.replace(
+            "mac/Sources/SuperconnectCore/Session+RustActive.swift",
+            "trustedLocal: isInMemoryFixture,",
+            "trustedLocal: true,",
+        )
+        self.bind_checker_to_current_sources()
+        result = self.run_checker()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("mac_record_route_authority_mismatch", result.stdout + result.stderr)
+
+    def test_full_mode_rejects_unsealed_cli_video(self):
+        self.replace(
+            "mac/Sources/superconnect-mac/main.swift",
+            "transport.send(frame)",
+            "transport.send(payload)",
+        )
+        self.bind_checker_to_current_sources()
+        result = self.run_checker()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("mac_record_route_authority_mismatch", result.stdout + result.stderr)
+
     def test_full_mode_still_checks_record_security_authority(self):
         self.replace(
             "mac/Sources/SuperconnectCore/PortableRecordRuntime.swift",

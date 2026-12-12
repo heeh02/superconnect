@@ -10,7 +10,6 @@ import AppKit
 /// per-physical-tablet single-active rule blocks double-connecting ONE tablet (see docs/CONFLICTS.md).
 struct DashboardView: View {
     @ObservedObject var vm: AppViewModel
-    @ObservedObject var commercialAccess: CommercialAccessViewModel
     @State private var section: DashboardSection = .devices
     #if !SC_MAC_PRIVATE_RECEIVER
     @State private var workspaceFlow = DashboardWorkspaceFlow(initialWorkspace: .source)
@@ -22,7 +21,7 @@ struct DashboardView: View {
     #if SC_MAC_PRIVATE_RECEIVER
     @ObservedObject var receiverModel: MacPrivateReceiverViewModel
     @ObservedObject var receiverMirrorPresenter: MacPrivateReceiverMirrorWindowPresenter
-    // All-device composition opens on the permission-free receiver workspace. Host permissions are
+    // The app opens on the permission-free receiver workspace. Host permissions are
     // requested only after the user explicitly switches to the source workspace, so onboarding can
     // never trap the receiving path behind Screen Recording authorization.
     #endif
@@ -30,24 +29,20 @@ struct DashboardView: View {
 
     var body: some View {
         Group {
-            if vm.commercialAccessAuthorized {
-                #if SC_MAC_PRIVATE_RECEIVER
-                if receiverFullscreen && vm.entitlements.receiverRoleAuthorized {
-                    MacPrivateReceiverWorkspace(
-                        model: receiverModel,
-                        isFullscreen: $receiverFullscreen,
-                        hostingWindow: $receiverHostingWindow,
-                        mirrorPresenter: receiverMirrorPresenter
-                    )
-                } else {
-                    productDashboard
-                }
-                #else
-                productDashboard
-                #endif
+            #if SC_MAC_PRIVATE_RECEIVER
+            if receiverFullscreen {
+                MacPrivateReceiverWorkspace(
+                    model: receiverModel,
+                    isFullscreen: $receiverFullscreen,
+                    hostingWindow: $receiverHostingWindow,
+                    mirrorPresenter: receiverMirrorPresenter
+                )
             } else {
-                CommercialAccessView(vm: commercialAccess)
+                productDashboard
             }
+            #else
+            productDashboard
+            #endif
         }
         .background(SuperconnectTheme.canvas)
         #if SC_MAC_PRIVATE_RECEIVER
@@ -96,19 +91,6 @@ struct DashboardView: View {
         )
         #endif
         .onAppear { vm.onAppear() }
-        #if SC_MAC_PRIVATE_RECEIVER
-        .onChange(of: vm.entitlements.receiverRoleAuthorized) { _, authorized in
-            if !authorized && receiverFullscreen {
-                receiverFullscreen = false
-                guard let receiverHostingWindow,
-                      receiverHostingWindow.styleMask.contains(.fullScreen) else { return }
-                DispatchQueue.main.async {
-                    guard receiverHostingWindow.styleMask.contains(.fullScreen) else { return }
-                    receiverHostingWindow.toggleFullScreen(nil)
-                }
-            }
-        }
-        #endif
     }
 
     private var productDashboard: some View {
@@ -128,39 +110,26 @@ struct DashboardView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(SuperconnectTheme.accent)
                     .accessibilityIdentifier("internal-test-access")
-                #else
-                Button {
-                    section = .settings
-                } label: {
-                    Label("账户设置", systemImage: "person.crop.circle")
-                }
-                .accessibilityIdentifier("commercial-account-settings")
                 #endif
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             Divider()
             if section == .settings {
-                SettingsView(vm: vm, commercialAccess: commercialAccess)
+                SettingsView(vm: vm)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .layoutPriority(1)
             } else {
                 #if SC_MAC_PRIVATE_RECEIVER
-                if vm.entitlements.receiverRoleAuthorized {
-                    workspacePicker
-                    Divider()
-                    if workspaceFlow.workspace == .receiver {
-                        MacPrivateReceiverWorkspace(
-                            model: receiverModel,
-                            isFullscreen: $receiverFullscreen,
-                            hostingWindow: $receiverHostingWindow,
-                            mirrorPresenter: receiverMirrorPresenter
-                        )
-                    } else {
-                        sourceWorkspace
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .layoutPriority(1)
-                    }
+                workspacePicker
+                Divider()
+                if workspaceFlow.workspace == .receiver {
+                    MacPrivateReceiverWorkspace(
+                        model: receiverModel,
+                        isFullscreen: $receiverFullscreen,
+                        hostingWindow: $receiverHostingWindow,
+                        mirrorPresenter: receiverMirrorPresenter
+                    )
                 } else {
                     sourceWorkspace
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -276,7 +245,6 @@ struct DashboardView: View {
         #if !SC_MAC_PRIVATE_RECEIVER
         nil
         #else
-        guard vm.entitlements.receiverRoleAuthorized else { return nil }
         return { workspaceFlow.returnToReceiver() }
         #endif
     }
@@ -287,7 +255,6 @@ struct DashboardView: View {
                 Image(systemName: "display").foregroundStyle(.tint)
                 Text("设备").font(.headline)
                 Spacer()
-                Text(vm.commercialGrantLabel).font(.caption2).foregroundStyle(.secondary)
                 StatusDot(state: aggregateState)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)

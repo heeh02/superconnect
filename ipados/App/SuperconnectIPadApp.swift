@@ -50,7 +50,6 @@ final class SuperconnectIPadSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 @MainActor
 final class IPadRootViewController: UIViewController {
-    let commercialAccess = IPadCommercialAccessGate()
     let display = IPadReceiverDisplayView()
     let status = UILabel()
     let wirelessStatus = UILabel()
@@ -67,19 +66,12 @@ final class IPadRootViewController: UIViewController {
     var activeSessionGeneration: UInt64 = 0
     var hasDecodedFrame = false
     var isFullscreen = false
-    var guiState: IPadReceiverGUIState = .locked
+    var guiState: IPadReceiverGUIState = .disconnected
     var wirelessGUIState: IPadWirelessGUIState = .disabled
     var previewConstraints: [NSLayoutConstraint] = []
     var coreAvailable = false
     var sourceComposition: IPadSourceCompositionOwner?
     var isBackgrounded = false
-    weak var commercialLockedView: IPadCommercialLockedView?
-    lazy var accountSettingsButton = UIBarButtonItem(
-        title: "账户设置",
-        style: .plain,
-        target: self,
-        action: #selector(showAccountSettings)
-    )
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -128,25 +120,10 @@ final class IPadRootViewController: UIViewController {
         ]
         NSLayoutConstraint.activate(previewConstraints)
         fullscreenButton.isEnabled = false
-        commercialAccess.onAccountSessionChanged = { [weak self] available in
-            self?.updateAccountSettingsAvailability(available)
-        }
-        updateAccountSettingsAvailability(commercialAccess.hasAuthenticatedAccount)
         do {
             try IPadCoreABI.validate()
             coreAvailable = true
-            commercialAccess.onGrantChanged = { [weak self] authorized in
-                guard let self else { return }
-                sourceComposition?.grantDidChange()
-                if authorized { unlockAndStartReceiver() }
-                else { lockAndStopReceiver() }
-                renderGUI()
-            }
-            let restored = commercialAccess.restoreCachedGrant()
-            guard restored else {
-                installCommercialLockedView()
-                return
-            }
+            sourceComposition?.startDiscovery()
             startReceiver()
             renderGUI()
         } catch {
@@ -162,7 +139,8 @@ final class IPadRootViewController: UIViewController {
     }
 
     func accept(_ transport: IPadLocalNetworkTransport, peerID: String) {
-        guard session == nil else { transport.cancel(); return }
+        guard coreAvailable, !isBackgrounded, listener != nil, session == nil,
+              sourceComposition?.isActive != true else { transport.cancel(); return }
         guard let displayScreen = view.window?.windowScene?.screen else {
             transport.cancel(); return
         }
@@ -262,7 +240,7 @@ final class IPadRootViewController: UIViewController {
             session = nil
             activeSessionGeneration = 0
             resetVideoPipeline(generation: generation)
-            guiState = .activatedDisconnected
+            guiState = .disconnected
         case .failed:
             status.text = "连接认证或传输失败；正在等待其他设备。"
             session = nil
@@ -449,8 +427,8 @@ final class IPadRootViewController: UIViewController {
                 return
             }
             self.display.flush()
-            if self.session == nil && self.commercialAccess.castingAuthorized {
-                self.guiState = .activatedDisconnected
+            if self.session == nil && self.coreAvailable {
+                self.guiState = .disconnected
             }
             self.renderGUI()
         }

@@ -4,7 +4,7 @@ import XCTest
 
 final class SessionUdpNegotiationTests: XCTestCase {
     private static let localIdentity = try! PortableSessionIdentity("mac-udp-tests")
-    private final class MockTransport: Transport {
+    private final class MockTransport: InMemorySessionFixtureTransport {
         var onReceive: ((Data) -> Void)?
         var onStateChange: ((TransportState) -> Void)?
         private(set) var sent: [Data] = []
@@ -30,14 +30,12 @@ final class SessionUdpNegotiationTests: XCTestCase {
     }
 
     private func startTrustedLocal(_ session: Session) {
-        session.peerIsLoopback = true
         session.start()
     }
 
     func testHelloAdvertisesUdpV2AndMatchingAckIsRecorded() throws {
         let baselineTransport = MockTransport()
         let baseline = Session(transport: baselineTransport, role: "mac", localIdentity: Self.localIdentity)
-        baseline.peerIsLoopback = true
         baseline.start()
         let baselineHello = try controlObject(try XCTUnwrap(baselineTransport.sent.first))
         XCTAssertNil(baselineHello["udpVideoVersion"],
@@ -50,7 +48,6 @@ final class SessionUdpNegotiationTests: XCTestCase {
             localIdentity: Self.localIdentity,
             udpVideoVersion: UdpVideoPacket.version
         )
-        session.peerIsLoopback = true
         session.start()
 
         let hello = try controlObject(try XCTUnwrap(transport.sent.first))
@@ -99,7 +96,6 @@ final class SessionUdpNegotiationTests: XCTestCase {
     func testMismatchedAcceptedRoleFailsBeforeConnect() {
         let transport = MockTransport()
         let session = Session(transport: transport, role: "mac", localIdentity: Self.localIdentity)
-        session.peerIsLoopback = true
         var errors = [String]()
         var connected = false
         session.onError = { errors.append($0) }
@@ -116,7 +112,6 @@ final class SessionUdpNegotiationTests: XCTestCase {
     func testUdpPortWithoutVersionFailsClosedToTcp() {
         let transport = MockTransport()
         let session = Session(transport: transport, role: "mac", localIdentity: Self.localIdentity)
-        session.peerIsLoopback = true
         var errors = [String]()
         session.onError = { errors.append($0) }
         session.start()

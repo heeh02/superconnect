@@ -32,13 +32,6 @@ for target in $TARGETS; do
   }
 done
 
-COMMERCIAL_OUTPUT_ROOT=${SC_IPADOS_COMMERCIAL_OUTPUT_ROOT:-$ROOT/.build/ipados-commercial-archives}
-for target in $TARGETS; do
-  SC_COMMERCIAL_FFI_OUTPUT_ROOT="$COMMERCIAL_OUTPUT_ROOT" \
-  SC_COMMERCIAL_CARGO_TARGET_DIR="$COMMERCIAL_OUTPUT_ROOT/cargo-target" \
-    "$ROOT/tools/build-commercial-ffi.sh" --target "$target" >/dev/null
-done
-
 CARGO="$($RUSTUP which --toolchain "$TOOLCHAIN" cargo)"
 RUSTC="$($RUSTUP which --toolchain "$TOOLCHAIN" rustc)"
 RUSTDOC="$($RUSTUP which --toolchain "$TOOLCHAIN" rustdoc)"
@@ -60,8 +53,6 @@ DEVICE="$OUTPUT_ROOT/aarch64-apple-ios/ffi-release/libsuperconnect_core.a"
 SIMULATOR="$OUTPUT_ROOT/aarch64-apple-ios-sim/ffi-release/libsuperconnect_core.a"
 DEVICE_RECEIPT="$OUTPUT_ROOT/aarch64-apple-ios/ffi-release/core-ffi-receipt-v1.json"
 SIMULATOR_RECEIPT="$OUTPUT_ROOT/aarch64-apple-ios-sim/ffi-release/core-ffi-receipt-v1.json"
-COMMERCIAL_DEVICE="$COMMERCIAL_OUTPUT_ROOT/aarch64-apple-ios/ffi-release/libsuperconnect_commercial.a"
-COMMERCIAL_SIMULATOR="$COMMERCIAL_OUTPUT_ROOT/aarch64-apple-ios-sim/ffi-release/libsuperconnect_commercial.a"
 "$ROOT/tools/build-core-ffi.sh" --verify-archive "$DEVICE" \
   --target aarch64-apple-ios --profile ffi-release --variant full
 "$ROOT/tools/build-core-ffi.sh" --verify-archive "$SIMULATOR" \
@@ -71,5 +62,3 @@ print -r -- "ipados_core_device_archive=$DEVICE"
 print -r -- "ipados_core_device_receipt=$DEVICE_RECEIPT"
 print -r -- "ipados_core_simulator_archive=$SIMULATOR"
 print -r -- "ipados_core_simulator_receipt=$SIMULATOR_RECEIPT"
-print -r -- "ipados_commercial_device_archive=$COMMERCIAL_DEVICE"
-print -r -- "ipados_commercial_simulator_archive=$COMMERCIAL_SIMULATOR"

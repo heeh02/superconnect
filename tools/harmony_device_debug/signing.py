@@ -66,7 +66,6 @@ DEBUG_REQUIRED_NATIVE_SYMBOLS = (
     REQUIRED_NATIVE_SYMBOLS - {"sc_harmony_authenticated_records_active_marker_v1"}
 ) | {
     "sc_harmony_secure_connection_active_marker_v1",
-    "sc_commercial_grant_verify_v1",
 }
 DEBUG_SOURCE_NATIVE_EVIDENCE = (
     b"coreEncodeVideoMeta", b"coreSecureConnectionSealVideoAsync",

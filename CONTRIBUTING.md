@@ -19,7 +19,7 @@ Each PR should explain:
 - remaining limitations and a rollback approach.
 
 Keep Rust as the portable state/wire authority and platform code as native effects.
-Preserve the single Standard product; account/payment policy stays outside casting Core.
+Keep all supported features free. Protect explicit pairing and session consent.
 A shared contract change records all affected platform adoption decisions, including Linux/WSL, with reasoned
 NO_CHANGE/NOT_APPLICABLE. A platform-local or documentation-only change uses proportional checks.
 

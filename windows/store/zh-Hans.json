@@ -1,28 +1,15 @@
 {
   "name": "Superconnect",
-  "subtitle": "可信设备的局域网投屏接收端",
-  "description": "Superconnect 正式版可让 Windows 电脑在同一局域网内接收已配对设备的视频，并在用户授权后回传鼠标或键盘输入。连接必须先完成身份认证；认证后的控制、视频和输入数据均受加密与重放保护。首版 Windows 组合使用可靠 TCP 接收路径，不宣传尚未完成的 Windows 发送端或 UDP 能力。产品没有免费投屏档或订阅；安装后须一次性购买支持档或全设备互联档，购买由 Microsoft Store 与服务端验证。",
+  "subtitle": "可信设备之间的免费局域网投屏",
+  "description": "Superconnect 可将 Windows 显示器画面分享给其他设备，也能接收设备画面并在独立窗口中显示。输入对端地址即可使用，无需注册。首次连接请核对设备并确认配对，传输全程加密。投出本机时对端只能查看画面。接收端默认关闭控制，只有在对端支持并同意时才能手动开启。",
   "keywords": "投屏,局域网,远程输入,屏幕接收,跨设备",
   "supportUrl": null,
   "privacyPolicyUrl": null,
-  "accountDeletionUrl": null,
-  "price": {
-    "currency": "CNY",
-    "acquisitionModel": "zero-capability-acquisition-shell",
-    "oneTimeProducts": [
-      {"id": "supporter-6", "minorUnits": 2800},
-      {"id": "all-device-66", "minorUnits": 6800}
-    ],
-    "customRequestService": {
-      "id": "custom-request-666",
-      "minorUnits": 66600,
-      "inApp": false
-    }
-  },
   "claims": {
     "ultraLowLatency": false,
     "physicalDeviceValidated": false,
     "signedArchiveValidated": false,
     "allDeviceDirectionsValidated": false
-  }
+  },
+  "free": true
 }

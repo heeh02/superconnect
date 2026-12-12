@@ -37,9 +37,7 @@ class NativeInspector(Protocol):
         self,
         receipt_path: Path,
         artifact_path: Path,
-        runtime_paths: Mapping[str, Path],
         release_root: Path,
-        runtime_resolution: Mapping[str, Any],
         receipt: Mapping[str, Any],
         manifest: Mapping[str, Any],
     ) -> None: ...
@@ -62,9 +60,7 @@ class CommandNativeInspector:
         self,
         receipt_path: Path,
         artifact_path: Path,
-        runtime_paths: Mapping[str, Path],
         release_root: Path,
-        runtime_resolution: Mapping[str, Any],
         receipt: Mapping[str, Any],
         manifest: Mapping[str, Any],
     ) -> None:
@@ -74,7 +70,6 @@ class CommandNativeInspector:
                 str(self.executable),
                 "native inspector must be executable",
             )
-        runtime_inputs = runtime_resolution["inputs"]
         originals = {
             "inspector": (
                 self.executable,
@@ -96,14 +91,15 @@ class CommandNativeInspector:
                     MAX_RECEIPT_BYTES,
                 ),
             ),
-            **{
-                "runtime:" + name: (
-                    runtime_paths[name], item["sha256"], item["sizeBytes"]
-                )
-                for name, item in runtime_inputs.items()
-            },
         }
         reject_symlink_ancestors(release_root, "release-root")
+        # Do not let a replacement between parsing and snapshotting redefine the
+        # identity that the independent inspector is asked to attest.
+        artifact = manifest["artifact"]
+        if originals["artifact"][1:] != (artifact["sha256"], artifact["sizeBytes"]):
+            reject("artifact-hash", str(artifact_path), "artifact changed before inspection")
+        if originals["receipt"][1] != artifact["signing"]["inspectionReceiptSha256"]:
+            reject("inspection-receipt-hash", str(receipt_path), "receipt changed before inspection")
         implementation_digest = originals["inspector"][1]
         if (
             implementation_digest != self.expected_sha256
@@ -121,16 +117,12 @@ class CommandNativeInspector:
             private_root = Path(directory).absolute()
             private_root.chmod(0o700)
             private_release = private_root / "release"
-            private_runtime = private_release / "runtime"
             private_inspector = private_root / "inspector"
-            private_runtime.mkdir(parents=True, mode=0o700)
+            private_release.mkdir(mode=0o700)
             private_inspector.mkdir(mode=0o700)
             inspector_copy = private_inspector / "native-inspector"
             artifact_copy = private_release / ("artifact" + artifact_path.suffix)
             receipt_copy = private_release / "inspection.json"
-            runtime_copies = {
-                name: private_runtime / (name + ".json") for name in runtime_inputs
-            }
             snapshot_file(
                 self.executable,
                 inspector_copy,
@@ -150,24 +142,15 @@ class CommandNativeInspector:
                 "inspection-receipt-hash",
                 MAX_RECEIPT_BYTES,
             )
-            for name, item in runtime_inputs.items():
-                snapshot_file(
-                    runtime_paths[name],
-                    runtime_copies[name],
-                    "runtime-hash",
-                    item["sizeBytes"],
-                )
             root_identity = release_root_identity(
-                release_root, runtime_resolution, receipt, manifest
+                release_root, receipt, manifest
             )
             request = inspection_request(
                 private_release,
                 artifact_copy,
                 receipt_copy,
-                runtime_copies,
                 originals["artifact"][1:],
                 originals["receipt"][1:],
-                runtime_resolution,
                 root_identity,
                 manifest,
             )
@@ -199,15 +182,6 @@ class CommandNativeInspector:
                     originals["receipt"][2],
                     MAX_RECEIPT_BYTES,
                 ),
-                **{
-                    "runtime:" + name: (
-                        runtime_copies[name],
-                        item["sha256"],
-                        item["sizeBytes"],
-                        item["sizeBytes"],
-                    )
-                    for name, item in runtime_inputs.items()
-                },
                 "request": (
                     request_path,
                     request_sha,
@@ -230,7 +204,7 @@ class CommandNativeInspector:
                 "inspector": MAX_INSPECTOR_BYTES,
                 "artifact": MAX_ARTIFACT_BYTES,
                 "receipt": MAX_RECEIPT_BYTES,
-            }.get(name, size)
+            }[name]
             if stable_file(path, name + "-mutated", maximum) != (digest, size):
                 reject(
                     name + "-mutated",

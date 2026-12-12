@@ -115,6 +115,7 @@ final class RustInitiatorSessionDriver {
                 do {
                     try crypto.validatePeerID(localPeerID)
                     try crypto.validatePeerID(peer)
+                    timer.helloAcknowledged()
                 } catch { return failTransport("invalid peer identity") }
             }
             peerID = peer

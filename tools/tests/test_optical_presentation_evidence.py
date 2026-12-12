@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE_SHA = "2" * 40
 ARTIFACT = {
     "platform": "harmonyos", "bundleId": "com.superconnect.pad",
-    "sha256": hashlib.sha256(b"paid Standard Harmony HAP\n").hexdigest(),
+    "sha256": hashlib.sha256(b"Standard Harmony HAP\n").hexdigest(),
 }
 SESSION = {"idSha256": "b" * 64, "generation": 9}
 
@@ -53,8 +53,8 @@ def create_bundle(root):
     artifacts = release_root / "artifacts"
     mac = artifacts / "mac-standard.app"
     mac.mkdir(parents=True)
-    (mac / "Contents.txt").write_text("paid Standard Mac app\n", encoding="utf-8")
-    (artifacts / "harmony-standard.hap").write_bytes(b"paid Standard Harmony HAP\n")
+    (mac / "Contents.txt").write_text("Standard Mac app\n", encoding="utf-8")
+    (artifacts / "harmony-standard.hap").write_bytes(b"Standard Harmony HAP\n")
     def release_artifact(name, platform, bundle, roles, scheme):
         return {
             "name": name,
@@ -75,11 +75,6 @@ def create_bundle(root):
         "release": {
             "id": "standard-optical-fixture", "gitSha": SOURCE_SHA, "dirty": False,
             "createdAtUtc": "2026-08-24T00:00:00Z", "version": "1.0.0", "build": "1",
-        },
-        "commercial": {
-            "edition": "standard", "storefront": "appgallery",
-            "salesModel": "paid-download", "currency": "CNY", "priceMinor": 600,
-            "listingId": "fixture-standard-listing",
         },
         "compatibility": {
             "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
@@ -251,8 +246,7 @@ class OpticalPresentationEvidenceTests(unittest.TestCase):
             manifest = json.loads(paths["release-manifest"].read_text(encoding="utf-8"))
         self.assertEqual("optical", result["mode"])
         self.assertEqual(6, result["observationCount"])
-        self.assertEqual("standard", manifest["commercial"]["edition"])
-        self.assertEqual(600, manifest["commercial"]["priceMinor"])
+        self.assertEqual({"standard"}, {a["edition"] for a in manifest["artifacts"]})
 
     def test_device_require_presented_accepts_only_trusted_standard_optical_path(self):
         with tempfile.TemporaryDirectory(prefix="sc-optical-device-gate-") as directory:

@@ -7,7 +7,7 @@ import ServiceManagement
 /// survives a self-signed/ad-hoc signature and does NOT require `/Applications` (that constraint is
 /// for `.daemon`/`.loginItem(identifier:)` helper plists, which we deliberately don't use).
 ///
-/// Leaf module: it knows nothing about devices, connections, or entitlements — toggling it cannot
+/// Leaf module: it knows nothing about devices or connections — toggling it cannot
 /// affect any other subsystem (the project's decoupling rule). Pure system facade.
 enum LoginItemService {
     /// True only when macOS has the login item ACTIVELY enabled (not merely registered-pending-approval).

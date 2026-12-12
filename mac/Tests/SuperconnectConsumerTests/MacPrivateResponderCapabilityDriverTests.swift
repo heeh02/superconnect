@@ -69,7 +69,7 @@ final class MacPrivateResponderCapabilityDriverTests: XCTestCase {
             expected: capabilityGeneration(31), received: capabilityGeneration(32)))))
     }
 
-    func testLegacyExtendCompletesAndPaidProjectionCannotDowngrade() throws {
+    func testLegacyExtendCompletesAndNonDefaultProjectionCannotDowngrade() throws {
         try requirePortableCore()
         var extendCompletions = [MacPrivateResponderOperationCompletion<Void>]()
         let extend = try makeDriver(projection: .extend)
@@ -79,12 +79,12 @@ final class MacPrivateResponderCapabilityDriverTests: XCTestCase {
         XCTAssertNoThrow(try extendCompletions[0].result.get())
 
         for projection in [PortableCapabilityProjection.mirror, .primary] {
-            let paid = try makeDriver(projection: projection)
-            var paidCompletions = [MacPrivateResponderOperationCompletion<Void>]()
-            paid.observePeerHello(negotiationVersion: nil)
-            paid.commit(request()) { paidCompletions.append($0) }
-            XCTAssertEqual(paidCompletions.count, 1)
-            XCTAssertThrowsError(try paidCompletions[0].result.get())
+            let candidate = try makeDriver(projection: projection)
+            var projectionCompletions = [MacPrivateResponderOperationCompletion<Void>]()
+            candidate.observePeerHello(negotiationVersion: nil)
+            candidate.commit(request()) { projectionCompletions.append($0) }
+            XCTAssertEqual(projectionCompletions.count, 1)
+            XCTAssertThrowsError(try projectionCompletions[0].result.get())
         }
         XCTAssertNil(extend.peerInputPolicy, "legacy capability must not fabricate source control facts")
     }

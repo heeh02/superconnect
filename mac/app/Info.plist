@@ -22,17 +22,6 @@
     <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
-    <key>CFBundleURLTypes</key>
-    <array>
-        <dict>
-            <key>CFBundleURLName</key>
-            <string>com.superconnect.checkout</string>
-            <key>CFBundleURLSchemes</key>
-            <array>
-                <string>superconnect</string>
-            </array>
-        </dict>
-    </array>
     <key>LSUIElement</key>
     <false/>
     <key>LSMinimumSystemVersion</key>

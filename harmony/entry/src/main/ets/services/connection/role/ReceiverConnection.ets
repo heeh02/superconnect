@@ -43,7 +43,7 @@ import {
 // sole shipping Harmony ConnectionEngine and is selected directly by AppEnvironment.
 export class ReceiverConnection implements ConnectionEngine {
   private port: number;
-  // SC-AUTH-v1 trust gate (null ⇒ no gate). Passed to each transport so wireless clients authenticate.
+  // Both wired and LAN peers must authenticate before the receiver can become ready.
   private authGate: AuthGate | null;
   // Fired when the socket starts listening — WirelessService advertises over mDNS when on LAN.
   private onListeningFn: ((address: string, port: number) => void) | null;
@@ -74,7 +74,7 @@ export class ReceiverConnection implements ConnectionEngine {
   onStatus?: (s: ConnectionStatus) => void;
   onStreamInfo?: (info: StreamInfo) => void;
   onLog?: (msg: string) => void;
-  onLowLatency?: (on: boolean) => void;   // paid pro-mode (video_config.lowLatency) → UI local-ink overlay
+  onLowLatency?: (on: boolean) => void;   // low-latency mode (video_config.lowLatency) → UI local-ink overlay
   onPresentation?: (fact: ReceiverPresentationFact) => void;
   onReceiverProgress?: (snapshot: ReceiverProgressSnapshot) => void;
 
@@ -320,7 +320,7 @@ export class ReceiverConnection implements ConnectionEngine {
    * the proven TCP path. Feeds the SAME decoder (sc.pushVideo); on loss, asks the Mac for an IDR over
    * TCP CONTROL. The bound port is pushed to the transport so each hello_ack advertises it; if a client
    * connects before the (local, fast) bind resolves, that first session just uses TCP and the next
-   * reconnect picks up UDP. The Mac only actually sends UDP when entitled + toggled + on a wireless link.
+   * reconnect picks up UDP. The Mac only sends UDP when negotiated, enabled, and connected wirelessly.
   */
   private startUdpReceiver(bindAddress: string): void {
     const factory: OptionalMediaAuxiliaryFactory | null = this.auxiliaryFactory;
@@ -406,8 +406,14 @@ export class ReceiverConnection implements ConnectionEngine {
 
   inputSender(): InputSender { return this.inputOwnership; }
 
-  setInputCaptureEnabled(enabled: boolean, reason: string): void {
-    this.inputOwnership.setCaptureEnabled(enabled, reason);
+  canReturnInput(): boolean {
+    return this.inputOwnership.isAvailable() && this.transport?.canReturnInput() === true;
+  }
+
+  setInputCaptureEnabled(enabled: boolean, reason: string): boolean {
+    const capture: boolean = enabled && this.canReturnInput();
+    this.inputOwnership.setCaptureEnabled(capture, reason);
+    return capture;
   }
 
   // Map the transport's TYPED lifecycle status to the UI ConnectionStatus. A typed switch (not the

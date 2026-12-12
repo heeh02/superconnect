@@ -12,7 +12,7 @@ public enum ExistingDisplaySourceError: LocalizedError, Equatable {
     }
 }
 
-/// A non-owning source for paid mirror mode. Its lifetime never mutates the user's display layout.
+/// A non-owning source for mirror mode. Its lifetime never mutates the user's display layout.
 public final class ExistingDisplaySource: DisplayCaptureSource {
     public let displayID: CGDirectDisplayID
 

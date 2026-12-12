@@ -88,13 +88,6 @@ class HarmonyReleaseManifestV3Tests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.release_set = self.root / "release-set"
         self.release_set.mkdir()
-        self.authority = json.loads(
-            (ROOT / "architecture/commercial-offerings-v1.json").read_text(encoding="utf-8")
-        )
-        for product in self.authority["plannedStoreProducts"]:
-            product["pricePointStatus"] = "VERIFIED"
-            product["supporterPriceObservationSha256"] = "b" * 64
-            product["allDevicePriceObservationSha256"] = "c" * 64
         self.empty = self.release_set / "empty-v3.json"
         self.empty.write_text(json.dumps({
             "release": {
@@ -104,20 +97,6 @@ class HarmonyReleaseManifestV3Tests(unittest.TestCase):
                 "createdAtUtc": "2026-08-27T00:00:00Z",
                 "version": "1.0.0",
                 "build": "1",
-            },
-            "commercial": {
-                "contractId": "SC-COMMERCIAL-OFFERINGS-v1",
-                "edition": "standard",
-                "storefront": "appgallery",
-                "platform": "harmonyos",
-                "offerId": "supporter-6",
-                "grant": "supporter",
-                "salesModel": "one-time-digital-grant",
-                "currency": "CNY",
-                "priceMinor": 2800,
-                "priceObservationSha256": "b" * 64,
-                "productId": "com.superconnect.commercial.supporter6.v1",
-                "listingId": "superconnect-cn-harmony",
             },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
@@ -141,7 +120,6 @@ class HarmonyReleaseManifestV3Tests(unittest.TestCase):
             self.mac,
             self.mac_base,
             FakeMacVerifier(),
-            commercial_authority=self.authority,
             _source_fixture=_ReleaseSourceFixture("2" * 40),
         )
         self.hap = self.write_hap()
@@ -212,14 +190,13 @@ class HarmonyReleaseManifestV3Tests(unittest.TestCase):
             )
         return path
 
-    def bind(self, verifier=None, authority=None):
+    def bind(self, verifier=None):
         return bind_harmony_release_manifest_v3(
             self.mac_base,
             self.hap,
             self.output,
             FakeHapVerifier() if verifier is None else verifier,
             FakeSymbols(),
-            commercial_authority=self.authority if authority is None else authority,
             _source_fixture=_ReleaseSourceFixture("2" * 40),
         )
 
@@ -227,8 +204,7 @@ class HarmonyReleaseManifestV3Tests(unittest.TestCase):
         verifier = FakeHapVerifier()
         manifest, message = self.bind(verifier)
         self.assertEqual(3, manifest["contract"]["version"])
-        self.assertEqual("harmonyos", manifest["commercial"]["platform"])
-        self.assertEqual("supporter", manifest["commercial"]["grant"])
+        self.assertIn("harmonyos", {a["platform"] for a in manifest["artifacts"]})
         self.assertEqual(["harmonyos", "macos"], [item["platform"] for item in manifest["artifacts"]])
         harmony = manifest["artifacts"][0]
         receipt = self.release_set / harmony["signing"]["inspectionReceipt"]
@@ -238,14 +214,6 @@ class HarmonyReleaseManifestV3Tests(unittest.TestCase):
                          harmony["signing"]["inspectionReceiptSha256"])
         self.assertEqual(3, len(verifier.calls))
         self.assertIn("release-manifest-v3-created", message)
-
-    def test_real_unverified_price_authority_blocks_harmony_binding(self) -> None:
-        current = json.loads(
-            (ROOT / "architecture/commercial-offerings-v1.json").read_text(encoding="utf-8")
-        )
-        with self.assertRaises(ReleaseManifestError) as raised:
-            self.bind(authority=current)
-        self.assertEqual("store-price-unverified", raised.exception.code)
 
     def test_unsigned_debug_recordless_and_signer_drift_fail_closed(self) -> None:
         with self.assertRaises(HarmonyReleaseArtifactError):

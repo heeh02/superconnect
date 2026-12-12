@@ -1,6 +1,5 @@
 import Foundation
 import Combine
-import SuperconnectBaselineEntitlement
 import SuperconnectCore
 
 /// THE single seam between the SwiftUI views and the service layer. Exposes only what the
@@ -34,22 +33,6 @@ final class AppViewModel: ObservableObject {
     /// False until the user explicitly opts into nearby BLE pairing discovery. Reading this state
     /// never touches CoreBluetooth; the dashboard uses it to disable the one-shot action.
     @Published private(set) var bluetoothDiscoveryEnabled: Bool = false
-    /// Commercial access projected at the composition root. The formal app starts locked; only a
-    /// verified SC-LICENSE-v1 grant or exact v2 effective direction may make casting available.
-    @Published private(set) var entitlements: Entitlements = .locked
-    var commercialAccessAuthorized: Bool { entitlements.castingAuthorized }
-    var commercialGrantLabel: String {
-        #if SC_INTERNAL_ROOT_TEST_ACCESS
-        return "内部测试访问"
-        #else
-        switch entitlements.commercialGrant {
-        case .supporter: return "支持档 ¥28"
-        case .allDevice: return "全设备 ¥68"
-        case nil: return "待购买"
-        }
-        #endif
-    }
-
     /// Advisory soft cap: at/above this many simultaneous links the detail view warns about
     /// performance, but connecting is never blocked (a perf-limited Mac runs N encode pipelines — #51).
     let softCap = 2
@@ -74,15 +57,9 @@ final class AppViewModel: ObservableObject {
     @Published var lowLatencyEnabled: Bool = UserDefaults.standard.bool(forKey: "sc.lowLatencyEnabled") {
         didSet {
             UserDefaults.standard.set(lowLatencyEnabled, forKey: "sc.lowLatencyEnabled")
-            coordinator.applyLowLatency(effectiveLowLatency)   // applies on the next (re)connect; gated by entitlement
+            coordinator.applyLowLatency(lowLatencyEnabled)   // applies on the next (re)connect
         }
     }
-
-    /// The Standard build includes this capability; peer negotiation still decides route activation.
-    var lowLatencyAvailable: Bool { entitlements.lowLatency }
-
-    /// What's actually fanned out to the engines: the user toggle ANDed with product capability.
-    var effectiveLowLatency: Bool { lowLatencyEnabled && lowLatencyAvailable }
 
     /// Source topology for the next connection. Standard includes extension, mirror and primary.
     @Published var projectionMode: ProjectionMode = AppViewModel.loadProjectionMode() {
@@ -100,17 +77,14 @@ final class AppViewModel: ObservableObject {
               mode != .primary else { return .extend }
         return mode
     }
-    var mirrorAvailable: Bool {
-        SessionIntentAuthorizer(entitlements: entitlements).capabilities.projectionModes.contains(.mirror)
-    }
     /// A stale unsupported preference safely collapses to extension.
     var effectiveProjectionMode: ProjectionMode {
-        projectionMode == .mirror && mirrorAvailable ? .mirror : .extend
+        projectionMode == .mirror ? .mirror : .extend
     }
 
     /// Whether the receiving device may immediately return input to this Mac. `requestControl` is not
     /// exposed until the grant/revoke protocol is active, so a persisted future value fails closed to
-    /// view-only. This axis is a safety choice, not an entitlement.
+    /// view-only.
     @Published var inputPolicy: InputPolicy = AppViewModel.loadInputPolicy() {
         didSet {
             UserDefaults.standard.set(inputPolicy.rawValue, forKey: AppViewModel.inputPolicyKey)
@@ -119,15 +93,16 @@ final class AppViewModel: ObservableObject {
     }
     private static let inputPolicyKey = "sc.inputPolicy"
     private static func loadInputPolicy() -> InputPolicy {
-        guard let raw = UserDefaults.standard.string(forKey: inputPolicyKey),
-              let policy = InputPolicy(rawValue: raw),
-              policy != .requestControl else { return .remoteControl }
-        return policy
+        restoredInputPolicy(UserDefaults.standard.string(forKey: inputPolicyKey))
+    }
+
+    static func restoredInputPolicy(_ raw: String?) -> InputPolicy {
+        raw == InputPolicy.remoteControl.rawValue ? .remoteControl : .viewOnly
     }
 
     /// User preference: make the tablet the Mac's MAIN/PRIMARY display — for a monitor-less Mac
     /// (e.g. a Mac mini) the tablet becomes the one usable screen with the full desktop + menu bar, not
-    /// just an extension. Persisted; gated by entitlement; restored when the link drops (HostConnection).
+    /// just an extension. Persisted and restored when the link drops (HostConnection).
     /// Exactly one device may be the requested primary-display owner. Keeping identity instead of a
     /// global Bool prevents every device detail from claiming the same process-global display lease.
     @Published var primaryDisplayTargetID: String?
@@ -135,27 +110,13 @@ final class AppViewModel: ObservableObject {
     @Published var primaryDisplayStates: [String: PrimaryDisplayActivationState] = [:]
     static let primaryDisplayTargetKey = "sc.primaryDisplay.target"
     var primaryDisplayTargetsAwaitingDisable = Set<String>()
-    /// Standard product capability gate.
-    var primaryDisplayAvailable: Bool { entitlements.primaryDisplay }
-    /// Fanned-out value: toggle ANDed with the fixed product capability.
     func effectivePrimaryDisplay(for deviceID: String) -> Bool {
         primaryDisplayTargetID == deviceID
-            && primaryDisplayAvailable
             && effectiveProjectionMode != .mirror
     }
 
-    /// Force H.264 encoding even when the tablet also offers HEVC. Compatibility escape hatch for the
-    /// rare Android device whose HEVC decoder misbehaves (black/green frames). HostConnection reads the
-    /// same key when it negotiates the codec, so the choice applies on the NEXT connect (codec is fixed
-    /// at session build, unlike bitrate which retunes live). Default off = caps-negotiated (HEVC preferred).
-    @Published var forceH264: Bool = UserDefaults.standard.bool(forKey: AppViewModel.forceH264Key) {
-        didSet { UserDefaults.standard.set(forceH264, forKey: AppViewModel.forceH264Key) }
-    }
-    static let forceH264Key = "sc.forceH264"
-
     /// Launch the app at login (macOS Login Item, SMAppService). Source of truth is
     /// the OS status (read at init); the toggle reflects the user's intent and (un)registers on change.
-    /// No entitlement gate — this is a plain convenience, not a paid perk.
     @Published var launchAtLoginEnabled: Bool = LoginItemService.intendedOn {
         didSet {
             LoginItemService.setEnabled(launchAtLoginEnabled)
@@ -186,21 +147,18 @@ final class AppViewModel: ObservableObject {
     private let store: DeviceStore
     let coordinator: ConnectionCoordinator
     private let manualDiscovery: ManualDiscovery
-    private let entitlementProvider: EntitlementProvider
     let preferenceStore: UserDefaults
     private let hostPermissions: HostPermissionDriver
     private let permissionPollingScheduler: PermissionPollingScheduler
     private var deviceListProjection = DeviceListProjection()
     private var bag = Set<AnyCancellable>()
     private var permTimer: (any PermissionPollingToken)?
-    private var hasAppeared = false
     private var productRuntimeStarted = false
 
     init(
         store: DeviceStore,
         coordinator: ConnectionCoordinator,
         manual: ManualDiscovery,
-        entitlements: EntitlementProvider,
         hostPermissions: HostPermissionDriver = .live,
         permissionPollingScheduler: PermissionPollingScheduler = .live,
         preferenceStore: UserDefaults = .standard
@@ -208,11 +166,9 @@ final class AppViewModel: ObservableObject {
         self.store = store
         self.coordinator = coordinator
         self.manualDiscovery = manual
-        self.entitlementProvider = entitlements
         self.preferenceStore = preferenceStore
         self.hostPermissions = hostPermissions
         self.permissionPollingScheduler = permissionPollingScheduler
-        self.entitlements = entitlements.current
         self.primaryDisplayTargetID = preferenceStore.string(
             forKey: AppViewModel.primaryDisplayTargetKey
         )
@@ -234,42 +190,12 @@ final class AppViewModel: ObservableObject {
         coordinator.$primaryDisplayStates.receive(on: RunLoop.main).sink { [weak self] states in
             self?.reconcilePrimaryDisplay(states)
         }.store(in: &bag)
-        entitlements.publisher.receive(on: RunLoop.main).sink { [weak self] e in
-            guard let self else { return }
-            let previous = self.entitlements
-            let wasAuthorized = previous.castingAuthorized
-            self.entitlements = e
-            let signedDirectionChanged = wasAuthorized
-                && previous.effectiveDirectionCapabilities != e.effectiveDirectionCapabilities
-            if !e.castingAuthorized {
-                self.coordinator.disconnectAll()
-                self.store.stop()
-                self.permTimer?.invalidate()
-                self.permTimer = nil
-                self.productRuntimeStarted = false
-            } else {
-                if signedDirectionChanged { self.coordinator.disconnectAll() }
-                if !wasAuthorized && self.hasAppeared {
-                    self.startProductRuntimeIfAuthorized()
-                }
-            }
-            if self.projectionMode == .mirror && !self.mirrorAvailable {
-                self.projectionMode = .extend
-            }
-            // A tier change (purchase / restore / test grant) re-gates the perk: a downgrade disables
-            // the UDP path, an upgrade enables it — applied on the next (re)connect, never live-switched.
-            self.coordinator.applyLowLatency(self.effectiveLowLatency)
-            if self.primaryDisplayAvailable,
-               self.effectiveProjectionMode != .mirror,
-               let targetID = self.primaryDisplayTargetID,
-               let intent = self.authorizedProjectionIntent(mode: .primary) {
-                self.coordinator.applyPrimaryDisplay(
-                    true, preferredDeviceID: targetID, primaryIntent: intent
-                )
-            } else {
-                self.coordinator.applyPrimaryDisplay(false)
-            }
-        }.store(in: &bag)
+        coordinator.applyLowLatency(lowLatencyEnabled)
+        if effectiveProjectionMode != .mirror,
+           let target = primaryDisplayTargetID,
+           let intent = authorizedProjectionIntent(mode: .primary) {
+            coordinator.applyPrimaryDisplay(true, preferredDeviceID: target, primaryIntent: intent)
+        }
     }
 
     // Per-device lookups for the views.
@@ -305,16 +231,11 @@ final class AppViewModel: ObservableObject {
 
     // Actions
     func onAppear() {
-        hasAppeared = true
-        startProductRuntimeIfAuthorized()
-    }
-
-    private func startProductRuntimeIfAuthorized() {
-        guard commercialAccessAuthorized, !productRuntimeStarted else { return }
+        guard !productRuntimeStarted else { return }
         productRuntimeStarted = true
         store.start()
         refreshPermissions()
-        startPermissionPolling()
+        if !requiredPermissionsReady { startPermissionPolling() }
     }
 
     /// Poll permissions every 2s so the GUI flips after the user grants in System Settings;
@@ -343,13 +264,11 @@ final class AppViewModel: ObservableObject {
     /// have been revoked after polling stopped; refresh immediately and resume one timer only when
     /// the current intent still lacks a requirement. This never requests/reset permissions.
     func prepareSourceWorkspace() {
-        guard commercialAccessAuthorized else { return }
         refreshPermissions()
         if !requiredPermissionsReady { startPermissionPolling() }
     }
 
     func requestPermissions() {
-        guard commercialAccessAuthorized else { return }
         guard permissionIdentityDiagnostics.permissionObservationAuthority == .authoritative else { return }
         hostPermissions.requestHost(inputPolicy == .remoteControl)
         startPermissionPolling()
@@ -360,7 +279,6 @@ final class AppViewModel: ObservableObject {
     /// separate, explicit action because it revokes only this app's Screen Recording TCC row before
     /// requesting the current signed binary again.
     func regrantScreenRecording() {
-        guard commercialAccessAuthorized else { return }
         hostPermissions.resetScreenRecording()
         startPermissionPolling()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.refreshPermissions() }
@@ -369,14 +287,12 @@ final class AppViewModel: ObservableObject {
     /// User-triggered optional discovery. This is intentionally separate from host permissions and
     /// app startup because it is the only action allowed to prompt for macOS Bluetooth access.
     func enableBluetoothDiscovery() {
-        guard commercialAccessAuthorized else { return }
         store.enableBluetoothDiscovery()
     }
 
     /// Safety net for the rare "Accessibility shows authorized but input injection is inert" (stale TCC):
     /// reset THIS app's grant + re-prompt so macOS re-evaluates the current binary, then re-poll status.
     func regrantAccessibility() {
-        guard commercialAccessAuthorized else { return }
         hostPermissions.resetAccessibility()
         startPermissionPolling()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.refreshPermissions() }
@@ -413,7 +329,7 @@ final class AppViewModel: ObservableObject {
             }
             coordinator.connect(device, as: .host, intent: authorizedIntent)
             coordinator.applyBitrate(Int(bitrateMbps))   // seed the new link with the current global bitrate
-            coordinator.applyLowLatency(effectiveLowLatency)   // Supporter: seed the gated low-latency pref used at pipeline build.
+            coordinator.applyLowLatency(lowLatencyEnabled)
             if requestedMode == .primary {
                 coordinator.applyPrimaryDisplay(
                     true, preferredDeviceID: device.id, primaryIntent: authorizedIntent

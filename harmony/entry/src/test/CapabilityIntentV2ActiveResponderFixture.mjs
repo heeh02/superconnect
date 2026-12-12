@@ -123,15 +123,16 @@ export class SessionCapabilityIntentV2Driver { constructor() {}
   const sourceProduct = product(v2.INTENT_ROLE_SOURCE_BIT,
     v2.INTENT_SOURCE_EXTEND_BIT + v2.INTENT_SOURCE_MIRROR_BIT,
     v2.INTENT_TRANSPORT_RELIABLE_BIT + v2.INTENT_TRANSPORT_LOWEST_LATENCY_BIT);
-  const freeProduct = product(v2.INTENT_ROLE_SINK_BIT, v2.INTENT_SOURCE_EXTEND_BIT,
+  const extendProduct = product(v2.INTENT_ROLE_SINK_BIT, v2.INTENT_SOURCE_EXTEND_BIT,
     v2.INTENT_TRANSPORT_RELIABLE_BIT);
-  const vipProduct = product(v2.INTENT_ROLE_SINK_BIT,
+  const multiModeProduct = product(v2.INTENT_ROLE_SINK_BIT,
     v2.INTENT_SOURCE_EXTEND_BIT + v2.INTENT_SOURCE_MIRROR_BIT + v2.INTENT_SOURCE_PRIMARY_BIT,
     v2.INTENT_TRANSPORT_RELIABLE_BIT + v2.INTENT_TRANSPORT_LOWEST_LATENCY_BIT);
   const profileWire = (generation, role, profile) =>
     profiles.encodeCapabilityIntentProfileV2({ generation: BigInt(generation), schemaVersion: 2,
       senderRole: role, productProfile: profile });
-  const transactionWire = (kind, generation) => transactions.encodeCapabilityIntentV2({ kind,
+  const transactionWire = (kind, generation, policy = v2.CoreIntentV2Input.RemoteControl) =>
+    transactions.encodeCapabilityIntentV2({ kind,
     generation: BigInt(generation), negotiationVersion: 2,
     offererRole: v2.CoreIntentV2Role.Source, selectorRole: v2.CoreIntentV2Role.Sink,
     projection: v2.CoreIntentV2Source.Extend, transport: v2.CoreIntentV2Transport.Reliable,
@@ -139,7 +140,7 @@ export class SessionCapabilityIntentV2Driver { constructor() {}
       v2.CoreIntentV2Role.Source : v2.CoreIntentV2Role.Sink,
     sourceTopology: v2.CoreIntentV2Source.Extend,
     sinkPresentation: v2.CoreIntentV2Sink.Windowed,
-    inputPolicy: v2.CoreIntentV2Input.RemoteControl,
+    inputPolicy: policy,
     transportPreference: v2.CoreIntentV2Transport.Reliable,
     topology: v2.CoreIntentV2Topology.Direct });
 
@@ -175,7 +176,7 @@ export class SessionCapabilityIntentV2Driver { constructor() {}
   const driver = new drivers.SessionCapabilityIntentV2Driver(
     value => sent.push(value), (operation, success) => completed.push([operation, success]),
     () => { throw new Error('unexpected post-ready fatal'); }, value => logs.push(value));
-  driver.begin({ operation: 7, productProfile: freeProduct,
+  driver.begin({ operation: 7, productProfile: extendProduct,
     sessionLocalRole: v2.CoreIntentV2Role.Sink, sessionIdentityMatches: true });
   driver.receiveProfile(profileWire(91, v2.CoreIntentV2Role.Source, sourceProduct));
   assert.equal(sent.length, 1);
@@ -184,29 +185,33 @@ export class SessionCapabilityIntentV2Driver { constructor() {}
   assert.equal(sentProfile.peerProfile.axes.sourceTopologyBits, v2.INTENT_SOURCE_EXTEND_BIT);
   assert.deepEqual(completed, []);
   driver.receiveTransaction(transactionWire(v2.CoreIntentV2MessageKind.Offer, 91));
+  assert.equal(driver.canReturnInput(), false, 'an offer never enables control');
   assert.equal(sent.length, 2);
   assert.equal(transactions.decodeCapabilityIntentV2(sent[1]).kind,
     v2.CoreIntentV2MessageKind.Selection); assert.deepEqual(completed, []);
   driver.receiveTransaction(transactionWire(v2.CoreIntentV2MessageKind.Commit, 91));
   assert.deepEqual(completed, [[7, true]]);
+  assert.equal(driver.canReturnInput(), true, 'a matched and committed remote binding permits control');
+  driver.dispose();
+  assert.equal(driver.canReturnInput(), false, 'disposed session loses control');
   assert.deepEqual(logs, ['Rust capability intent v2 binding committed']);
   const config = new DataView(fake.configs.at(-1).buffer);
   const readU64 = (view, offset) => view.getUint32(offset, true) +
     view.getUint32(offset + 4, true) * 4294967296;
   assert.equal(readU64(config, 8), 91, 'selector adopts offerer generation');
-  assert.equal(readU64(config, 16), freeProduct.capabilityBits());
+  assert.equal(readU64(config, 16), extendProduct.capabilityBits());
   assert.equal(readU64(config, 24), sourceProduct.capabilityBits());
 
-  const vip = profiles.decodeCapabilityIntentProfileV2(
-    profileWire(91, v2.CoreIntentV2Role.Sink, vipProduct));
-  assert.notEqual(vip.peerProfile.axes.sourceTopologyBits,
+  const multiMode = profiles.decodeCapabilityIntentProfileV2(
+    profileWire(91, v2.CoreIntentV2Role.Sink, multiModeProduct));
+  assert.notEqual(multiMode.peerProfile.axes.sourceTopologyBits,
     sentProfile.peerProfile.axes.sourceTopologyBits,
-    'Free and VIP product profiles retain distinct upper bounds');
+    'different product profiles retain distinct upper bounds');
 
   const failCase = (profile, first, second = null) => {
     const results = []; const value = new drivers.SessionCapabilityIntentV2Driver(
       () => {}, (operation, success) => results.push([operation, success]), () => {}, () => {});
-    value.begin({ operation: 9, productProfile: freeProduct,
+    value.begin({ operation: 9, productProfile: extendProduct,
       sessionLocalRole: v2.CoreIntentV2Role.Sink, sessionIdentityMatches: true });
     value.receiveProfile(profile); if (first !== null) value.receiveTransaction(first);
     if (second !== null) value.receiveTransaction(second); return results;
@@ -214,9 +219,36 @@ export class SessionCapabilityIntentV2Driver { constructor() {}
   const canonicalProfile = profileWire(91, v2.CoreIntentV2Role.Source, sourceProduct);
   assert.deepEqual(failCase(canonicalProfile,
     transactionWire(v2.CoreIntentV2MessageKind.Offer, 92)), [[9, false]], 'stale generation');
+  for (const policy of [v2.CoreIntentV2Input.ViewOnly, v2.CoreIntentV2Input.RequestControl]) {
+    const results = [];
+    const restricted = new drivers.SessionCapabilityIntentV2Driver(
+      () => {}, (op, ok) => results.push([op, ok]), () => {}, () => {});
+    restricted.begin({ operation: 8, productProfile: extendProduct,
+      sessionLocalRole: v2.CoreIntentV2Role.Sink, sessionIdentityMatches: true });
+    restricted.receiveProfile(canonicalProfile);
+    restricted.receiveTransaction(transactionWire(v2.CoreIntentV2MessageKind.Offer, 91, policy));
+    restricted.receiveTransaction(transactionWire(v2.CoreIntentV2MessageKind.Commit, 91, policy));
+    assert.equal(restricted.canReturnInput(), false, 'view-only and pending control cannot send input');
+    if (policy === v2.CoreIntentV2Input.ViewOnly) {
+      assert.deepEqual(results, [[8, true]], 'view-only media remains available');
+    }
+    restricted.dispose();
+  }
+  const fatal = [];
+  const retired = new drivers.SessionCapabilityIntentV2Driver(
+    () => {}, () => {}, () => fatal.push('retired'), () => {});
+  retired.begin({ operation: 12, productProfile: extendProduct,
+    sessionLocalRole: v2.CoreIntentV2Role.Sink, sessionIdentityMatches: true });
+  retired.receiveProfile(canonicalProfile);
+  retired.receiveTransaction(transactionWire(v2.CoreIntentV2MessageKind.Offer, 91));
+  retired.receiveTransaction(transactionWire(v2.CoreIntentV2MessageKind.Commit, 91));
+  assert.equal(retired.canReturnInput(), true);
+  retired.rejectLegacyMix();
+  assert.equal(retired.canReturnInput(), false);
+  assert.deepEqual(fatal, ['retired']);
   const duplicate = []; const duplicateDriver = new drivers.SessionCapabilityIntentV2Driver(
     () => {}, (operation, success) => duplicate.push([operation, success]), () => {}, () => {});
-  duplicateDriver.begin({ operation: 10, productProfile: freeProduct,
+  duplicateDriver.begin({ operation: 10, productProfile: extendProduct,
     sessionLocalRole: v2.CoreIntentV2Role.Sink, sessionIdentityMatches: true });
   duplicateDriver.receiveProfile(canonicalProfile); duplicateDriver.receiveProfile(canonicalProfile);
   assert.deepEqual(duplicate, [[10, false]], 'duplicate profile');
@@ -228,11 +260,12 @@ export class SessionCapabilityIntentV2Driver { constructor() {}
   const legacyRequest = (operation, intentVersion) => ({ operation, generation: 44,
     authorizedCapabilities: capability.CAPABILITY_MEDIA_RECEIVER |
       capability.CAPABILITY_PROJECTION_EXTEND | capability.CAPABILITY_TRANSPORT_TCP,
-    intentProductProfile: freeProduct, peerVersion: undefined, peerIntentVersion: intentVersion,
+    intentProductProfile: extendProduct, peerVersion: undefined, peerIntentVersion: intentVersion,
     projectionMode: 'extend', sessionLocalRole: capability.CoreCapabilityRole.Receiver,
     sessionIdentityMatches: true });
-  new pathDrivers.SessionCapabilityDriver(() => {}, () => {}, () => {}, () => {})
-    .begin(legacyRequest(20, undefined));
+  const legacy = new pathDrivers.SessionCapabilityDriver(() => {}, () => {}, () => {}, () => {});
+  legacy.begin(legacyRequest(20, undefined));
+  assert.equal(legacy.canReturnInput(), false, 'legacy capabilities carry no explicit control policy');
   new pathDrivers.SessionCapabilityDriver(() => {}, () => {}, () => {}, () => {})
     .begin(legacyRequest(21, 1));
   assert.equal(fakeLegacy.opened.length, 2, 'missing/non2 intent advertisement remains v1');
@@ -246,7 +279,7 @@ export class SessionCapabilityIntentV2Driver { constructor() {}
     () => {});
   mixed.receiveIntentProfile(canonicalProfile); mixed.begin(legacyRequest(23, 1));
   assert.deepEqual(mixedResults, [[23, false]], 'mixed v1/v2 fails closed');
-  console.log('PASS: Harmony active v2 responder trace gen=91, stale/duplicate and Free/VIP');
+  console.log('PASS: Harmony active v2 responder trace gen=91, stale/duplicate and explicit input policy');
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

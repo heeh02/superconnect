@@ -52,10 +52,10 @@ if rg -q 'status\.contains|lastStatus\.contains|copy\.contains' \
   printf 'android_ui_status_string_drives_behavior\n' >&2
   exit 1
 fi
-grep -Fq 'workspaceChrome.setReceiverFullscreen(chrome.immersive)' \
+grep -Fq 'workspaceChrome.setReceiverFullscreen(receiverChromeVisible && chrome.immersive)' \
   "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverDisplayModeController.kt"
 grep -Fq 'receiverWorkspaceSwitcherVisible(' \
-  "$ROOT/android/app/src/standard/kotlin/com/superconnect/receiver/StandardWorkspaceChrome.kt"
+  "$ROOT/android/app/src/standard/kotlin/com/superconnect/receiver/StandardWorkspaceChromeUi.kt"
 grep -Fq 'text = "退出全屏  ‹"' \
   "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverDisplayChrome.kt"
 grep -Fq 'actionButton("进入全屏协作"' \

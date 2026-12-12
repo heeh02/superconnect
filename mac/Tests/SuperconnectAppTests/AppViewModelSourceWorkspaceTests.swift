@@ -1,12 +1,23 @@
 import Combine
 import XCTest
-import SuperconnectBaselineEntitlement
+import SuperconnectCore
 @testable import superconnect_app_standard
 
 @MainActor
 final class AppViewModelSourceWorkspaceTests: XCTestCase {
-    func testLockedOnAppearDoesNotStartAnyDiscovery() {
+    func testRemoteControlRequiresAnExplicitSavedChoice() {
+        for raw in [nil, "", "invalid", InputPolicy.requestControl.rawValue, InputPolicy.viewOnly.rawValue] {
+            XCTAssertEqual(AppViewModel.restoredInputPolicy(raw), .viewOnly)
+        }
+        XCTAssertEqual(AppViewModel.restoredInputPolicy(InputPolicy.remoteControl.rawValue), .remoteControl)
+    }
+
+    func testFirstAppearanceStartsDiscoveryExactlyOnce() {
         let discovery = RecordingDiscovery()
+        let permissions = RecordingHostPermissions(
+            snapshot: .init(screenRecording: true, accessibility: true)
+        )
+        let polling = RecordingPermissionPolling()
         let viewModel = AppViewModel(
             store: DeviceStore(sources: [discovery]),
             coordinator: ConnectionCoordinator(
@@ -15,12 +26,16 @@ final class AppViewModelSourceWorkspaceTests: XCTestCase {
                 policy: DefaultConnectionPolicy()
             ),
             manual: ManualDiscovery(),
-            entitlements: StandardEntitlementProvider()
+            hostPermissions: permissions.driver,
+            permissionPollingScheduler: polling.scheduler
         )
 
-        viewModel.onAppear()
-
         XCTAssertEqual(discovery.startCount, 0)
+        viewModel.onAppear()
+        viewModel.onAppear()
+        XCTAssertEqual(discovery.startCount, 1)
+        XCTAssertEqual(permissions.requestCount, 0)
+        XCTAssertEqual(polling.scheduleCount, 0)
     }
 
     func testPreparingSourceRefreshesRevokedPermissionWithoutRequestingIt() {
@@ -110,7 +125,6 @@ final class AppViewModelSourceWorkspaceTests: XCTestCase {
                 policy: DefaultConnectionPolicy()
             ),
             manual: ManualDiscovery(),
-            entitlements: StandardEntitlementProvider(.supporter),
             hostPermissions: permissions.driver,
             permissionPollingScheduler: polling.scheduler
         )

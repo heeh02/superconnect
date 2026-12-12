@@ -88,7 +88,7 @@ internal class ReceiverWindowController(private val activity: Activity) {
             addView(TextView(context).apply {
                 text = "• 单指滑动移动指针，轻点单击，双指轻点右键\n" +
                     "• 双指滑动滚动，双指捏合缩放，按住滑动拖拽\n" +
-                    "• 悬浮球 ↖：轻点切换「手指当笔 ✎」，长按打开控制面板"
+                    "• 支持控制时，进入全屏后轻点悬浮球即可选择是否回传输入"
                 setTextColor(SuperconnectTheme.secondaryText)
                 textSize = SuperconnectTheme.bodySize
                 setLineSpacing(0f, 1.35f)

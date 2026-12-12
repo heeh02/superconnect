@@ -369,17 +369,10 @@ def validate_store(
         if release is None:
             reject("store-release-manifest-missing:" + platform)
         load_release(release, source_sha, {"macos", platform})
-    code = run_checked(
-        [
-            sys.executable,
-            str(ROOT / "tools/check-standard-storefronts.py"),
-            "--evidence-root",
-            str(evidence_root),
-            "--require-ready",
-        ]
-    )
-    if code:
-        return code
+        for action in ("acceptance", "install", "upgrade"):
+            record = files.get(f"store-{action}-{platform}")
+            if record is None or record.stat().st_size == 0:
+                reject(f"store-{action}-missing:{platform}")
     review = independent_review_or_block("store", document, files)
     if review is None:
         return 75

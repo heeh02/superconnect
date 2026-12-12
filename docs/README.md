@@ -12,8 +12,7 @@ Start with [building from source](../README.md) and [scope and dependencies](SOU
 | Human/AI collaboration, worktrees and review | [CONTRIBUTOR_WORKFLOW.md](CONTRIBUTOR_WORKFLOW.md) |
 | Secure connection ordering | [SECURE_CONNECTION_RUNTIME.md](SECURE_CONNECTION_RUNTIME.md) |
 | Wire/auth/record bytes | [proto](../proto/protocol.md), [authentication](../proto/AUTH-SPEC.md), [records](../proto/RECORD-SPEC.md) |
-| Prices and grant boundaries | [MONETIZATION.md](MONETIZATION.md), [COMMERCIAL-AUTHORIZATION.md](COMMERCIAL-AUTHORIZATION.md) |
-| G1 to G2 delivery sequence | [FORMAL_LAUNCH_PLAN.md](FORMAL_LAUNCH_PLAN.md) |
+| Preview and stable releases | [FORMAL_LAUNCH_PLAN.md](FORMAL_LAUNCH_PLAN.md) |
 | Signing, device and channel acceptance | [RELEASING.md](RELEASING.md) |
 | Runtime investigation | [WIRELESS.md](WIRELESS.md), [CONNECTION-RELIABILITY.md](CONNECTION-RELIABILITY.md), [CONFLICTS.md](CONFLICTS.md) |
 | Performance design and measurement | [LOWLATENCY.md](LOWLATENCY.md), [FR120.md](FR120.md) |

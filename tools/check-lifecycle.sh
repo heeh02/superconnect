@@ -140,65 +140,17 @@ if [ "$android_transport" -eq 1 ]; then
   echo "── Android transport concurrency ──"
   host_wire_library="$($ROOT/tools/build-android-wire-host.sh)" \
     || { echo "  ✗ Android host wire runtime failed"; fail=1; host_wire_library=""; }
-  JAVA_HOME="$JAVA_HOME_PATH" "$KOTLINC" \
-    "$ROOT/android/protocol/src/main/kotlin/com/superconnect/protocol/FrameCodec.kt" \
-    "$ROOT/android/protocol/src/main/kotlin/com/superconnect/protocol/InputCodec.kt" \
-    "$ROOT/android/protocol/src/main/kotlin/com/superconnect/protocol/VideoFrameMeta.kt" \
-    "$ROOT/android/protocol/src/main/kotlin/com/superconnect/protocol/WireNative.kt" \
-    "$ROOT/android/protocol/src/main/kotlin/com/superconnect/protocol/AuthNative.kt" \
-    "$ROOT/android/protocol/src/main/kotlin/com/superconnect/protocol/AuthCrypto.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/AdmissionNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/CapabilityNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/CapabilityNegotiation.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/CapabilityIntentV2Native.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/CapabilityIntentV2Types.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/CapabilityIntentV2Reducer.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/CapabilityIntentV2WireMessage.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/CapabilityIntentProfileV2Models.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionCapabilityDriver.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/MediaRecoveryNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionControlNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionHelloWireNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ControlEnvelopeKinds.generated.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ControlEnvelopeNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/AuthWireNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/DeviceInfo.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverProgressNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/VideoConfigWireNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverProgressRuntime.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverPresentationNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverPresentationRuntime.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/InputOwnershipNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionAdmission.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionReducer.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ListenerNative.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ListenerLifecycle.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverListenerRuntime.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/TcpPeer.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/TcpConnectionBinding.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/TcpServerTransport.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverListeners.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/AndroidVideoCompatibility.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/VideoSyncGate.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceivedVideoAccessUnit.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/WireBase64.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionArtifacts.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionControlWriter.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionFinalAckWriter.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionFrameOwnership.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionFrameRouter.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionInboundPump.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionTrust.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionRuntimeBinding.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SecureRecordMaterialOwner.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionRecoveryCallbacks.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/Session.kt" \
-    "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverSessionHost.kt" \
+  # Exercise the real authenticated TCP initiator against the actual receiver.
+  # Both are built from the same production source sets as the Android app.
+  JAVA_HOME="$JAVA_HOME_PATH" "$KOTLINC" -jvm-target 17 \
+    "$ROOT/android/protocol/src/main/kotlin"/**/*.kt \
+    "$ROOT/android/app/src/main/kotlin"/**/*.kt \
+    "$ROOT/android/app/src/standard/kotlin"/**/*.kt \
+    "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/BuildConfigHostStub.kt" \
     "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/TcpServerTransportCheck.kt" \
     "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/VideoSyncGateCheck.kt" \
     -cp "$ANDROID_JAR:$JSON_JAR" -include-runtime -d "$TMP/android-transport.jar" \
-    && "$JAVA" -Dsuperconnect.wire.library="$host_wire_library" -cp "$TMP/android-transport.jar:$JSON_JAR" \
+    && "$JAVA" -Dsuperconnect.wire.library="$host_wire_library" -cp "$TMP/android-transport.jar:$JSON_JAR:$ANDROID_JAR" \
       com.superconnect.receiver.TcpServerTransportCheckKt \
     || { echo "  ✗ Android transport check failed"; fail=1; }
 fi

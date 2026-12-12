@@ -1,13 +1,15 @@
 # Superconnect website, privacy and support pack
 
-This directory contains the reproducible static product website and its legal/support pages.
-The directory name retains the earlier Mac/Harmony Store submission context; the public homepage
-separately describes the published v0.2.1 Mac-source/Android-APK FOSS preview and the planned
-Standard commercial scope. The template alone does not prove that a URL is live or a mailbox is monitored.
+The static website contains product, support, privacy and open source information.
+Windows x64 and Android arm64 preview notes link to GitHub Releases. The earlier
+v0.2.2 Mac and Android preview is labeled separately. No service login is needed.
 
-The paid Store submission baseline is not the product ceiling. The product direction remains
-five-platform source/receiver interoperability; only the v0.2.1 source and APK release is linked
-as downloadable today, with its device evidence and update limitations stated on the page.
+Refresh the manifest after reviewing the template, LICENSE, docs/PRIVACY.md or
+docs/SUPPORT.md. This command checks the content before replacing the tracked manifest.
+
+```sh
+python3 tools/generate-privacy-support-pack.py --refresh-template
+```
 
 Validate the committed placeholder template:
 
@@ -23,22 +25,15 @@ support mailbox are known:
 python3 tools/generate-privacy-support-pack.py \
   --output /absolute/path/to/privacy-support-offline-ready \
   --base-url "$SC_PUBLIC_HTTPS_BASE_URL" \
-  --support-email "$SC_RESPONSIVE_SUPPORT_EMAIL" \
-  --license-origin "$SC_COMMERCIAL_SERVICE_ORIGIN"
+  --support-email "$SC_RESPONSIVE_SUPPORT_EMAIL"
 python3 tools/check-privacy-support-pack.py \
   --require-offline-ready /absolute/path/to/privacy-support-offline-ready
 ```
 
-Running the generator without publication inputs validates the committed `TEMPLATE`; it never
-reports `OFFLINE_READY`. The generator can produce only `OFFLINE_READY`, meaning the local static
-content is complete while public reachability and mailbox response remain `NOT_EXECUTED`. `READY`
-is reserved for the independent external-evidence gate and is deliberately rejected here.
-
-## Direct update publication integration
-
-The operator maintains the publication handoff and artifact history outside this source tree.
-The canonical Direct release profile is supplied by G2 before implementation; no update feed or
-public package is created by this preparation document.
+Run the generator without arguments to validate the template. A new output directory with
+both publication inputs is required for `OFFLINE_READY`. This status verifies local content
+only. Public reachability and mailbox response require separate evidence. No command here
+publishes the website or changes the production domain.
 
 ## Private project panel
 

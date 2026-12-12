@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build and export the single paid iPadOS Standard product. Signing material remains outside Git.
+# Build and export the iPadOS Standard app. Signing material remains outside Git.
 set -euo pipefail
 
 usage() {
@@ -19,7 +19,6 @@ EXPORT_OPTIONS="${1:A}"
 CORE_ARCHIVE="${SC_IPADOS_CORE_ARCHIVE:?set SC_IPADOS_CORE_ARCHIVE to the canonical iOS Rust archive}"
 CORE_RECEIPT="${SC_IPADOS_CORE_RECEIPT:?set SC_IPADOS_CORE_RECEIPT to its fixed-source receipt}"
 CORE_ABI_MANIFEST="${SC_IPADOS_CORE_ABI_MANIFEST:-${CORE_ARCHIVE:h}/core-abi-manifest-v1.json}"
-COMMERCIAL_ARCHIVE="${SC_IPADOS_COMMERCIAL_ARCHIVE:?set SC_IPADOS_COMMERCIAL_ARCHIVE to the canonical commercial verifier archive}"
 TEAM="${SC_IPADOS_DEVELOPMENT_TEAM:?set SC_IPADOS_DEVELOPMENT_TEAM to the Apple team ID}"
 EXPECTED_TEAM="${SC_IPADOS_EXPECTED_TEAM_ID:?set SC_IPADOS_EXPECTED_TEAM_ID to the pinned Apple team ID}"
 EXPECTED_CERTIFICATE="${SC_IPADOS_EXPECTED_CERT_SHA256:?set SC_IPADOS_EXPECTED_CERT_SHA256 to the pinned Apple Distribution certificate SHA-256}"
@@ -43,7 +42,7 @@ PUBLISH_STAGE=''
   print -u2 -- 'ipados_release_source_must_be_clean'; exit 1
 }
 for input in "$XCODEBUILD" "$EXPORT_OPTIONS" "$CORE_ARCHIVE" "$CORE_RECEIPT" \
-  "$CORE_ABI_MANIFEST" "$COMMERCIAL_ARCHIVE" "$ROOT/tools/core_ffi_receipt.py" "$PUBLISH_HELPER" \
+  "$CORE_ABI_MANIFEST" "$ROOT/tools/core_ffi_receipt.py" "$PUBLISH_HELPER" \
   "$IDENTITY_CHECKER"; do
   [[ -f "$input" && ! -L "$input" ]] || {
     print -u2 -- "ipados_release_input_missing_or_unsafe:$input"; exit 1
@@ -55,13 +54,17 @@ done
 [[ -d "${OUTPUT:h}" && ! -L "${OUTPUT:h}" ]] || {
   print -u2 -- 'ipados_release_output_parent_must_be_existing_directory'; exit 1
 }
-method="$(plutil -extract method raw "$EXPORT_OPTIONS" 2>/dev/null || true)"
-[[ "$method" == app-store-connect ]] || {
-  print -u2 -- 'ipados_release_export_method_must_be_app_store_connect'; exit 1
-}
-[[ "$(plutil -extract teamID raw "$EXPORT_OPTIONS" 2>/dev/null || true)" == "$EXPECTED_TEAM" ]] || {
-  print -u2 -- 'ipados_release_export_team_mismatch'; exit 1
-}
+python3 - "$EXPORT_OPTIONS" "$EXPECTED_TEAM" <<'PLIST'
+import plistlib
+import sys
+
+with open(sys.argv[1], "rb") as stream:
+    options = plistlib.load(stream)
+if not isinstance(options, dict) or options.get("method") != "app-store-connect":
+    raise SystemExit("ipados_release_export_method_must_be_app_store_connect")
+if options.get("teamID") != sys.argv[2]:
+    raise SystemExit("ipados_release_export_team_mismatch")
+PLIST
 "$ROOT/tools/build-core-ffi.sh" --verify-archive "$CORE_ARCHIVE" \
   --target aarch64-apple-ios --profile ffi-release --variant full
 env -u DEVELOPER_DIR python3 "$ROOT/tools/core_ffi_receipt.py" verify \
@@ -79,7 +82,7 @@ trap cleanup EXIT
 
 SC_IPADOS_CORE_ARCHIVE="$CORE_ARCHIVE" SC_IPADOS_CORE_RECEIPT="$CORE_RECEIPT" \
 SC_IPADOS_CORE_ABI_MANIFEST="$CORE_ABI_MANIFEST" \
-SC_IPADOS_COMMERCIAL_ARCHIVE="$COMMERCIAL_ARCHIVE" DEVELOPER_DIR="$DEVELOPER" \
+DEVELOPER_DIR="$DEVELOPER" \
   "$XCODEBUILD" archive \
   -project "$IPADOS/SuperconnectIPad.xcodeproj" -scheme SuperconnectIPad \
   -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \

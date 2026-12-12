@@ -40,7 +40,7 @@ internal class StandardSettingsView(
         column.addView(section("版本与更新").top(24))
         column.addView(info("当前版本", versionName()).top(6))
         column.addView(text(
-            "在线更新入口将在设置中显示；安装更新不会替代账号、配对或系统权限。",
+            "所有投屏功能免费使用。请只与信任的设备配对，每次共享屏幕都需要系统确认。",
             14f,
             SuperconnectTheme.secondaryText,
             Typeface.NORMAL,
@@ -54,7 +54,9 @@ internal class StandardSettingsView(
             Typeface.NORMAL,
         ).top(6))
         column.addView(text(
-            "远程控制需要本次会话同意和系统辅助功能服务；未满足时仍可仅查看。",
+            if (context.packageName == InternalRootAccessPolicy.ROOT_APPLICATION_ID)
+                "远程控制需要本次会话同意和系统辅助功能服务。"
+            else "投出本机时，对方只能查看画面。接收画面时，双方同意控制并进入全屏后才能回传输入。",
             14f,
             SuperconnectTheme.secondaryText,
             Typeface.NORMAL,

@@ -1,7 +1,6 @@
 #ifdef _WIN32
 
 #include "product/windows_product_composition.hpp"
-#include "win/windows_commercial_composition.hpp"
 #include "win/windows_core_abi_observer.hpp"
 #include "win/windows_product_admission.hpp"
 #include "win/windows_receiver_window.hpp"
@@ -11,15 +10,10 @@
 #include <objbase.h>
 #include <windows.h>
 
-#include <atomic>
-#include "win/windows_window_controller.hpp"
 #include <cstdint>
 #include <string_view>
 
 namespace {
-
-constexpr UINT kCommercialChangedMessage = WM_APP + 5;
-std::atomic<HWND> gProductWindow{nullptr};
 
 COLORREF color_ref(std::uint32_t rgb) noexcept {
     return RGB((rgb >> 16U) & 0xFFU, (rgb >> 8U) & 0xFFU, rgb & 0xFFU);
@@ -27,53 +21,24 @@ COLORREF color_ref(std::uint32_t rgb) noexcept {
 
 }  // namespace
 
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int showCommand) {
     if (const auto observed = superconnect::observe_core_abi_if_requested_v1(); observed) {
         return *observed;
+    }
+    if ((arguments && *arguments != L'\0') || !superconnect::windows_product_profile_valid()) {
+        return 1;
     }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const auto& composition = superconnect::windows_product_composition();
-    superconnect::WindowsCommercialComposition* commercial = nullptr;
-    if (superconnect::windows_product_uses_commercial_authorization()) {
-        commercial = &superconnect::windows_commercial_composition();
-    }
-    const auto startupArguments = superconnect::windows_command_line_arguments();
-    if (!startupArguments) {
-        CoUninitialize();
-        return 1;
-    }
-    const std::wstring_view checkoutCallback = startupArguments->hasCheckoutCallback
-        ? std::wstring_view(startupArguments->checkoutCallback)
-        : std::wstring_view{};
-    if (commercial != nullptr) {
-        commercial->set_state_changed([] {
-            if (const HWND window = gProductWindow.load(); window != nullptr) {
-                PostMessageW(window, kCommercialChangedMessage, 0, 0);
-            }
-        });
-    }
     const auto& runtimeComposition = superconnect::windows_product_runtime_composition();
-    if (runtimeComposition.singleInstanceMutexName == nullptr) {
-        CoUninitialize();
-        return 1;
-    }
     superconnect::WindowsSingleInstance singleInstance;
-    const auto singletonResult = singleInstance.acquire_or_forward(
-        composition.windowClassName, checkoutCallback,
-        runtimeComposition.singleInstanceMutexName);
-    if (singletonResult == superconnect::WindowsSingleInstance::StartResult::forwarded
-        || singletonResult == superconnect::WindowsSingleInstance::StartResult::alreadyRunning) {
+    const auto singletonResult = singleInstance.acquire(runtimeComposition.singleInstanceMutexName);
+    if (singletonResult == superconnect::WindowsSingleInstance::StartResult::alreadyRunning) {
         CoUninitialize();
         return 0;
     }
     if (singletonResult != superconnect::WindowsSingleInstance::StartResult::primary) {
-        CoUninitialize();
-        return 1;
-    }
-    if (startupArguments->hasCheckoutCallback
-        && (commercial == nullptr
-            || !commercial->consume_checkout_callback_wide(checkoutCallback))) {
         CoUninitialize();
         return 1;
     }
@@ -103,7 +68,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
         CoUninitialize();
         return 1;
     }
-    gProductWindow.store(window);
     RECT initial{0,0,MulDiv(960,GetDpiForWindow(window),96),MulDiv(680,GetDpiForWindow(window),96)};
     AdjustWindowRectExForDpi(&initial,WS_OVERLAPPEDWINDOW,FALSE,WS_EX_CONTROLPARENT,GetDpiForWindow(window));
     SetWindowPos(window,nullptr,0,0,initial.right-initial.left,initial.bottom-initial.top,SWP_NOMOVE|SWP_NOZORDER);
@@ -123,8 +87,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
-    gProductWindow.store(nullptr);
-    if (commercial != nullptr) commercial->shutdown();
     UnregisterClassW(composition.windowClassName, instance);
     if (canvas != nullptr) DeleteObject(canvas);
     CoUninitialize();

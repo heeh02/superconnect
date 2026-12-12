@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Deterministic Android flavor-manifest merge and final APK identity checks.
 
-The no-Gradle debug builder supports the same additive manifest subset used by
-the Android Gradle Plugin for this project: permissions plus uniquely named
-application components. Conflicting overlays fail closed instead of silently
-depending on merger precedence.
+Compare the Standard package with the permissions and components in its source
+manifests. Conflicting overlays and enabled internal services fail closed.
 """
 
 from __future__ import annotations
@@ -24,14 +22,6 @@ ANDROID_URI = "http://schemas.android.com/apk/res/android"
 ANDROID_NAME = f"{{{ANDROID_URI}}}name"
 COMPONENT_TAGS = frozenset(("activity", "service", "receiver", "provider"))
 TOP_LEVEL_TAGS = frozenset(("uses-permission", "application"))
-HUAWEI_IAP_COMPONENTS = frozenset(
-    (
-        ("activity", "com.huawei.hms.activity.BridgeActivity"),
-        ("activity", "com.huawei.hms.activity.EnableServiceActivity"),
-        ("provider", "com.huawei.agconnect.core.provider.AGConnectInitializeProvider"),
-        ("service", "com.huawei.agconnect.core.ServiceDiscovery"),
-    )
-)
 
 
 class ManifestContractError(ValueError):
@@ -205,6 +195,8 @@ def parse_xmltree(text: str) -> tuple[str, set[tuple[str, str]]]:
 
     components: set[tuple[str, str]] = set()
     application_node = document.nodes[document.application_identifier]
+    if application_node.android_attributes.get("allowBackup") != ["false"]:
+        reject("artifact_pairing_backup", "pairing data must stay on the device")
     application_name = unique_quoted(application_node.android_attributes, "name")
     if "name" in application_node.android_attributes:
         if not application_name:
@@ -217,6 +209,16 @@ def parse_xmltree(text: str) -> tuple[str, set[tuple[str, str]]]:
             if not name:
                 reject("artifact_component_name_missing", tag)
             require_fqcn(name, f"artifact/{tag}")
+            attributes = node.android_attributes
+            if tag == "service" and name == "com.superconnect.receiver.StandardControlAccessibilityService":
+                if (attributes.get("enabled") != ["false"] or
+                        unique_quoted(attributes, "permission") != "android.permission.BIND_ACCESSIBILITY_SERVICE"):
+                    reject("artifact_internal_control_service", "Standard cannot enable gesture injection")
+            if tag == "service" and name == "com.superconnect.receiver.StandardMediaProjectionService":
+                if (attributes.get("exported") != ["false"] or
+                        attributes.get("stopWithTask") != ["true"] or
+                        attributes.get("foregroundServiceType") != ["0x00000020"]):
+                    reject("artifact_projection_service", "unexpected screen-sharing service policy")
             component = (tag, name)
             if component in components:
                 reject("artifact_component_duplicate", f"{tag}={name}")
@@ -258,11 +260,10 @@ def verify_artifact(
             "artifact_permissions_mismatch",
             f"expected={sorted(expected_permissions)} observed={sorted(artifact_permissions)}",
         )
-    allowed_components = expected_components | HUAWEI_IAP_COMPONENTS
-    if artifact_components != allowed_components:
+    if artifact_components != expected_components:
         reject(
             "artifact_components_mismatch",
-            f"expected={sorted(allowed_components)} observed={sorted(artifact_components)}",
+            f"expected={sorted(expected_components)} observed={sorted(artifact_components)}",
         )
 
     try:
@@ -279,7 +280,7 @@ def verify_artifact(
     print(
         "ok: Android manifest artifact "
         f"package={expected_package} permissions={len(expected_permissions)} "
-        f"components={len(allowed_components)} dex-bound=true"
+        f"components={len(expected_components)} dex-bound=true"
     )
 
 

@@ -5,10 +5,8 @@
  *  - The receiver always keeps a 127.0.0.1 USB listener.
  *  - ON adds a separate listener on the concrete Wi-Fi address; OFF removes only that listener.
  *
- * It also owns the TOFU pairing GATE: a LAN client must be approved (once) by the user before the
- * handshake completes; localhost (hdc/USB) clients are auto-trusted. Persists the on/off choice and
- * the trusted-peer list, and exposes the tablet's Wi‑Fi IPv4 for manual connect. Everything wireless
- * lives under services/wireless/. The wired path knows nothing about this file.
+ * Both wired and LAN clients require pairing and an authenticated session.
+ * The wireless toggle controls only LAN listening and discovery.
  */
 import preferences from '@ohos.data.preferences';
 import wifiManager from '@ohos.wifiManager';
@@ -140,7 +138,7 @@ export class WirelessService implements AuthGate {
   /**
    * Called by the receiver once the socket is listening. Records the actual bound port (for the UI),
    * and advertises over mDNS with the real device name + actual port. This callback is LAN-only;
-   * the fixed loopback listener never reaches WirelessService.
+   * the fixed loopback listener is never advertised.
    */
   onLanListening(address: string, port: number): void {
     this.listenPort = port;
@@ -326,19 +324,18 @@ export class WirelessService implements AuthGate {
   /**
    * SC-AUTH-v1 trust gate (audit H4) — the decision the Session asks for on `hello`. Returns POLICY
    * only; the crypto + nonce live in the Session. Verdicts:
-   *  - Exempt : localhost (hdc/USB) → wired stays auth-free (byte-compatible).
    *  - Steady : a per-pair secret already exists for this Mac → challenge it (no prompt).
    *  - Enroll : no secret → raise the 允许/拒绝 prompt; `approve` resolves to the user's choice, and on
    *             允许 we MINT + STORE a fresh 32-byte secret keyed by this Mac's peerId (settlePending),
    *             so the Session can read it back and seal it into pair_secret.
-   *  - Refuse : wireless off, anonymous peer, already session-denied, or a prompt is already in flight.
+   *  - Refuse : disabled LAN route, anonymous peer, already session-denied, or a prompt is already in flight.
    *
    * The BLE token is DEMOTED (audit M10): it no longer auto-trusts. A matching token is at most a
-   * discovery hint — every unknown wireless peer still requires an explicit 允许 to enroll a secret.
+   * discovery hint — every unknown peer still requires an explicit 允许 to enroll a secret.
    */
   async decide(peerId: string, deviceName: string, isLocalhost: boolean, ownerId: number, token: string): Promise<AuthDecision> {
-    if (isLocalhost) { return { verdict: AuthVerdict.Exempt }; }            // hdc/USB → wired exemption
-    if (!this.enabledFlag) { return { verdict: AuthVerdict.Refuse }; }      // wireless off → refuse LAN
+    // Wired works with LAN discovery off. Neither route bypasses proof or enrollment.
+    if (!isLocalhost && !this.enabledFlag) { return { verdict: AuthVerdict.Refuse }; }
     if (peerId === '') { return { verdict: AuthVerdict.Refuse }; }          // can't authenticate an anonymous peer
     if (!this.pairing.available()) { return { verdict: AuthVerdict.Refuse }; }
     const enrollmentRevision: number = this.enrollment.revision();
@@ -350,7 +347,8 @@ export class WirelessService implements AuthGate {
     // Steady state requires both the SecretStore credential and its durable visible/revocable record.
     const existing: Uint8Array | null = await SecretStore.secret(peerId);
     // Another decide may have installed a prompt/commit while the secure-store query was pending.
-    if (!this.pairing.available() || this.pairing.cleanupRequired(peerId) || this.enrollment.isBusy() ||
+    if ((!isLocalhost && !this.enabledFlag) || !this.pairing.available() ||
+        this.pairing.cleanupRequired(peerId) || this.enrollment.isBusy() ||
         this.revocations.isBusy() || this.enrollment.revision() !== enrollmentRevision ||
         this.revocations.revision() !== revocationRevision) {
       existing?.fill(0);

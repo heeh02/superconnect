@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://superconnect.local/contracts/device-evidence-v1.schema.json",
   "title": "Superconnect device evidence v1",
-  "description": "Fail-closed acceptance evidence bound to one verified release-manifest v1 or paid Standard v2 set. releaseSet.sha256 covers its manifest hash, companion compatibility ID and selected artifact metadata.",
+  "description": "Fail-closed acceptance evidence bound to one verified release-manifest v1 or Standard v2 set. releaseSet.sha256 covers its manifest hash, companion compatibility ID and selected artifact metadata.",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract", "releaseSet", "device", "session", "observation"],

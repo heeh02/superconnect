@@ -12,7 +12,7 @@ struct WindowsPhoneControlFacts {
     std::uint64_t geometryRevision = 0;
     int width = 0;
     int height = 0;
-    bool authorized = false;
+    bool inputSupported = false;
     bool focused = false;
     bool windowed = false;
 };

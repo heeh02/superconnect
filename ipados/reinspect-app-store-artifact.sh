@@ -4,7 +4,7 @@
 set -euo pipefail
 
 usage() {
-  print -u2 -- 'usage: reinspect-app-store-artifact.sh --base-draft PATH --standard-ipa PATH --output PATH --export-options PATH --core-archive PATH --core-receipt PATH --core-abi-manifest PATH --commercial-archive PATH --expected-team-id TEAM --expected-version VERSION --expected-build BUILD --expected-certificate-sha256 SHA256'
+  print -u2 -- 'usage: reinspect-app-store-artifact.sh --base-draft PATH --standard-ipa PATH --output PATH --export-options PATH --core-archive PATH --core-receipt PATH --core-abi-manifest PATH --expected-team-id TEAM --expected-version VERSION --expected-build BUILD --expected-certificate-sha256 SHA256'
 }
 
 fail() {
@@ -44,7 +44,6 @@ export_options=''
 core_archive=''
 core_receipt=''
 core_abi_manifest=''
-commercial_archive=''
 expected_team=''
 expected_version=''
 expected_build=''
@@ -53,7 +52,7 @@ expected_certificate=''
 while (( $# > 0 )); do
   option="$1"
   case "$option" in
-    --base-draft|--standard-ipa|--output|--export-options|--core-archive|--core-receipt|--core-abi-manifest|--commercial-archive|--expected-team-id|--expected-version|--expected-build|--expected-certificate-sha256)
+    --base-draft|--standard-ipa|--output|--export-options|--core-archive|--core-receipt|--core-abi-manifest|--expected-team-id|--expected-version|--expected-build|--expected-certificate-sha256)
       (( $# >= 2 )) || { usage; fail 'ipados_reinspection_argument_missing_value'; }
       [[ "$2" != --* && -z "${seen[$option]-}" ]] || {
         usage; fail 'ipados_reinspection_arguments_must_be_exact_and_unique'
@@ -67,7 +66,6 @@ while (( $# > 0 )); do
         --core-archive) core_archive="$2" ;;
         --core-receipt) core_receipt="$2" ;;
         --core-abi-manifest) core_abi_manifest="$2" ;;
-        --commercial-archive) commercial_archive="$2" ;;
         --expected-team-id) expected_team="$2" ;;
         --expected-version) expected_version="$2" ;;
         --expected-build) expected_build="$2" ;;
@@ -82,7 +80,7 @@ while (( $# > 0 )); do
   esac
 done
 
-for option in --base-draft --standard-ipa --output --export-options --core-archive --core-receipt --core-abi-manifest --commercial-archive --expected-team-id --expected-version --expected-build --expected-certificate-sha256; do
+for option in --base-draft --standard-ipa --output --export-options --core-archive --core-receipt --core-abi-manifest --expected-team-id --expected-version --expected-build --expected-certificate-sha256; do
   [[ -n "${seen[$option]-}" ]] || { usage; fail 'ipados_reinspection_required_argument_missing'; }
 done
 
@@ -93,7 +91,6 @@ export_options="$(absolute_path "$export_options")"
 core_archive="$(absolute_path "$core_archive")"
 core_receipt="$(absolute_path "$core_receipt")"
 core_abi_manifest="$(absolute_path "$core_abi_manifest")"
-commercial_archive="$(absolute_path "$commercial_archive")"
 
 # The disabled-signing host fixture is source/integration evidence only, never an export candidate.
 [[ "$standard_ipa" != "$host_fixture" ]] || fail 'ipados_reinspection_unsigned_host_fixture_rejected'
@@ -105,7 +102,6 @@ require_regular "$export_options" 'ipados_reinspection_export_options_missing_or
 require_regular "$core_archive" 'ipados_reinspection_core_archive_missing_or_unsafe'
 require_regular "$core_receipt" 'ipados_reinspection_core_receipt_missing_or_unsafe'
 require_regular "$core_abi_manifest" 'ipados_reinspection_core_abi_manifest_missing_or_unsafe'
-require_regular "$commercial_archive" 'ipados_reinspection_commercial_archive_missing_or_unsafe'
 
 [[ -d "${output:h}" && ! -L "${output:h}" && ! -e "$output" && ! -L "$output" ]] || \
   fail 'ipados_reinspection_output_must_be_new_file'
@@ -138,15 +134,6 @@ env -u DEVELOPER_DIR python3 "$core_receipt_verifier" verify \
   --receipt "$core_receipt" --archive "$core_archive" \
   --abi-manifest "$core_abi_manifest" --target aarch64-apple-ios \
   --profile ffi-release --variant full --require-clean
-
-rust_sysroot="$("$root/tools/with-rust-toolchain.sh" rustc --print sysroot)"
-rust_host="$("$root/tools/with-rust-toolchain.sh" rustc -vV | sed -n 's/^host: //p')"
-llvm_nm="$rust_sysroot/lib/rustlib/$rust_host/bin/llvm-nm"
-[[ -x "$llvm_nm" ]] || fail 'ipados_reinspection_commercial_symbol_tool_missing'
-if ! "$llvm_nm" -gj --defined-only "$commercial_archive" 2>/dev/null | \
-    /usr/bin/grep -qx '_sc_commercial_grant_verify_v1'; then
-  fail 'ipados_reinspection_commercial_symbol_missing'
-fi
 
 [[ -z "$(/usr/bin/git -C "$root" status --porcelain=v1 --untracked-files=all)" ]] || \
   fail 'ipados_reinspection_source_must_be_clean'

@@ -46,7 +46,8 @@ before its first signed device build and must not introduce a platform codec.
 
 New negotiation field `authVersion: 1` distinguishes upgraded peers. All fields are additive JSON keys;
 a peer **MUST fail closed** if its counterpart lacks `authVersion` (refuse, never fall back to peerId
-trust). Wired hdc/USB (127.0.0.1) stays pairing-exempt (physically authenticated).
+trust). TCP port forwarding (HDC or ADB) uses the same mutual authentication and encrypted
+records as a LAN connection. A loopback address alone does not establish peer identity.
 
 **Steady state (both sides hold `secret`):**
 ```

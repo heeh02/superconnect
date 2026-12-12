@@ -3,27 +3,6 @@
 
 /** Rust wire ABI marker. Production startup fails closed unless this is v1. */
 export const coreWireAbiVersion: () => number;
-/** Commercial verifier linkage marker. It never grants access by itself. */
-export const commercialVerifierAvailable: () => boolean;
-export interface CommercialGrantVerification {
-  readonly status: number;
-  readonly grant: number; // 1=supporter, 2=all-device when status is 0
-  readonly validity: number; // 1=online, 2=offline grace when status is 0
-  readonly expiresAtUnixSeconds: number;
-  readonly offlineGraceUntilUnixSeconds: number;
-  readonly grantVersion: number;
-}
-/** Verifies SC-LICENSE-v1 in Rust. A non-zero status is a rejection, never an exception-based grant. */
-export const commercialGrantVerify: (
-  token: Uint8Array,
-  publicKeySEC1: Uint8Array,
-  issuer: string,
-  audience: string,
-  deviceThumbprintSHA256: Uint8Array,
-  nowUnixSeconds: number,
-  lastTrustedServerUnixSeconds: number,
-) => CommercialGrantVerification;
-
 /** Rust SC-AUTH-v1 marker. Wireless authentication fails closed unless this is v1. */
 export const coreAuthAbiVersion: () => number;
 export const coreAuthWireEncode: (record: Uint8Array) => Uint8Array | null;
@@ -406,7 +385,7 @@ export const setCodec: (codec: string) => void;
 /** Enable HDR decode/presentation ("off" | "hlg" | "pq") before frames arrive. */
 export const setHdr: (mode: string) => void;
 
-/** Paid pro-mode: shallower decode queue (cap 2 vs 3) to trim standing decode latency. */
+/** low-latency mode: shallower decode queue (cap 2 vs 3) to trim standing decode latency. */
 export const setLowLatency: (on: boolean) => void;
 
 /** End the native decoder generation. With expectedFatalGeneration, only that currently-fatal

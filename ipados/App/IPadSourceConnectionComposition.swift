@@ -187,8 +187,11 @@ extension IPadLiveSourceComposition {
                 self.sourceState(value, owner: createdSession, attempt: attempt)
             }
         }
-        createdSession.onMediaReady = { [weak self] in
-            Task { @MainActor [weak self] in self?.startCaptureIfAuthorized() }
+        createdSession.onMediaReady = { [weak self, weak createdSession] in
+            Task { @MainActor [weak self, weak createdSession] in
+                guard let self, let createdSession, self.session === createdSession else { return }
+                self.startCaptureIfAuthorized()
+            }
         }
         createdSession.onKeyframeRequested = { [weak createdCapture] _ in
             createdCapture?.requestKeyframe()
@@ -206,8 +209,11 @@ extension IPadLiveSourceComposition {
                 captureTimeMS: unit.captureTimeMS
             )
         }
-        createdCapture.onError = { [weak self] error in
-            Task { @MainActor [weak self] in self?.captureFailed(error) }
+        createdCapture.onError = { [weak self, weak createdCapture] error in
+            Task { @MainActor [weak self, weak createdCapture] in
+                guard let self, let createdCapture, self.capture === createdCapture else { return }
+                self.captureFailed(error)
+            }
         }
         createdCapture.onCancel = { [weak self, weak createdCapture] in
             Task { @MainActor [weak self, weak createdCapture] in

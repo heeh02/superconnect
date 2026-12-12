@@ -2,7 +2,7 @@ import XCTest
 @testable import SuperconnectCore
 @testable import SuperconnectPrivateUdp
 
-/// Cross-language conformance for the private Supporter UDP video packetizer (private branch only): Swift's
+/// Cross-language conformance for the UDP video packetizer: Swift's
 /// `UdpVideoPacket` must produce + reassemble exactly the golden vectors in proto/vectors-private.json
 /// — the same file the ArkTS runner (proto/conformance/udp-private-conformance.mjs) asserts, so the
 /// Mac sender and the tablet receiver can never silently diverge on the wire.

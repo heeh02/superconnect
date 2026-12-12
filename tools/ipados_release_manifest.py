@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind one verified App Store iPadOS IPA to the paid Standard release manifest."""
+"""Bind one verified App Store iPadOS IPA to the Standard release manifest."""
 
 from __future__ import annotations
 
@@ -115,12 +115,9 @@ class OfficialIPadArtifactVerifier:
 def _load_base(path: Path) -> Dict[str, Any]:
     value = load_json(path, missing_code="base-draft-missing")
     if not isinstance(value, dict) or set(value) != {
-        "release", "commercial", "compatibility", "artifacts"
+        "release", "compatibility", "artifacts"
     }:
         reject("base-draft", "expected an exact v2 base draft")
-    commercial = value.get("commercial")
-    if not isinstance(commercial, dict) or commercial.get("storefront") != "app-store":
-        reject("base-draft", "iPadOS binding requires the app-store commercial record")
     artifacts = value.get("artifacts")
     if not isinstance(artifacts, list) or len(artifacts) != 1:
         reject("base-draft", "base must contain exactly one Mac Standard companion")

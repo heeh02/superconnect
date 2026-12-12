@@ -7,6 +7,8 @@ import SuperconnectCoreFFI
 final class RustInitiatorSessionDriverTests: XCTestCase {
     private final class ManualTimer: SessionTimerDriving {
         var armed: UInt64?
+        var acknowledgements = 0
+        func helloAcknowledged() { acknowledgements += 1 }
         var cancelled = [UInt64]()
         var fire: ((UInt64) -> Void)?
         func arm(token: UInt64, fire: @escaping (UInt64) -> Void) {
@@ -77,9 +79,12 @@ final class RustInitiatorSessionDriverTests: XCTestCase {
             store.storeIfAbsent(Data(repeating: 9, count: 32), for: "pad"),
             .inserted
         )
+        let timer = ManualTimer()
         let driver = try RustInitiatorSessionDriver(
             localPeerID: "mac", localRole: .source, trustedLocal: false,
-            store: store, crypto: crypto, timer: ManualTimer())
+            store: store, crypto: crypto, timer: timer)
+        XCTAssertEqual(DispatchSessionTimerDriver.openingSeconds, 85)
+        XCTAssertEqual(DispatchSessionTimerDriver.proofSeconds, 10)
         var sentAuth: (Data, Data)?
         var ready = 0
         driver.openTransport = {}
@@ -87,6 +92,7 @@ final class RustInitiatorSessionDriverTests: XCTestCase {
         driver.sendAuth = { sentAuth = ($0, $1) }
         driver.notifyReady = { ready += 1 }
         driver.start(); driver.transportReady()
+        XCTAssertEqual(timer.acknowledgements, 0)
         var recordsActiveAtCapabilityCommit = false
         driver.receiveHelloAck(
             peer: "pad", authVersion: 1, recordVersion: 1,
@@ -97,6 +103,7 @@ final class RustInitiatorSessionDriverTests: XCTestCase {
                 driver.capabilityCommitCompleted(true)
             })
         XCTAssertNotNil(sentAuth)
+        XCTAssertEqual(timer.acknowledgements, 1)
         driver.receiveAuthAck(proof: crypto.proof)
         driver.receiveAuthAck(proof: crypto.proof)
         XCTAssertEqual(crypto.verifies, 1)
@@ -131,9 +138,10 @@ final class RustInitiatorSessionDriverTests: XCTestCase {
         let store = InMemoryPairSecretStore()
         let secret = Data(repeating: 9, count: 32)
         XCTAssertEqual(store.storeIfAbsent(secret, for: "pad"), .inserted)
+        let timer = ManualTimer()
         let driver = try RustInitiatorSessionDriver(
             localPeerID: "mac", localRole: .source, trustedLocal: false,
-            store: store, crypto: crypto, timer: ManualTimer())
+            store: store, crypto: crypto, timer: timer)
         var sentAuth: (proof: Data, challenge: Data)?
         driver.openTransport = {}
         driver.sendHello = { _ in }

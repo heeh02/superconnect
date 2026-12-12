@@ -44,6 +44,9 @@ export class SourceCapabilityDriver implements SessionCapabilityOwner {
     this.sendCompleted = sendCompleted;
   }
 
+  // The source shares pixels. Only a receiver may send return input.
+  canReturnInput(): boolean { return false; }
+
   begin(request: CapabilityCommitRequest): void {
     if (this.phase !== SourceCapabilityPhase.Idle || request.operation <= 0 ||
         request.generation <= 0 || request.peerIntentVersion !== CAPABILITY_INTENT_V2_VERSION ||

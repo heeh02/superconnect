@@ -30,7 +30,7 @@ typealias TunnelFactory = (Endpoint) -> TunnelService
 final class ConnectionCoordinator: ObservableObject {
     @Published private(set) var states: [String: ConnectionState] = [:]
     @Published private(set) var telemetry: [String: SessionTelemetry] = [:]
-    /// Per-device paid primary-display outcome. Values come from the engine's platform owner; the
+    /// Per-device primary-display outcome. Values come from the engine's platform owner; the
     /// coordinator only preserves device identity and never re-interprets the transaction.
     @Published var primaryDisplayStates: [String: PrimaryDisplayActivationState] = [:]
 
@@ -155,7 +155,7 @@ final class ConnectionCoordinator: ObservableObject {
             boundIntent = requestedPrimaryDisplayIntent
         } else if boundIntent.mode == .primary {
             // A primary-capable intent is still identity-scoped. Without an exact registered target,
-            // fail closed to extension rather than letting a second peer negotiate the paid topology.
+            // fail closed to extension rather than letting a second peer negotiate the topology.
             boundIntent.mode = .extend
         }
         diag("connect id=\(device.id) transport=\(device.transport) endpoint=\(device.endpoint)")

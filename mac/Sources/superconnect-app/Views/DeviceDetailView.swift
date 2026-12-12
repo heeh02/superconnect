@@ -51,7 +51,7 @@ struct DeviceDetailView: View {
                         .pickerStyle(.segmented)
                         .labelsHidden()
                         Text(vm.projectionMode == .mirror
-                             ? "显示 Mac 当前主屏内容；Windows/设备键鼠仍可反向控制 Mac。"
+                             ? "显示 Mac 当前主屏内容。需要控制时，请在下方选择允许控制并授予系统权限。"
                              : "创建独立的 Mac 扩展桌面，接收设备作为额外屏幕。")
                             .font(.caption).foregroundStyle(.tertiary)
                         Text("模式切换在下次连接生效。")
@@ -124,8 +124,7 @@ struct DeviceDetailView: View {
                             .disabled(vm.projectionMode == .mirror)
                         primaryDisplayCaption
                         Divider()
-                        Toggle("强制 H.264（兼容模式）", isOn: $vm.forceH264)
-                        Text("个别安卓设备的 HEVC 解码异常（黑屏/花屏）时开启；默认自动协商（优先 HEVC）。切换在下次连接生效。")
+                        Text("当前传输协议使用 H.264 视频。")
                             .font(.caption).foregroundStyle(.tertiary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -237,8 +236,8 @@ struct DeviceDetailView: View {
     }
 
     private var standardCapabilities: some View {
-        GroupBox("正式版能力") {
-            Text("包含有线与无线投屏、扩展/镜像/主显示器、低延迟 UDP 与输入回传。Mac 通过官网一次性授权；邮箱验证码只证明账号控制权，服务端签发的设备授权才会解锁投屏。")
+        GroupBox("投屏功能") {
+            Text("可通过有线或无线连接使用扩展屏、镜像和主显示器。低延迟 UDP 需要对端支持。允许控制时仍需授予辅助功能权限。")
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)

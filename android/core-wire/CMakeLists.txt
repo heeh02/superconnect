@@ -17,40 +17,7 @@ set(SC_CORE_CARGO_TARGET_DIR
     "${CMAKE_CURRENT_BINARY_DIR}/core-ffi-cargo-target/${SC_ANDROID_CORE_EDITION}")
 set(SC_CORE_ARCHIVE
     "${SC_CORE_FFI_OUTPUT_ROOT}/aarch64-linux-android/ffi-release/libsuperconnect_core.a")
-set(SC_COMMERCIAL_FFI_OUTPUT_ROOT "${CMAKE_CURRENT_BINARY_DIR}/commercial-ffi-output")
-set(SC_COMMERCIAL_CARGO_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/commercial-ffi-cargo-target")
-set(SC_COMMERCIAL_ARCHIVE
-    "${SC_COMMERCIAL_FFI_OUTPUT_ROOT}/aarch64-linux-android/ffi-release/libsuperconnect_commercial.a")
 
-# The provider-neutral runtime SDK is an optional, prebuilt dependency.  Its build and provenance
-# are owned by the commercial-platform checkout; this Android graph only consumes the pinned
-# include/archive pair.  An absent pair deliberately keeps the legacy direct/Store composition
-# buildable and leaves the new runtime path unavailable at composition time.
-set(SC_COMMERCIAL_RUNTIME_SDK_ROOT
-    ""
-    CACHE PATH "Pinned Commercial Runtime SDK archive root")
-set(SC_COMMERCIAL_RUNTIME_SDK_HEADER
-    "${SC_COMMERCIAL_RUNTIME_SDK_ROOT}/include/commercial_sdk.h")
-set(SC_COMMERCIAL_RUNTIME_SDK_ARCHIVE
-    "${SC_COMMERCIAL_RUNTIME_SDK_ROOT}/lib/libcommercial_sdk_ffi.a")
-set(SC_COMMERCIAL_RUNTIME_SDK_BUILD_METADATA
-    "${SC_COMMERCIAL_RUNTIME_SDK_ROOT}/build.json")
-if(NOT SC_COMMERCIAL_RUNTIME_SDK_ROOT STREQUAL "" AND
-   EXISTS "${SC_COMMERCIAL_RUNTIME_SDK_HEADER}" AND
-   EXISTS "${SC_COMMERCIAL_RUNTIME_SDK_ARCHIVE}" AND
-   EXISTS "${SC_COMMERCIAL_RUNTIME_SDK_BUILD_METADATA}")
-    set(SC_COMMERCIAL_RUNTIME_SDK_AVAILABLE ON)
-    file(READ "${SC_COMMERCIAL_RUNTIME_SDK_HEADER}" SC_COMMERCIAL_RUNTIME_SDK_HEADER_TEXT)
-    if(NOT SC_COMMERCIAL_RUNTIME_SDK_HEADER_TEXT MATCHES
-       "sc_commercial_device_proof_signing_message_v1" OR
-       NOT SC_COMMERCIAL_RUNTIME_SDK_HEADER_TEXT MATCHES
-       "sc_commercial_client_verify_cached_license_v2")
-        message(FATAL_ERROR "commercial_runtime_sdk_v2_functions_missing")
-    endif()
-else()
-    set(SC_COMMERCIAL_RUNTIME_SDK_AVAILABLE OFF)
-    message(STATUS "commercial runtime SDK archive unavailable; legacy commercial composition only")
-endif()
 file(GLOB_RECURSE SC_CORE_INPUTS CONFIGURE_DEPENDS
     "${SC_REPO_ROOT}/core/src/*.rs"
     "${SC_REPO_ROOT}/core/include/*.h")
@@ -73,29 +40,8 @@ add_custom_command(
     VERBATIM)
 add_custom_target(superconnect_android_core_ffi DEPENDS "${SC_CORE_ARCHIVE}")
 
-file(GLOB_RECURSE SC_COMMERCIAL_INPUTS CONFIGURE_DEPENDS
-    "${SC_REPO_ROOT}/commercial/rust/src/*.rs"
-    "${SC_REPO_ROOT}/commercial/include/*.h")
-list(APPEND SC_COMMERCIAL_INPUTS
-    "${SC_REPO_ROOT}/commercial/rust/Cargo.toml"
-    "${SC_REPO_ROOT}/commercial/rust/Cargo.lock")
-add_custom_command(
-    OUTPUT "${SC_COMMERCIAL_ARCHIVE}"
-    COMMAND "${CMAKE_COMMAND}" -E env
-        "SC_COMMERCIAL_FFI_OUTPUT_ROOT=${SC_COMMERCIAL_FFI_OUTPUT_ROOT}"
-        "SC_COMMERCIAL_CARGO_TARGET_DIR=${SC_COMMERCIAL_CARGO_TARGET_DIR}"
-        zsh "${SC_REPO_ROOT}/tools/build-commercial-ffi.sh"
-            --target aarch64-linux-android --profile ffi-release
-    DEPENDS ${SC_COMMERCIAL_INPUTS} "${SC_REPO_ROOT}/tools/build-commercial-ffi.sh"
-    WORKING_DIRECTORY "${SC_REPO_ROOT}"
-    COMMENT "Building mandatory Android arm64 commercial verifier archive"
-    VERBATIM)
-add_custom_target(superconnect_android_commercial_ffi DEPENDS "${SC_COMMERCIAL_ARCHIVE}")
-
 add_library(superconnect_core STATIC IMPORTED GLOBAL)
 set_target_properties(superconnect_core PROPERTIES IMPORTED_LOCATION "${SC_CORE_ARCHIVE}")
-add_library(superconnect_commercial STATIC IMPORTED GLOBAL)
-set_target_properties(superconnect_commercial PROPERTIES IMPORTED_LOCATION "${SC_COMMERCIAL_ARCHIVE}")
 
 set(SC_ANDROID_WIRE_SOURCES
     src/AndroidAdmissionBridge.cpp
@@ -106,7 +52,6 @@ set(SC_ANDROID_WIRE_SOURCES
     src/AndroidCapabilityJni.cpp
     src/AndroidCapabilityIntentV2Bridge.cpp
     src/AndroidCapabilityIntentV2Jni.cpp
-    src/AndroidCommercialJni.cpp
     src/AndroidCoreAbiObserver.cpp
     src/AndroidInputOwnershipBridge.cpp
     src/AndroidInputOwnershipJni.cpp
@@ -133,14 +78,8 @@ list(APPEND SC_ANDROID_WIRE_SOURCES
     src/AndroidStandardSourceMediaLedgerJni.cpp
     src/AndroidStandardSourceMediaRecoveryBridge.cpp
     src/AndroidStandardSourceMediaRecoveryJni.cpp)
-if(SC_COMMERCIAL_RUNTIME_SDK_AVAILABLE)
-    list(APPEND SC_ANDROID_WIRE_SOURCES src/AndroidCommercialRuntimeJni.cpp)
-    add_library(superconnect_commercial_runtime_sdk STATIC IMPORTED GLOBAL)
-    set_target_properties(superconnect_commercial_runtime_sdk PROPERTIES
-        IMPORTED_LOCATION "${SC_COMMERCIAL_RUNTIME_SDK_ARCHIVE}")
-endif()
 add_library(superconnect_wire SHARED ${SC_ANDROID_WIRE_SOURCES})
-add_dependencies(superconnect_wire superconnect_android_core_ffi superconnect_android_commercial_ffi)
+add_dependencies(superconnect_wire superconnect_android_core_ffi)
 target_compile_features(superconnect_wire PRIVATE cxx_std_17)
 target_compile_options(superconnect_wire PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
 target_link_options(superconnect_wire PRIVATE
@@ -178,27 +117,5 @@ target_link_options(superconnect_wire PRIVATE
     "LINKER:--undefined=sc_media_receiver_new_v1"
     "LINKER:--undefined=sc_media_receiver_free_v1"
     "LINKER:--undefined=sc_media_receiver_apply_v1")
-target_link_options(superconnect_wire PRIVATE
-    "LINKER:--undefined=sc_commercial_grant_verify_v1")
-target_include_directories(superconnect_wire PRIVATE include "${SC_REPO_ROOT}/core/include"
-    "${SC_REPO_ROOT}/commercial/include")
-target_link_libraries(superconnect_wire PRIVATE superconnect_core superconnect_commercial)
-if(SC_COMMERCIAL_RUNTIME_SDK_AVAILABLE)
-    add_dependencies(superconnect_wire superconnect_commercial_runtime_sdk)
-    target_include_directories(superconnect_wire PRIVATE
-        "${SC_COMMERCIAL_RUNTIME_SDK_ROOT}/include")
-    target_link_libraries(superconnect_wire PRIVATE superconnect_commercial_runtime_sdk)
-    target_compile_definitions(superconnect_wire PRIVATE
-        SC_COMMERCIAL_RUNTIME_SDK_HAS_PROOF_HELPER=1)
-    target_link_options(superconnect_wire PRIVATE
-        "LINKER:--undefined=sc_commercial_sdk_abi_version_v1"
-        "LINKER:--undefined=sc_commercial_client_create_v1"
-        "LINKER:--undefined=sc_commercial_client_perform_v1"
-        "LINKER:--undefined=sc_commercial_client_accept_runtime_resume_v1"
-        "LINKER:--undefined=sc_commercial_client_accept_device_proof_v1"
-        "LINKER:--undefined=sc_commercial_bytes_free_v1"
-        "LINKER:--undefined=sc_commercial_client_destroy_v1")
-    target_link_options(superconnect_wire PRIVATE
-        "LINKER:--undefined=sc_commercial_device_proof_signing_message_v1"
-        "LINKER:--undefined=sc_commercial_client_verify_cached_license_v2")
-endif()
+target_include_directories(superconnect_wire PRIVATE include "${SC_REPO_ROOT}/core/include")
+target_link_libraries(superconnect_wire PRIVATE superconnect_core)

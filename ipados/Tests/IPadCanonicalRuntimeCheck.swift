@@ -42,7 +42,6 @@ private final class RuntimeObservations: @unchecked Sendable {
 enum IPadCanonicalRuntimeCheck {
     static func main() throws {
         try IPadCoreABI.validate()
-        try checkCommercialGrant()
         try checkSensitiveArtifactOwner()
         try checkListenerLifecycle()
         try checkAuth()
@@ -89,64 +88,6 @@ enum IPadCanonicalRuntimeCheck {
                     "sensitive artifact owner did not zeroize every buffer")
         owner.clear()
         try require(wiped.count == 6, "sensitive artifact owner cleanup was not idempotent")
-    }
-
-    private static func checkCommercialGrant() throws {
-        let vectorURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .appendingPathComponent("commercial/test-vectors/sc-license-v1.json")
-        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: vectorURL))
-        guard let vector = object as? [String: Any],
-              let token = vector["token"] as? String,
-              let issuer = vector["issuer"] as? String,
-              let audience = vector["audience"] as? String,
-              let publicHex = vector["publicKeySEC1Hex"] as? String,
-              let deviceHex = vector["deviceKeyThumbprintHex"] as? String,
-              let now = vector["wallClockUnixSeconds"] as? NSNumber,
-              let trusted = vector["lastTrustedServerUnixSeconds"] as? NSNumber,
-              let publicKey = hexData(publicHex),
-              let device = hexData(deviceHex) else {
-            throw CheckError.failed("commercial vector malformed")
-        }
-        let verified = try IPadCommercialGrantVerifier.verify(
-            token: Data(token.utf8),
-            publicKey: publicKey,
-            issuer: issuer,
-            audience: audience,
-            deviceThumbprint: device,
-            now: now.uint64Value,
-            trustedServerTime: trusted.uint64Value
-        )
-        try require(
-            verified.grant == .supporter && !verified.offlineGrace && verified.version == 4,
-            "commercial verifier vector mismatch"
-        )
-        do {
-            _ = try IPadCommercialGrantVerifier.verify(
-                token: Data(token.utf8),
-                publicKey: publicKey,
-                issuer: issuer,
-                audience: audience,
-                deviceThumbprint: Data(repeating: 0x45, count: 32),
-                now: now.uint64Value,
-                trustedServerTime: trusted.uint64Value
-            )
-            throw CheckError.failed("commercial verifier accepted wrong device")
-        } catch is IPadCommercialGrantError {}
-    }
-
-    private static func hexData(_ value: String) -> Data? {
-        guard value.count.isMultiple(of: 2), value.allSatisfy({ $0.isHexDigit }) else {
-            return nil
-        }
-        var result = Data(capacity: value.count / 2)
-        var index = value.startIndex
-        while index < value.endIndex {
-            let next = value.index(index, offsetBy: 2)
-            guard let byte = UInt8(value[index..<next], radix: 16) else { return nil }
-            result.append(byte)
-            index = next
-        }
-        return result
     }
 
     private static func checkListenerLifecycle() throws {

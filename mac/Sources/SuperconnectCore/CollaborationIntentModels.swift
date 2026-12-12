@@ -3,7 +3,7 @@ import Foundation
 /// Product-neutral session axes shared with `core::collaboration_intent`.
 ///
 /// These are platform value projections only. Capability checks are performed by the Rust resolver;
-/// no price tier, operating system, socket, or UI state is represented here.
+/// no operating system, socket, or UI state is represented here.
 public enum CollaborationLocalRole: UInt8, Codable, CaseIterable, Hashable, Sendable {
     case source = 1
     case sink = 2

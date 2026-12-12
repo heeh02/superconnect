@@ -1,11 +1,11 @@
 import Foundation
 import XCTest
-import SuperconnectCore
+@testable import SuperconnectCore
 @testable import SuperconnectPrivateReverseSink
 
 final class MacPrivateReceiverMediaControlTests: XCTestCase {
     private static let localIdentity = try! PortableSessionIdentity("mac-media-control-tests")
-    private final class CapturingTransport: Transport {
+    private final class CapturingTransport: InMemorySessionFixtureTransport {
         var onReceive: ((Data) -> Void)?
         var onStateChange: ((TransportState) -> Void)?
         var sent = [Data]()
@@ -18,7 +18,6 @@ final class MacPrivateReceiverMediaControlTests: XCTestCase {
         let driver = MacPrivateReceiverMediaControlDriver(context: context())
         let transport = CapturingTransport()
         let sender = Session(transport: transport, role: "mac", localIdentity: Self.localIdentity)
-        sender.peerIsLoopback = true
         sender.start()
 
         sender.sendVideoConfig(
@@ -65,7 +64,6 @@ final class MacPrivateReceiverMediaControlTests: XCTestCase {
         let driver = MacPrivateReceiverMediaControlDriver(context: context())
         let transport = CapturingTransport()
         let sender = Session(transport: transport, role: "mac", localIdentity: Self.localIdentity)
-        sender.peerIsLoopback = true
         sender.start()
         sender.sendVideoConfig(
             width: 1_920,

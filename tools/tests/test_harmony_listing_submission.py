@@ -132,49 +132,12 @@ class HarmonyListingSubmissionTests(unittest.TestCase):
             "review-placeholder",
             lambda: CHECKER.validate_review_notes(binding, missing_value, "TEMPLATE", None, None),
         )
-        legacy_prices = notes.replace("CNY 28.00", "CNY 6.00").replace(
-            "CNY 68.00", "CNY 66.00"
-        )
-        self.assert_code(
-            "review-commercial-legacy-price",
-            lambda: CHECKER.validate_review_notes(
-                binding, legacy_prices, "TEMPLATE", None, None
-            ),
-        )
-        purchase_open = notes.replace("新购买保持关闭", "新购买已经开放")
-        self.assert_code(
-            "review-commercial-premature-purchase",
-            lambda: CHECKER.validate_review_notes(
-                binding, purchase_open, "TEMPLATE", None, None
-            ),
-        )
-        contradictory_open = notes + "\n新购买现已开放。\n"
-        self.assert_code(
-            "review-commercial-premature-purchase",
-            lambda: CHECKER.validate_review_notes(
-                binding, contradictory_open, "TEMPLATE", None, None
-            ),
-        )
-        for wording in ("新购买现在开放", "立即开放购买", "AppGallery 购买已经开放"):
-            with self.subTest(wording=wording):
-                self.assert_code(
-                    "review-commercial-premature-purchase",
-                    lambda wording=wording: CHECKER.validate_review_notes(
-                        binding, notes + "\n" + wording + "。\n", "TEMPLATE", None, None
-                    ),
-                )
-        chinese_legacy = notes + "\n当前价为 6 元和 66 元。\n"
-        self.assert_code(
-            "review-commercial-legacy-price",
-            lambda: CHECKER.validate_review_notes(
-                binding, chinese_legacy, "TEMPLATE", None, None
-            ),
-        )
-        contradiction = notes + "\n另有 Free VIP、CNY 67 与自动 续费。\n"
-        self.assert_code(
-            "review-commercial-contradiction",
-            lambda: CHECKER.validate_review_notes(binding, contradiction, "TEMPLATE", None, None),
-        )
+        for revised in (notes.replace("所有功能均免费开放", "上线后可用"),
+                        notes + "需要购买", notes.replace("Mac source → HarmonyOS receiver", "")):
+            with self.subTest(revised=revised[-20:]):
+                self.assert_code("review-semantics", lambda: CHECKER.validate_review_notes(
+                    binding, revised, "TEMPLATE", None, None
+                ))
 
     def test_personal_data_false_media_claims_and_unverified_direction_fail(self) -> None:
         cases = {

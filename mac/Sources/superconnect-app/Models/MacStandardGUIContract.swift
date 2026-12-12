@@ -1,11 +1,10 @@
 import Foundation
 
-/// Standard Mac exposes the receiver workspace only for an authorized all-device grant. This
-/// contract records the host UI implementation; physical-device evidence remains a separate gate.
+/// Receiver workspace capabilities are independent of system capture permissions.
 enum MacStandardGUIContract {
     static let receiverFullscreenStatus = "IMPLEMENTED"
     static let receiverFullscreenReason =
-        "standard Mac receiver preview/fullscreen edge exit is implemented for all-device; device evidence remains pending"
+        "standard Mac receiver preview/fullscreen edge exit is implemented; device evidence remains pending"
 
     /// A pointer must intentionally approach the fullscreen trailing edge before the exit control
     /// is shown. Keeping the threshold here makes the view and its host-testable policy agree.

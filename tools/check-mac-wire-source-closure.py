@@ -153,16 +153,12 @@ def adapter_authority():
     raw_sources, actual_seal = production_source_seal(root)
     # Regenerate with: python3 tools/mac_production_source_seal.py
     # Review the complete production diff before changing this value. The seal covers the active
-    # Standard source/receiver, commercial grant, native lifecycle and discovery implementation.
-    # Reviewed delta through 8ad4d004 from the 271587f4 SDK 1.3 baseline: Mac Direct injects its
-    # native device identity, verifies online and cached SC-LICENSE-v2 through the SDK C ABI, and
-    # projects only signed effective directions. Outbound v2 requires an endpoint-owned platform
-    # fact, a matching authenticated self-report and the committed peer role. Generic TCP and all
-    # inbound v2 receiver sessions stay unavailable until they gain a trustworthy platform binding.
-    # The formal distribution entry also stops before signing/build while the key window and
-    # successor remain inspection-only. Independent review found no P0-P2 issues; exact-SDK,
-    # no-SDK and focused lifecycle suites passed on the clean candidate.
-    expected_seal = "a31c7ceaa2bba23a0d4cc6f8e702d98f5fe57bad5faced81fd7e4eac7880fee8"
+    # Standard source and receiver, native lifecycle and discovery. This revision removes
+    # account checks, bootstraps discovery after the first appearance, and retains mutual
+    # authentication, complementary peer roles and explicit input ownership.
+    # Every TCP path including ADB and HDC requires mutual proofs and active records.
+    # The CLI seals video via Session. Input additionally requires a v2 control policy.
+    expected_seal = "7efe06f86f71f0f6a11baa8517d9c641ab6747f8da77b1ad669f00277919eb4e"
     added = {**raw_sources, "mac/Sources/RenamedSwiftFrameFallback.swift": b"enum RenamedSwiftFrameFallback {}"}
     changed = dict(raw_sources)
     session = "mac/Sources/SuperconnectCore/Session.swift"
@@ -443,29 +439,15 @@ if "SuperconnectCoreFFI" not in standard:
 require_core_linker("standard", standard_targets["SuperconnectCore"])
 expected_standard = {
     standard_root, "CGVirtualDisplayPrivate", "SuperconnectAppStandardComposition",
-    "SuperconnectBaselineEntitlement", "SuperconnectCommercialFFI", "SuperconnectMacCommercial",
     "SuperconnectCore", "SuperconnectCoreFFI",
     "SuperconnectDesignSystem", "SuperconnectMacPlatform", "SuperconnectPrivateMirrorPrimary",
     "SuperconnectPrivateReverseSink", "SuperconnectPrivateUdp", "SuperconnectProducer",
 }
-runtime_target = "SuperconnectCommercialRuntimeFFI"
-runtime_dependencies = direct_dependencies(standard_targets["SuperconnectMacCommercial"])
-if runtime_target in standard_targets:
-    runtime_definition = standard_targets[runtime_target]
-    if runtime_definition.get("type") != "regular" \
-            or runtime_definition.get("path") != "Sources/SuperconnectCommercialRuntimeFFI" \
-            or runtime_definition.get("dependencies"):
-        raise SystemExit("standard_commercial_runtime_target_definition_mismatch")
-    if runtime_dependencies.count((runtime_target, None)) != 1:
-        raise SystemExit("standard_commercial_runtime_dependency_mismatch")
-    expected_standard.add(runtime_target)
-elif runtime_target in {name for name, _ in runtime_dependencies}:
-    raise SystemExit("standard_commercial_runtime_dependency_without_target")
 if standard != expected_standard:
     raise SystemExit(f"standard_dependency_closure_mismatch: {sorted(standard)}")
 if "SuperconnectPrivateReverseSink" not in standard:
     raise SystemExit("standard_product_closure_missing_secure_receiver")
 
-print("ok: sole Standard Mac graph requires CoreFFI plus commercial verifier without local activation switches")
+print("ok: sole Standard Mac graph requires CoreFFI and one set of native drivers")
 print("ok: all Swift wire, intent and source lifecycle compatibility oracles are absent")
-print("ok: Standard includes source plus all-device-gated secure receiver composition")
+print("ok: Standard includes source and secure receiver composition")

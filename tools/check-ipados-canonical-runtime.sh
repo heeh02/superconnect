@@ -10,8 +10,6 @@ esac
 profile=ffi-release
 build="$repo/.build/ipados-canonical-runtime"
 archive="$repo/.build/core-ffi/$target/$profile/libsuperconnect_core.a"
-commercial_output="$repo/.build/ipados-commercial-host-runtime"
-commercial_archive="$commercial_output/$target/$profile/libsuperconnect_commercial.a"
 if [[ -x /Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcrun ]]; then
   xcrun=/Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcrun
 else
@@ -22,9 +20,6 @@ sdk=${SC_MACOS_SDK:-$($xcrun --sdk macosx --show-sdk-path)}
 header="$repo/ipados/Sources/SuperconnectIPadCoreFFI/include/SuperconnectIPadCoreFFI.h"
 
 "$repo/tools/build-core-ffi.sh" --target "$target" --profile "$profile" >/dev/null
-SC_COMMERCIAL_FFI_OUTPUT_ROOT="$commercial_output" \
-SC_COMMERCIAL_CARGO_TARGET_DIR="$repo/.build/ipados-commercial-host-runtime-cargo" \
-  "$repo/tools/build-commercial-ffi.sh" --target "$target" >/dev/null
 mkdir -p "$build/module-cache"
 
 common=(
@@ -72,10 +67,7 @@ compile_core_check \
   "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadCanonicalRecord.swift" \
   "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadH264SampleBuilder.swift" \
   "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadH264Decoder.swift" \
-  "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadCommercialGrantVerifier.swift" \
   "$repo/ipados/Tests/IPadCanonicalRuntimeCheck.swift" \
-  -Xlinker -u -Xlinker _sc_commercial_grant_verify_v1 \
-  -L "${commercial_archive:h}" -lsuperconnect_commercial \
   -o "$build/check"
 "$build/check"
 
@@ -109,10 +101,9 @@ compile_core_check \
 "$build/secure-configuration-check"
 
 CLANG_MODULE_CACHE_PATH="$build/module-cache" "$swiftc" "${common[@]}" \
-  "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadCommercialGrantVerifier.swift" \
+  "$repo/ipados/Sources/SuperconnectIPadAdapter/IPadGUIProjection.swift" \
   "$repo/ipados/App/IPadSourceEntryPolicy.swift" \
   "$repo/ipados/Tests/IPadSourceAppCompositionCheck.swift" \
-  -Xlinker -force_load -Xlinker "$commercial_archive" \
   -o "$build/source-app-composition-check"
 "$build/source-app-composition-check"
 

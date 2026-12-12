@@ -50,10 +50,6 @@ def create_release(directory: Path) -> Path:
             "dirty": False, "createdAtUtc": "2026-08-12T00:00:00Z",
             "version": "1.0.0", "build": "3",
         },
-        "commercial": {
-            "edition": "standard", "storefront": "appgallery", "salesModel": "paid-download",
-            "currency": "CNY", "priceMinor": 600, "listingId": "fixture-listing",
-        },
         "compatibility": {
             "companionCompatibilityId": "sc-core1-frame1-auth1-cap1", "coreAbi": 1,
             "protocol": {"frame": 1, "auth": "SC-AUTH-v1", "record": "SC-RECORD-v1", "capability": 1},

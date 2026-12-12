@@ -16,10 +16,6 @@
       "authorityRoots": ["mac/", "harmony/", "android/", "windows/", "ipados/"],
       "consumerRule": "the owning adapter implements an OS effect without changing portable semantics"
     },
-    "commercial-authorization": {
-      "authorityRoots": ["architecture/commercial-offerings-v1.json", "commercial/", "services/licensing/"],
-      "consumerRule": "platform purchase adapters and composition roots consume verified grants without changing protocol or OS capability facts"
-    },
     "release-evidence": {
       "authorityRoots": ["qa/", "release/", "tools/"],
       "consumerRule": "evidence binds an exact source and artifact and never substitutes for implementation"
@@ -202,17 +198,6 @@
       "generator": "tools/generate_platform_capability_matrix.py",
       "verificationGate": "tools/check-lifecycle.sh",
       "releaseScope": "platforms that advertise remote input capture or injection",
-      "rolloutOrder": ["macos", "harmonyos", "android", "windows", "ipados"]
-    },
-    {
-      "id": "SC-COMMERCIAL-OFFERINGS-v1",
-      "changeClass": "commercial-authorization",
-      "ownerLane": "commercial-licensing",
-      "authority": "architecture/commercial-offerings-v1.json",
-      "platformMatrixPointer": "/platformAdoption",
-      "generator": "tools/check-commercial-offerings.py",
-      "verificationGate": "tools/check-commercial-offerings.py",
-      "releaseScope": "one Standard family; ¥28 Supporter authorizes four desktop-to-mobile directions and ¥68 AllDevice targets twelve cross-platform directions; current Direct adoption is macOS and Android only, all availability remains evidence-gated, and ¥666 remains an external service",
       "rolloutOrder": ["macos", "harmonyos", "android", "windows", "ipados"]
     }
   ]

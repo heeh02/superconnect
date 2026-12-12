@@ -33,7 +33,7 @@ constexpr superconnect::WindowsProductComposition kComposition{
 
 constexpr superconnect::WindowsProductRuntimeComposition kRuntimeComposition{
     .apiVersion = 1,
-    .authorization = superconnect::WindowsProductAuthorization::g1MacPeerInternal,
+    .profile = superconnect::WindowsRuntimeProfile::g1MacPeerInternal,
     .peerSettingsRegistryPath = L"Software\\Superconnect\\Internal\\G1MacPeer",
     .peerSettingsValueName = L"PeerId",
     .peerCredentialDirectory = L"Superconnect\\Internal\\G1MacPeer\\Peers",

@@ -58,7 +58,7 @@ final class SessionAuthTests: XCTestCase {
         func feedRaw(_ data: Data) { onReceive?(data) }
     }
 
-    /// FAIL-OPEN guard: a wireless dial (peerIsLoopback=false) that receives hello_ack with authVersion
+    /// FAIL-OPEN guard: a TCP dial that receives hello_ack with authVersion
     /// but NO nonce must REFUSE (auth_required) and never fire onConnected.
     func testWirelessNoChallengeFailsClosed() {
         let t = MockTransport()
@@ -66,7 +66,6 @@ final class SessionAuthTests: XCTestCase {
             transport: t, role: "mac", localIdentity: Self.localIdentity,
             secretStore: InMemoryPairSecretStore()
         )
-        s.peerIsLoopback = false   // wireless
         var connected = false; var error: String?
         s.onConnected = { connected = true }
         s.onError = { error = $0 }
@@ -92,7 +91,6 @@ final class SessionAuthTests: XCTestCase {
             secretStore: store,
             authCryptography: crypto
         )
-        authenticated.peerIsLoopback = false
         var authenticatedCount = 0
         authenticated.onConnected = { authenticatedCount += 1 }
         authenticated.start()
@@ -123,6 +121,7 @@ final class SessionAuthTests: XCTestCase {
             macNonce: macNonce
         )])
         XCTAssertEqual(authenticatedCount, 1)
+        XCTAssertFalse(authenticated.allowsRemoteInput, "legacy capability cannot confer input")
     }
 
     private static func controlObject(_ frame: Data) -> [String: Any]? {
@@ -131,22 +130,29 @@ final class SessionAuthTests: XCTestCase {
         return try? JSONSerialization.jsonObject(with: payload) as? [String: Any]
     }
 
-    /// The wired/loopback exemption is a CLIENT fact: peerIsLoopback=true + nonce-less hello_ack connects.
-    func testLoopbackNoChallengeConnects() {
-        let t = MockTransport()
-        let s = Session(
-            transport: t, role: "mac", localIdentity: Self.localIdentity,
+    func testTransportAddressNeverConfersTrust() {
+        for host in ["127.0.0.1", "::1", "localhost", "192.0.2.1"] {
+            let transport = TcpTransport(host: host, port: 8888)
+            let session = Session(transport: transport, role: "mac", localIdentity: Self.localIdentity)
+            XCTAssertFalse(session.isInMemoryFixture)
+            XCTAssertFalse(session.allowsRemoteInput)
+        }
+    }
+
+    func testRepeatedUnsignedHelloCannotStartMedia() {
+        let transport = MockTransport()
+        let session = Session(
+            transport: transport, role: "mac", localIdentity: Self.localIdentity,
             secretStore: InMemoryPairSecretStore()
         )
-        s.peerIsLoopback = true   // wired hdc
         var connectedCount = 0
-        s.onConnected = { connectedCount += 1 }
-        s.onError = { _ in }
-        s.start()
-        t.feed(["type": "hello_ack", "authVersion": 1, "peerId": "tablet-1"])
-        t.feed(["type": "hello_ack", "authVersion": 1, "peerId": "tablet-1"])
-        XCTAssertEqual(connectedCount, 1,
-                       "duplicate hello_ack must not build a second media pipeline")
+        session.onConnected = { connectedCount += 1 }
+        session.start()
+        for _ in 0..<2 {
+            transport.feed(["type": "hello_ack", "authVersion": 1, "peerId": "tablet-1"])
+        }
+        XCTAssertEqual(connectedCount, 0)
+        XCTAssertFalse(session.hasAuthenticatedRecords)
     }
 
     func testCoalescedAuthAckAndEncryptedControlAdvanceAfterTypedCompletion() throws {
@@ -162,7 +168,6 @@ final class SessionAuthTests: XCTestCase {
             secretStore: store,
             authCryptography: crypto
         )
-        session.peerIsLoopback = false
         var errors = [String]()
         var updates = [[String: Any]]()
         session.onError = { errors.append($0) }
@@ -203,25 +208,6 @@ final class SessionAuthTests: XCTestCase {
         XCTAssertEqual(updates.first?["screenWidth"] as? UInt32, 1920)
     }
 
-    /// Loopback exemption holds even for a PRE-H4 tablet (hello_ack omits authVersion entirely): a wired
-    /// USB dial is the physical trust anchor, so the Mac must connect regardless of what the tablet
-    /// advertises. Regression for the live bug where a wired connect failed "tablet needs update" because
-    /// the missing-authVersion refusal was checked before the loopback exemption.
-    func testLoopbackConnectsEvenWithoutAuthVersion() {
-        let t = MockTransport()
-        let s = Session(
-            transport: t, role: "mac", localIdentity: Self.localIdentity,
-            secretStore: InMemoryPairSecretStore()
-        )
-        s.peerIsLoopback = true   // wired hdc
-        var connected = false
-        s.onConnected = { connected = true }
-        s.onError = { _ in }
-        s.start()
-        t.feed(["type": "hello_ack", "peerId": "tablet-1"])   // NO authVersion, NO nonce (pre-H4 / exempt)
-        XCTAssertTrue(connected, "a loopback (USB) dial connects even when the tablet omits authVersion")
-    }
-
     /// Un-upgraded peer (no authVersion) is refused even on a wireless dial — never peerId-trust fallback.
     func testMissingAuthVersionFailsClosed() {
         let t = MockTransport()
@@ -229,7 +215,6 @@ final class SessionAuthTests: XCTestCase {
             transport: t, role: "mac", localIdentity: Self.localIdentity,
             secretStore: InMemoryPairSecretStore()
         )
-        s.peerIsLoopback = false
         var connected = false; var error: String?
         s.onConnected = { connected = true }
         s.onError = { error = $0 }
@@ -253,7 +238,6 @@ final class SessionAuthTests: XCTestCase {
             transport: t, role: "mac", localIdentity: Self.localIdentity,
             secretStore: store
         )
-        s.peerIsLoopback = false
         var connected = false; var error: String?
         s.onConnected = { connected = true }
         s.onError = { error = $0 }

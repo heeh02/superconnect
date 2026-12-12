@@ -8,6 +8,7 @@ extension IPadRootViewController {
         session = nil
         let oldListener = listener
         listener = nil
+        wirelessGUIState = .disabled
         Task.detached(priority: .userInitiated) {
             oldSession?.close()
             oldListener?.stop()
@@ -18,7 +19,7 @@ extension IPadRootViewController {
     }
 
     func resumeReceiver() {
-        guard isViewLoaded, !isBackgrounded, coreAvailable, commercialAccess.castingAuthorized,
+        guard isViewLoaded, !isBackgrounded, coreAvailable,
               sourceComposition?.isActive != true, listener == nil else { return }
         startReceiver()
     }
@@ -32,8 +33,11 @@ extension IPadRootViewController {
             ) { [weak self] transport in
                 Task { @MainActor [weak self] in self?.accept(transport, peerID: peerID) }
             }
-            created.onState = { [weak self] state in
-                Task { @MainActor [weak self] in self?.listenerState(state) }
+            created.onState = { [weak self, weak created] state in
+                Task { @MainActor [weak self, weak created] in
+                    guard let self, let created, self.listener === created else { return }
+                    self.listenerState(state)
+                }
             }
             listener = created
             created.start()

@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from privacy_support_pack import MANIFEST_NAME, PackError, validate_pack
+from privacy_support_pack import PackError, validate_pack
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,7 +91,11 @@ def validate_deployment(deployment: Path, pack: Path) -> str:
         fail("deployment:root")
     expected = public_files(pack) | {"_headers"}
     actual = public_files(deployment)
-    if actual != expected or any(path.is_symlink() for path in deployment.rglob("*")):
+    paths = tuple(deployment.rglob("*"))
+    expected_dirs = {p.relative_to(pack) for p in pack.rglob("*") if p.is_dir()}
+    actual_dirs = {p.relative_to(deployment) for p in paths if p.is_dir()}
+    if (actual != expected or actual_dirs != expected_dirs or
+            any(p.is_symlink() or not (p.is_dir() or p.is_file()) for p in paths)):
         fail("deployment:exact-set")
     files: list[tuple[str, bytes]] = []
     for relative in sorted(public_files(pack)):

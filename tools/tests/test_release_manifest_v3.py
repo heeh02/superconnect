@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed fixtures for the one-time commercial release manifest v3."""
+"""Fail-closed fixtures for the signed release manifest v3."""
 
 from __future__ import annotations
 
@@ -40,13 +40,6 @@ class ReleaseManifestV3Tests(unittest.TestCase):
         for name in ("mac-standard", "harmony-standard", "android-standard", "ipad-standard"):
             (self.artifacts / (name + ".bin")).write_bytes((name + "\n").encode())
             (self.inspections / (name + ".json")).write_bytes((name + " inspection\n").encode())
-        self.authority = json.loads(
-            (ROOT / "architecture/commercial-offerings-v1.json").read_text(encoding="utf-8")
-        )
-        for product in self.authority["plannedStoreProducts"]:
-            product["pricePointStatus"] = "VERIFIED"
-            product["supporterPriceObservationSha256"] = "b" * 64
-            product["allDevicePriceObservationSha256"] = "c" * 64
         self.draft = {
             "release": {
                 "id": "fixture-standard-1",
@@ -55,20 +48,6 @@ class ReleaseManifestV3Tests(unittest.TestCase):
                 "createdAtUtc": "2026-08-27T00:00:00Z",
                 "version": "1.0.0",
                 "build": "1",
-            },
-            "commercial": {
-                "contractId": "SC-COMMERCIAL-OFFERINGS-v1",
-                "edition": "standard",
-                "storefront": "appgallery",
-                "platform": "harmonyos",
-                "offerId": "supporter-6",
-                "grant": "supporter",
-                "salesModel": "one-time-digital-grant",
-                "currency": "CNY",
-                "priceMinor": 2800,
-                "priceObservationSha256": "b" * 64,
-                "productId": "com.superconnect.commercial.supporter6.v1",
-                "listingId": "superconnect-cn-harmony",
             },
             "compatibility": {
                 "companionCompatibilityId": "sc-core1-frame1-auth1-record1-cap1",
@@ -136,166 +115,53 @@ class ReleaseManifestV3Tests(unittest.TestCase):
 
     def create(self, draft: dict | None = None) -> dict:
         write_json(self.draft_path, self.draft if draft is None else draft)
-        return create_manifest(self.draft_path, self.manifest_path, self.authority)
+        return create_manifest(self.draft_path, self.manifest_path)
 
     def assert_rejected(self, draft: dict, code: str) -> None:
         write_json(self.draft_path, draft)
         with self.assertRaises(ReleaseManifestError) as raised:
-            create_manifest(self.draft_path, self.manifest_path, self.authority)
+            create_manifest(self.draft_path, self.manifest_path)
         self.assertEqual(code, raised.exception.code)
 
-    def test_schema_and_supporter_manifest_bind_exact_commercial_identity(self) -> None:
+    def test_schema_and_signed_artifact_identity(self) -> None:
         schema = json.loads(
             (ROOT / "qa/contracts/release-manifest-v3.schema.json").read_text(encoding="utf-8")
         )
-        self.assertEqual("Superconnect commercial Standard release manifest v3", schema["title"])
-        self.assertNotIn("custom-request-666", json.dumps(schema))
+        self.assertEqual("Superconnect Standard release manifest v3", schema["title"])
         Draft202012Validator.check_schema(schema)
         manifest = self.create()
         Draft202012Validator(schema).validate(manifest)
         self.assertEqual(3, manifest["contract"]["version"])
-        self.assertEqual("supporter", manifest["commercial"]["grant"])
-        self.assertEqual("one-time-digital-grant", manifest["commercial"]["salesModel"])
-        self.assertEqual("b" * 64, manifest["commercial"]["priceObservationSha256"])
+        self.assertEqual({"macos", "harmonyos"}, {a["platform"] for a in manifest["artifacts"]})
         self.assertEqual(
             hashlib.sha256(self.manifest_path.read_bytes()).hexdigest(),
             manifest_sha256(self.manifest_path),
         )
 
-    def test_all_device_is_a_separate_one_time_product(self) -> None:
+    def test_extra_top_level_data_rejected(self) -> None:
         draft = copy.deepcopy(self.draft)
-        draft["commercial"].update(
-            {
-                "offerId": "all-device-66",
-                "grant": "all-device",
-                "priceMinor": 6800,
-                "priceObservationSha256": "c" * 64,
-                "productId": "com.superconnect.commercial.all-device66.v1",
-            }
-        )
-        manifest = self.create(draft)
-        self.assertEqual("all-device", manifest["commercial"]["grant"])
-        self.assertEqual(6800, manifest["commercial"]["priceMinor"])
+        draft["extra"] = {}
+        with self.assertRaises(ReleaseManifestError):
+            self.create(draft)
 
-    def test_schema_preserves_historical_prices_without_crossing_grants(self) -> None:
-        schema = json.loads(
-            (ROOT / "qa/contracts/release-manifest-v3.schema.json").read_text(encoding="utf-8")
-        )
-        validator = Draft202012Validator(schema)
-        manifest = self.create()
-        for grant, offer, product, observation, allowed, rejected in (
-            ("supporter", "supporter-6", "supporter6", "b", (600, 2800), (6600, 6800, 66600)),
-            ("all-device", "all-device-66", "all-device66", "c", (6600, 6800), (600, 2800, 66600)),
-        ):
-            document = copy.deepcopy(manifest)
-            document["commercial"].update(
-                grant=grant, offerId=offer, productId=f"com.superconnect.commercial.{product}.v1",
-                priceObservationSha256=observation * 64,
-            )
-            for price in allowed:
-                with self.subTest(grant=grant, readablePrice=price):
-                    document["commercial"]["priceMinor"] = price
-                    validator.validate(document)
-            for price in rejected:
-                with self.subTest(grant=grant, rejectedPrice=price):
-                    document["commercial"]["priceMinor"] = price
-                    with self.assertRaises(ValidationError):
-                        validator.validate(document)
-
-    def test_current_release_authority_rejects_historical_prices(self) -> None:
-        for grant, offer, product, observation, price in (
-            ("supporter", "supporter-6", "supporter6", "b", 600),
-            ("all-device", "all-device-66", "all-device66", "c", 6600),
-        ):
-            with self.subTest(grant=grant, historicalPrice=price):
-                draft = copy.deepcopy(self.draft)
-                draft["commercial"].update(
-                    grant=grant, offerId=offer, productId=f"com.superconnect.commercial.{product}.v1",
-                    priceObservationSha256=observation * 64, priceMinor=price,
-                )
-                self.assert_rejected(draft, "commercial-offer")
-
-    def test_periodic_consumable_and_custom_service_fields_fail_closed(self) -> None:
-        for field, value in (
-            ("billingPeriod", "month"),
-            ("renewalPeriod", "year"),
-            ("consumable", True),
-        ):
-            with self.subTest(field=field):
-                draft = copy.deepcopy(self.draft)
-                draft["commercial"][field] = value
-                self.assert_rejected(draft, "unknown-field")
-        custom = copy.deepcopy(self.draft)
-        custom["commercial"].update(
-            {"offerId": "custom-request-666", "grant": "custom", "priceMinor": 66600}
-        )
-        self.assert_rejected(custom, "commercial")
-
-    def test_grant_offer_price_and_product_id_cannot_be_relabelled(self) -> None:
-        mutations = (
-            ("priceMinor", 6800, "commercial-offer"),
-            ("offerId", "all-device-66", "commercial-offer"),
-            ("productId", "com.superconnect.commercial.all-device66.v1", "store-product-id"),
-            ("priceObservationSha256", "d" * 64, "store-price-observation"),
-            ("salesModel", "subscription", "commercial"),
-        )
-        for field, value, code in mutations:
-            with self.subTest(field=field):
-                draft = copy.deepcopy(self.draft)
-                draft["commercial"][field] = value
-                self.assert_rejected(draft, code)
-
-    def test_current_unverified_store_price_blocks_real_manifest_creation(self) -> None:
-        write_json(self.draft_path, self.draft)
-        with self.assertRaises(ReleaseManifestError) as raised:
-            create_manifest(self.draft_path, self.manifest_path)
-        self.assertEqual("store-price-unverified", raised.exception.code)
-
-    def test_verified_status_without_both_authority_digests_is_rejected(self) -> None:
-        authority = copy.deepcopy(self.authority)
-        product = next(
-            item for item in authority["plannedStoreProducts"]
-            if item["platform"] == "harmonyos"
-        )
-        product["supporterPriceObservationSha256"] = None
-        write_json(self.draft_path, self.draft)
-        with self.assertRaises(ReleaseManifestError) as raised:
-            create_manifest(self.draft_path, self.manifest_path, authority)
-        self.assertEqual("store-price-observation", raised.exception.code)
-
-    def test_storefront_platform_and_exact_product_authority_are_bound(self) -> None:
-        app_store = copy.deepcopy(self.draft)
-        app_store["commercial"].update(
-            {
-                "storefront": "app-store",
-                "platform": "ipados",
-                "productId": "com.superconnect.commercial.supporter6.v1",
-                "listingId": "superconnect-ipad-cn",
-            }
-        )
-        app_store["artifacts"][1] = self.artifact(
+    def test_second_receiver_rejected(self) -> None:
+        draft = copy.deepcopy(self.draft)
+        draft["artifacts"].append(self.artifact(
             "ipad-standard", "ipados", "com.superconnect.ipad", ["receiver"]
-        )
-        manifest = self.create(app_store)
-        self.assertEqual("app-store", manifest["commercial"]["storefront"])
-        self.manifest_path.unlink()
-        wrong = copy.deepcopy(app_store)
-        wrong["artifacts"][1] = self.artifact(
-            "android-standard", "android", "com.superconnect.receiver", ["receiver"]
-        )
-        self.assert_rejected(wrong, "storefront-platform")
+        ))
+        self.assert_rejected(draft, "storefront-platform")
 
     def test_artifact_hash_signature_receipt_and_core_abi_are_immutable(self) -> None:
         self.create()
         (self.artifacts / "harmony-standard.bin").write_bytes(b"tampered\n")
         with self.assertRaises(ReleaseManifestError) as raised:
-            load_and_validate_manifest(self.manifest_path, commercial_authority=self.authority)
+            load_and_validate_manifest(self.manifest_path)
         self.assertEqual("artifact-hash", raised.exception.code)
 
         self.create_after_reset()
         (self.inspections / "harmony-standard.json").write_bytes(b"tampered inspection\n")
         with self.assertRaises(ReleaseManifestError) as raised:
-            load_and_validate_manifest(self.manifest_path, commercial_authority=self.authority)
+            load_and_validate_manifest(self.manifest_path)
         self.assertEqual("inspection-receipt-hash", raised.exception.code)
 
         for mutation, code in (
@@ -313,7 +179,7 @@ class ReleaseManifestV3Tests(unittest.TestCase):
         self.create()
         original = self.manifest_path.read_bytes()
         with self.assertRaises(ReleaseManifestError) as raised:
-            create_manifest(self.draft_path, self.manifest_path, self.authority)
+            create_manifest(self.draft_path, self.manifest_path)
         self.assertEqual("output-exists", raised.exception.code)
         self.assertEqual(original, self.manifest_path.read_bytes())
 
@@ -321,12 +187,12 @@ class ReleaseManifestV3Tests(unittest.TestCase):
         first = self.create()
         rebound_draft = {
             key: first[key]
-            for key in ("release", "commercial", "compatibility", "artifacts")
+            for key in ("release", "compatibility", "artifacts")
         }
         rebound_path = self.root / "prebound-draft.json"
         rebound_output = self.root / "prebound-release-manifest-v3.json"
         write_json(rebound_path, rebound_draft)
-        second = create_manifest(rebound_path, rebound_output, self.authority)
+        second = create_manifest(rebound_path, rebound_output)
         self.assertEqual(first, second)
 
     def create_after_reset(self) -> dict:
@@ -345,14 +211,14 @@ class ReleaseManifestV3Tests(unittest.TestCase):
         draft_link = self.root / "draft-link.json"
         draft_link.symlink_to(self.draft_path)
         with self.assertRaises(ReleaseManifestError) as raised:
-            create_manifest(draft_link, self.manifest_path, self.authority)
+            create_manifest(draft_link, self.manifest_path)
         self.assertEqual("draft-symlink", raised.exception.code)
 
         self.create()
         manifest_link = self.root / "manifest-link.json"
         manifest_link.symlink_to(self.manifest_path)
         with self.assertRaises(ReleaseManifestError) as raised:
-            load_and_validate_manifest(manifest_link, commercial_authority=self.authority)
+            load_and_validate_manifest(manifest_link)
         self.assertEqual("manifest-symlink", raised.exception.code)
 
 

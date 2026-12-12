@@ -16,14 +16,16 @@ internal data class ReceiverDisplayChromeState(
 internal fun receiverDisplayChromeState(
     videoPresented: Boolean,
     mode: ReceiverDisplayMode,
+    controlAvailable: Boolean,
+    inputEnabled: Boolean,
 ): ReceiverDisplayChromeState {
     val fullscreen = videoPresented && mode == ReceiverDisplayMode.Fullscreen
     return ReceiverDisplayChromeState(
         idleActionsVisible = !videoPresented,
         previewVisible = videoPresented && !fullscreen,
         fullscreenExitVisible = fullscreen,
-        floatingControlsVisible = fullscreen,
-        inputCaptureEnabled = fullscreen,
+        floatingControlsVisible = fullscreen && controlAvailable,
+        inputCaptureEnabled = fullscreen && controlAvailable && inputEnabled,
         immersive = fullscreen,
     )
 }

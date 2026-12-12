@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Split gate-runner contract tests."""
 
+import tempfile
+
 from gate_runner_test_support import *  # noqa: F403
 
 class GateRunnerScopeEvidenceTests(GateRunnerFixture):  # noqa: F405
@@ -243,18 +245,28 @@ class EvidenceTrustBoundaryTests(unittest.TestCase):
             "raw-log-store": Path("raw.log"),
             "release-manifest-harmonyos": Path("release.json"),
         }
-        document = self.descriptor(
-            {"platforms": ["harmonyos"]}, "STORE", files
-        )
-        output = io.StringIO()
-        with (
-            mock.patch.object(EVIDENCE_VALIDATOR, "load_release", return_value={}),
-            mock.patch.object(EVIDENCE_VALIDATOR, "run_checked", return_value=0),
-            contextlib.redirect_stderr(output),
-        ):
-            code = EVIDENCE_VALIDATOR.validate_store(
-                document, files, "2" * 40, ["harmonyos"], Path("evidence")
-            )
+        with tempfile.TemporaryDirectory() as directory:
+            for action in ("acceptance", "install", "upgrade"):
+                receipt = Path(directory) / (action + ".json")
+                receipt.write_text(json.dumps({"action": action}), encoding="utf-8")
+                files[f"store-{action}-harmonyos"] = receipt
+            document = self.descriptor({"platforms": ["harmonyos"]}, "STORE", files)
+            output = io.StringIO()
+            with (
+                mock.patch.object(EVIDENCE_VALIDATOR, "load_release", return_value={}),
+                contextlib.redirect_stderr(output),
+            ):
+                for key in ("store-acceptance-harmonyos", "store-install-harmonyos",
+                            "store-upgrade-harmonyos"):
+                    incomplete = dict(files)
+                    del incomplete[key]
+                    with self.assertRaisesRegex(EVIDENCE_VALIDATOR.runner.GateContractError, "missing"):
+                        EVIDENCE_VALIDATOR.validate_store(
+                            document, incomplete, "2" * 40, ["harmonyos"], Path(directory)
+                        )
+                code = EVIDENCE_VALIDATOR.validate_store(
+                    document, files, "2" * 40, ["harmonyos"], Path(directory)
+                )
         self.assertEqual(75, code)
         self.assertIn("independent-review-missing", output.getvalue())
         self.assertIn("executionTrust=SELF_REPORTED", output.getvalue())

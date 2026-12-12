@@ -14,8 +14,7 @@ internal class StandardSourceInputControlPort(
         fail: (String, StandardSourceSessionFailure) -> Unit,
     ): Boolean {
         val policy = capability?.resolvedIntent()?.inputPolicy
-        if (policy != IntentV2InputPolicy.RemoteControl &&
-            policy != IntentV2InputPolicy.RequestControl) return false
+        if (policy != IntentV2InputPolicy.RemoteControl) return false
         val event = InputCodec.decode(source) ?: run {
             fail("malformed source INPUT", StandardSourceSessionFailure.ProtocolIncompatible)
             return false

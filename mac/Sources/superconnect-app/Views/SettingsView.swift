@@ -2,14 +2,12 @@ import SwiftUI
 import SuperconnectDesignSystem
 
 /// Product settings are a navigation destination, not a second runtime owner. The view only
-/// projects existing permission, account, pairing and build facts and calls the existing owners.
+/// projects existing permission, pairing and build facts and calls the existing owners.
 struct SettingsView: View {
     @ObservedObject var vm: AppViewModel
-    @ObservedObject var commercialAccess: CommercialAccessViewModel
     @State private var helpExpanded = false
     @State private var confirmScreenReset = false
     @State private var confirmAccessibilityReset = false
-    @State private var showingAccountSettings = false
 
     private var version: String {
         let info = Bundle.main.infoDictionary ?? [:]
@@ -22,7 +20,7 @@ struct SettingsView: View {
         #if SC_INTERNAL_ROOT_TEST_ACCESS
         return "private · internal-root"
         #else
-        return "stable · Standard"
+        return "开源版"
         #endif
     }
 
@@ -31,7 +29,6 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 permissionsCard
-                accountCard
                 aboutCard
             }
             .frame(maxWidth: 820, alignment: .topLeading)
@@ -40,9 +37,6 @@ struct SettingsView: View {
         }
         .background(SuperconnectTheme.canvas)
         .groupBoxStyle(SuperconnectCardStyle())
-        .sheet(isPresented: $showingAccountSettings) {
-            AccountSettingsView(vm: commercialAccess)
-        }
         .confirmationDialog(
             "重置屏幕录制权限？",
             isPresented: $confirmScreenReset,
@@ -73,7 +67,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 6) {
             Label("设置", systemImage: "gearshape")
                 .font(.title2.weight(.semibold))
-            Text("账号、权限、配对与版本信息分开管理；设置页面不会启动投屏或接收监听。")
+            Text("在这里检查权限和版本。打开设置不会启动投屏。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
@@ -112,30 +106,6 @@ struct SettingsView: View {
                     }
                     .padding(.top, 6)
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(8)
-        }
-    }
-
-    @ViewBuilder
-    private var accountCard: some View {
-        GroupBox("账号与授权") {
-            VStack(alignment: .leading, spacing: 8) {
-                #if SC_INTERNAL_ROOT_TEST_ACCESS
-                Label("内部测试访问", systemImage: "wrench.and.screwdriver")
-                    .foregroundStyle(SuperconnectTheme.accent)
-                Text("此 root 包使用隔离的内部测试投影，不是购买、许可证或 Standard 账号。购买、删除账号和付款入口已隐藏。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                #else
-                Text(vm.commercialAccessAuthorized ? "当前授权：\(vm.commercialGrantLabel)" : "尚未激活")
-                if commercialAccess.canDeleteAccount || commercialAccess.isRuntimeMode {
-                    Button("打开账户设置") { showingAccountSettings = true }
-                        .controlSize(.small)
-                }
-                #endif
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(8)

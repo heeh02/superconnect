@@ -601,7 +601,6 @@ WindowsSourceRuntimeConfig make_config(
     config.videoConfig = SourceVideoConfig{width, height, kFrameRate, 1};
     config.authenticator = authenticator;
     // This test-only authority is constructed only after the complete explicit CLI is present.
-    config.allDeviceAuthorized = [] { return true; };
     config.callbacks.onState = [&observer](WindowsSourceRuntimeState state) {
         observer.on_state(state);
     };

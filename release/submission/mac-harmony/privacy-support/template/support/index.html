@@ -3,77 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Superconnect 支持与故障排查</title>
+  <meta name="theme-color" content="#F7F4EF">
+  <title>Superconnect 安装与连接帮助</title>
   <link rel="canonical" href="__SC_PUBLIC_BASE_URL__support/">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/site-v4.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">跳到正文</a>
   <header>
-    <h1>Superconnect 支持与故障排查</h1>
-    <p class="summary">低延迟高清投屏 · 电脑、手机、平板持续加入</p>
-    <nav><a href="../index.html">产品与价格</a> · <a href="../terms/">条款</a> · <a href="../refunds/">退款</a> · <a href="../privacy/">隐私政策</a></nav>
+    <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"></span>Superconnect</a>
+    <nav aria-label="页面导航"><a href="../index.html">首页</a><a href="../privacy/">隐私</a><a href="../terms/">使用说明</a></nav>
   </header>
-  <main>
-    <p class="notice">Superconnect Standard 没有免费投屏档，也不收月费或年费。¥28 支持档和 ¥68 全设备互联档均为一次购买；¥666 是单独的需求评估服务，不是软件功能。</p>
-    <p>恢复购买时会由原购买渠道重新确认订单。仅重装应用或修改本地设置不会自动恢复使用权限。</p>
-
-    <h2>下载与平台状态</h2>
-    <p>v0.2.2 免费开源兼容预览已发布：<a href="https://downloads.geminihe.org/Superconnect-FOSS-Preview-v0.2.2-arm64.apk">下载 Android arm64 APK</a>（<a href="https://github.com/heeh02/superconnect/releases/download/v0.2.2/Superconnect-FOSS-Preview-v0.2.2-arm64.apk">备用下载</a>）；Mac 可下载<a href="https://downloads.geminihe.org/Superconnect-FOSS-Preview-v0.2.2-macOS-arm64-EXPERIMENTAL.dmg">Apple 芯片版</a>或<a href="https://downloads.geminihe.org/Superconnect-FOSS-Preview-v0.2.2-macOS-x86_64-EXPERIMENTAL.dmg">Intel 版</a>。付费 Standard 的正式下载与购买尚未开放。</p>
-    <p><strong>Mac 实验版安装提醒：</strong>Apple 芯片和 Intel 包均使用 Apple Development 开发签名，没有 Developer ID 签名或苹果公证。Gatekeeper 在我们的测试中拒绝了这些包，因此部分用户可能无法打开。如你了解风险并选择试用，只使用 macOS 自身提供的手动批准方式，不要关闭 Gatekeeper。这些实验包不是正式安装版；旧版签名、屏幕录制授权、配对数据和升级不能自动沿用。</p>
-    <p>长期目标是让设备间自由投屏；这次只提供 Mac → Android 的免费预览。鸿蒙平板需在卓易通中运行 Android APK，不属于原生 HarmonyOS 应用。最终裁剪包尚未完成实机验收：这份 Mac DMG 与已发布 Android APK 的真实投屏互通仍待验证。</p>
+  <main id="main">
+    <h1>安装与连接帮助</h1>
+    <p class="notice">所有功能免费，无需注册。首次连接请在接收端核对配对请求。</p>
+    <h2>选择预览包</h2>
+    <p>请查看 <a href="https://github.com/heeh02/superconnect/releases/tag/v0.3.0-preview.1">v0.3.0-preview.1 发布说明与文件</a>。Windows x64 预览包未签名，Android arm64 APK 使用 Debug 签名。两个预览包之间的投屏仍待真机验证。</p>
     <ul>
-      <li><strong>macOS：</strong>提供 v0.2.2 Apple 芯片与 Intel 开发签名实验包；原生 Intel 真机投屏尚未测试，旧 v0.2.0 Mac 应用不兼容此 APK。</li>
-      <li><strong>Android：</strong>仅 arm64、Android 7 或更新系统的接收端预览 APK；没有反向投屏。</li>
-      <li><strong>HarmonyOS 原生应用：</strong>本次没有原生 HAP，也未在 AppGallery 发布。</li>
-      <li><strong>卓易通 Android 兼容：</strong>可尝试安装同一 APK；兼容环境的表现仍待实机验证。</li>
-      <li><strong>Windows：</strong>排在首发之后；内部连接检查不代表已有可下载版本。</li>
-      <li><strong>iPadOS：</strong>属于后续计划，不在当前首发与 ¥28 / ¥68 的四平台范围内。</li>
+      <li>核对来源和文件校验值。如果 Windows 拦截了程序，请保留系统保护，不要运行来源不明的文件。</li>
+      <li>Android 需要 arm64-v8a 设备。不同签名的应用可能无法覆盖安装，卸载旧版可能丢失配对数据。更新前请先确认安装包和签名。</li>
+      <li><a href="https://github.com/heeh02/superconnect/releases/tag/v0.2.2">历史版本 v0.2.2</a> 包含实验性 Mac 发送端和 Android 接收端。Mac 包使用 Apple Development 开发签名，未经公证，可能无法打开。请不要关闭 Gatekeeper。</li>
     </ul>
-
-    <h2>安装与更新提醒</h2>
-    <p>Mac 需要 macOS 14 或更新版本。选择 Apple 芯片或 Intel 对应的 DMG，打开后将 Superconnect FOSS Preview 拖入 Applications（应用程序）。下载遇到问题时可用 <a href="https://github.com/heeh02/superconnect/releases/download/v0.2.2/Superconnect-FOSS-Preview-v0.2.2-macOS-arm64-EXPERIMENTAL.dmg">Apple 芯片备用下载</a>或 <a href="https://github.com/heeh02/superconnect/releases/download/v0.2.2/Superconnect-FOSS-Preview-v0.2.2-macOS-x86_64-EXPERIMENTAL.dmg">Intel 备用下载</a>。</p>
-    <p>两端请使用同一 Wi-Fi。先在卓易通中打开接收端，再在 Mac 中添加平板显示的地址；默认端口为 18888，首次配对需要你确认。插上调试线不代表画面通过 USB 传输。</p>
-    <p>APK 使用 Android Debug 签名，与 v0.2.1 证书相同，可更新该预览安装；没有应用内自动更新。未来更换签名时可能无法直接覆盖升级，卸载可能清除本应用内的配对数据。此前 v0.2.1 仅观察到同 Wi-Fi 下的观看投屏；v0.2.2 最终包的手写笔、双指手势、手掌防误触、25 / 50 / 80 Mbps 画质与长时间运行尚未进行实机复测，没有有线媒体链路通过结论或实测延迟承诺。</p>
-
-    <h2>购买与恢复</h2>
-    <ul>
-      <li>¥28 电脑投屏档计划包含 macOS → HarmonyOS、macOS → Android、Windows → HarmonyOS、Windows → Android。</li>
-      <li>¥68 四平台互联档计划包含 macOS、Windows、Android、HarmonyOS 这四个平台之间的双向投屏，并包含电脑投屏档。</li>
-      <li>免费预览无需付款、邮箱登录或商业授权。Standard 两档尚未开放；未来在当前平台购买一次即完成该商品交易，没有周期扣款。</li>
-      <li>购买后仍锁定时，保持联网并使用原商店账号执行恢复购买。</li>
-      <li>退款、撤销或授权过期会在下一次联网确认时收回对应使用权限。</li>
-      <li>首发只会开放已经完成正式安装与设备测试的实际方向；同系统设备互投需要单独测试。</li>
-    </ul>
-
     <h2>连接前检查</h2>
     <ol>
-      <li>本次免费预览的 Mac 与 Android 接收端使用同一 Wi-Fi；正式版其它连接方式会在对应版本说明中公布。</li>
-      <li>免费预览在 Mac 端授予屏幕录制权限，在接收端按系统提示授予本地网络权限；需要可选输入回传时，再经 Mac 应用同意并授予辅助功能。Standard 开放后另按购买与授权说明操作。</li>
-      <li>首次连接只在确认设备名称和配对提示后批准；未知设备应拒绝并移除。</li>
-      <li>Wi-Fi 发现失败时可使用手动地址；公司或校园网络可能限制附近设备发现。</li>
+      <li>在同一受信任的网络中打开两端应用。确认接收端准备就绪，记下它的局域网地址。</li>
+      <li>在发送端输入接收设备地址。Windows 接收端的默认 TCP 端口为 8888。确认本地网络权限允许连接。</li>
+      <li>在发送端选择要分享的显示器或画面。系统要求屏幕录制权限时，核对范围后再同意。</li>
+      <li>在接收端核对设备名称，仅同意自己发起的配对。请先用不含私人内容的画面试投。</li>
     </ol>
-
     <h2>常见问题</h2>
-    <ul>
-      <li><strong>黑屏或没有画面：</strong>停止投屏后重新选择屏幕，并确认接收端仍在前台。</li>
-      <li><strong>延迟突然升高：</strong>检查 VPN、热点限速与两端 Wi-Fi 状态，并尽量靠近路由器；本次没有已验证的有线投屏模式。</li>
-      <li><strong>无法重新连接：</strong>双方移除旧配对后重新批准；不要复制或分享配对与授权信息。</li>
-      <li><strong>某个方向不可选：</strong>该设备组合仍在开发或上线测试中，或当前系统暂不支持。</li>
-    </ul>
-
-    <h2>¥666 需求评估</h2>
-    <p>一次需求评估不保证实现、工期或商店审核结果。违法、侵犯隐私、削弱安全、违反商店政策或平台无法实现的需求会被拒绝；购买前必须阅读独立服务条款和退款/取消规则。</p>
-
-    <h2>删除本地配对数据与商业账号</h2>
-    <p>移除单个设备只会解除该设备的配对。删除账号请在应用内“账户设置”选择“删除账号与授权数据”，或在官网账号删除页面使用邮箱验证码发起。删除完成后，应用会清除本机登录、授权和未完成付款记录，并停止投屏。</p>
-    <p>账号删除不会自动退款，也不会删除付款渠道依法必须保留的记录；恢复购买需要重新验单并重新绑定设备。为确保系统安全存储被清理，请优先使用应用内入口。</p>
-
+    <details><summary>找不到设备或无法重新连接<span class="expand-icon" aria-hidden="true">＋</span></summary>
+      <div class="details-copy"><p>先停止旧会话，再检查对端的 IP 地址是否变化。访客网络可能隔离设备。请确认防火墙允许应用使用专用网络，保留其他防护设置。若配对超时，请两端准备好后重新发起。</p></div></details>
+    <details><summary>黑屏或没有画面<span class="expand-icon" aria-hidden="true">＋</span></summary>
+      <div class="details-copy"><p>确认显示器已打开、会话已解锁，应用具备所需屏幕录制权限。尝试分享普通桌面或笔记窗口。切换显示器、分辨率或旋转方向后，请停止并重新开始投屏。</p></div></details>
+    <details><summary>如何退出全屏或停止远程控制？<span class="expand-icon" aria-hidden="true">＋</span></summary>
+      <div class="details-copy"><p>Windows 镜像窗口中，按 Esc 退出全屏。按右 Alt 释放输入。手机控制仅在对端支持并明确同意、画面已显示且窗口获得焦点后可用，按 F8 开关。</p></div></details>
+    <details><summary>怎样删除本地配对数据？<span class="expand-icon" aria-hidden="true">＋</span></summary>
+      <div class="details-copy"><p>停止投屏，再使用两端可用的移除设备或清除配对选项。若版本没有此入口，请联系支持确认对应平台的操作。只处理一端可能使下一次连接失败。</p></div></details>
     <h2>提交诊断</h2>
-    <p>请只提供版本、系统、设备型号、连接方式、错误时间和已经隐藏隐私信息的日志。不要发送配对信息、商店密码、完整交易信息、设备序列号或未经同意的屏幕内容。</p>
-
+    <p>请附上两端系统、应用版本、发送方向和复现步骤。如需日志，请先去掉 IP 地址、设备标识及私人内容。</p>
     <h2>联系支持</h2>
-    <p>请发送邮件至 <!--email_off--><a href="mailto:__SC_SUPPORT_EMAIL__">__SC_SUPPORT_EMAIL__</a><!--/email_off-->。当前处于上线准备期，正式购买开放前会在本页公布支持响应时间。</p>
+    <p>如需帮助，请发邮件至 <!--email_off--><a href="mailto:__SC_SUPPORT_EMAIL__">__SC_SUPPORT_EMAIL__</a><!--/email_off-->。请勿发送配对密钥、证件、私人画面或未脱敏日志。</p>
   </main>
   <footer>本页面无需登录即可阅读，不设置 Cookie 或跟踪脚本。</footer>
 </body>

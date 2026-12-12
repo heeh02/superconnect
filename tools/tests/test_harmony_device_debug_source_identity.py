@@ -56,8 +56,7 @@ class HarmonyDeviceDebugSourceIdentityTests(unittest.TestCase):
             "sc_harmony_secure_connection_active_marker_v1",
             DEBUG_REQUIRED_NATIVE_SYMBOLS,
         )
-        self.assertEqual(len(REQUIRED_NATIVE_SYMBOLS) + 1, len(DEBUG_REQUIRED_NATIVE_SYMBOLS))
-        self.assertIn("sc_commercial_grant_verify_v1", DEBUG_REQUIRED_NATIVE_SYMBOLS)
+        self.assertEqual(len(REQUIRED_NATIVE_SYMBOLS), len(DEBUG_REQUIRED_NATIVE_SYMBOLS))
 
     def test_module_requires_each_source_owner_and_capture_entry(self) -> None:
         common = (

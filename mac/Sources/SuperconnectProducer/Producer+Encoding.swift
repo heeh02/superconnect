@@ -47,7 +47,7 @@ extension Producer {
                         Self.record(au.encodeCompletedNs &- au.encodeStartedNs,
                                     in: &self.encodeSamplesNs, limit: self.maxMetricSamples)
                         // Clear the forced-keyframe latch ONLY when an IDR is actually emitted — a frame
-                        // that VideoToolbox drops/errors must not swallow a Supporter UDP loss-recovery request.
+                        // that VideoToolbox drops/errors must not swallow a UDP loss-recovery request.
                         // encodeQueue keeps this serialized with submit(). Mirrors the tablet reassembler.
                         if au.isKeyframe { self.forceNextKeyframe = false }
                         self.onEncoded?(au)

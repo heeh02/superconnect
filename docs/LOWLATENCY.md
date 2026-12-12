@@ -2,7 +2,7 @@
 
 The product target is responsive, clear casting. This document describes the current Mac/Harmony
 optional UDP path and measurement requirements, not a measured latency guarantee for every system.
-One Standard product serves ¥28/¥68 authorization; transport policy never uses a price or Store tier.
+Transport and codec selection depend on device support and the negotiated session.
 
 ## Current path
 

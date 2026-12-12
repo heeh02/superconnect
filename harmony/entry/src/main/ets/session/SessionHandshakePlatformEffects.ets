@@ -4,7 +4,7 @@ import { AuthCrypto } from '../services/wireless/AuthCrypto';
 import type { EphemeralKeyPair } from '../services/wireless/AuthCrypto';
 import {
   CoreSessionCredentialState, CoreSessionEffectKind, CoreSessionEventKind,
-  CoreSessionFatalReason, CoreSessionOrigin, CoreSessionSide,
+  CoreSessionFatalReason, CoreSessionSide,
 } from './CoreSessionContract';
 import type { CoreSessionEffect, CoreSessionEvent } from './CoreSessionContract';
 import { finalAckSubmittedEvent } from './FinalAckWriteCompletion';
@@ -20,11 +20,8 @@ import { SourceSessionHandshakeEffects } from './SourceSessionHandshakeEffects';
 
 export interface SessionHandshakeEffectHost {
   side: CoreSessionSide;
-  origin: () => CoreSessionOrigin;
   ownerId: () => number;
   peerId: () => string;
-  /** Rust's identity fact, including the legacy trusted-local fallback. */
-  corePeerId: () => string;
   deviceName: () => string;
   clientLocalhost: () => boolean;
   isActive: () => boolean;
@@ -141,8 +138,7 @@ export class SessionHandshakePlatformEffects {
           this.host.callbacks.submitFinalHelloAck(effect.generation, effect.operation),
           this.host.isActive) };
       case CoreSessionEffectKind.CommitCapabilities:
-        if (this.host.origin() === CoreSessionOrigin.MutualAuthenticationRequired &&
-            !this.host.runtime().snapshot().recordsActive) {
+        if (!this.host.runtime().snapshot().recordsActive) {
           throw new Error('Rust released capabilities without active authenticated records');
         }
         if (this.host.side === CoreSessionSide.Responder) {
@@ -155,7 +151,7 @@ export class SessionHandshakePlatformEffects {
           peerVersion: this.host.hello()?.capabilityNegotiationVersion,
           peerIntentVersion: this.host.hello()?.capabilityIntentNegotiationVersion,
           projectionMode: this.host.hello()?.projectionMode, sessionLocalRole: effect.mediaRole,
-          sessionIdentityMatches: effect.identity === this.host.corePeerId() }); return {};
+          sessionIdentityMatches: effect.identity === this.host.peerId() }); return {};
       case CoreSessionEffectKind.NotifyReady:
         this.host.artifacts.close();
         this.host.ready();

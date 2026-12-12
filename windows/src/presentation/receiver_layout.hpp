@@ -42,7 +42,8 @@ enum class ReceiverWindowCommand { none, enterFullscreen, leaveFullscreen, close
 
 class ReceiverWindowModel final {
 public:
-    [[nodiscard]] ReceiverWindowCommand press_f11(ReceiverInputState input) noexcept;
+    [[nodiscard]] ReceiverWindowCommand press_f11(
+        ReceiverInputState input, bool inputReturnSupported = true) noexcept;
     [[nodiscard]] ReceiverWindowCommand press_escape() noexcept;
     [[nodiscard]] ReceiverWindowCommand activate_exit_affordance() noexcept;
     void update_exit_affordance(int x, int y, int width, int height) noexcept;

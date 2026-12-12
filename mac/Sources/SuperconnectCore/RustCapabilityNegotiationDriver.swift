@@ -5,6 +5,7 @@ struct RustCapabilityBinding: Equatable {
     let peerRole: MediaRole
     let projection: ProjectionMode
     let negotiated: Bool
+    let inputPolicy: CollaborationInputPolicy?
 }
 
 /// Active initiator adapter. It owns sequencing only: both negotiation paths execute in Rust and
@@ -263,7 +264,8 @@ private extension RustCapabilityNegotiationDriver {
             localRole: local,
             peerRole: peer,
             projection: projection(value.projection),
-            negotiated: value.negotiated
+            negotiated: value.negotiated,
+            inputPolicy: nil
         )
     }
 
@@ -282,7 +284,8 @@ private extension RustCapabilityNegotiationDriver {
             localRole: local,
             peerRole: peer,
             projection: projection,
-            negotiated: value.negotiated
+            negotiated: value.negotiated,
+            inputPolicy: value.localIntent.inputPolicy
         )
     }
 

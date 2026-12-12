@@ -3,17 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Mapping, Optional, Tuple
+from typing import Any, Mapping, Tuple
 
 from release_manifest import _release, hash_artifact, load_json, reject
-from release_manifest_v3 import (
-    _artifact_path,
-    _authority,
-    _commercial,
-    _compatibility,
-    _validate_product_id,
-)
-from release_manifest_v3_artifacts import artifact as validate_artifact
+from release_manifest_v3 import _artifact_path, _compatibility
+from release_manifest_v3_artifacts import STOREFRONT_PLATFORMS, artifact as validate_artifact
 
 
 def load_mac_base(
@@ -21,21 +15,17 @@ def load_mac_base(
     *,
     storefront: str,
     platform: str,
-    commercial_authority: Optional[Mapping[str, Any]],
 ) -> Tuple[dict[str, Any], Mapping[str, Any]]:
     if path.is_symlink():
         reject("base-symlink", "$", "release base cannot be a symlink")
     document = load_json(path, missing_code="base-draft-missing")
     if not isinstance(document, dict) or set(document) != {
-        "release", "commercial", "compatibility", "artifacts"
+        "release", "compatibility", "artifacts"
     }:
         reject("base-draft", "$", "expected exact Mac v3 release base")
-    authority = _authority(commercial_authority)
     release = _release(document["release"])
-    commercial = _commercial(document["commercial"], authority)
-    _validate_product_id(commercial, authority)
-    if commercial["storefront"] != storefront or commercial["platform"] != platform:
-        reject("base-commercial", "$.commercial", "Store platform differs from binder")
+    if platform not in STOREFRONT_PLATFORMS.get(storefront, set()):
+        reject("storefront-platform", "$.artifacts", "platform differs from binder")
     compatibility = _compatibility(document["compatibility"])
     if not isinstance(document["artifacts"], list) or len(document["artifacts"]) != 1:
         reject("base-draft", "$.artifacts", "expected one Mac v3 companion")
@@ -58,7 +48,6 @@ def load_mac_base(
         reject("base-draft", "$.artifacts[0]", "Mac artifact or inspection receipt changed")
     return {
         "release": release,
-        "commercial": commercial,
         "compatibility": compatibility,
         "artifacts": [mac],
-    }, authority
+    }, mac

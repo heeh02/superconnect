@@ -82,7 +82,6 @@ typeset -a common_dex=(
   nativeEncodeVideoMeta nativeDecodeVideoMeta AuthNative nativeValidatePeerId nativeCreateProof
   nativeVerifyProof nativePublicFromPrivate nativeDerivePairKey nativeSealPairSecret
   nativeOpenPairSecret AdmissionNative SessionNative SessionReducer CapabilityNative
-  CommercialAccessGate CommercialVerifiedGrant
   nativeSecureAbiVersion nativeObserveRecordVersion nativeRecordMaterialPrepared
   nativeRecordsActivated nativeDrainEffects nativeSealFrame nativePush SecureRecordMaterialOwner
   SecureInboundFrame
@@ -132,11 +131,10 @@ for token in 'Lcom/superconnect/receiver/ControlEnvelopeNative;' nativeDecode na
     print -u2 -- "android_standard_missing_dex_contract: $token"; exit 1
   }
 done
-# The commercial verifier method is shorter than nativeVerifyProof. On real DEX, bind the method to
-# its exact class through SDK dexdump structure; plain strings or debug metadata are not authority.
-commercial_descriptor='Lcom/superconnect/receiver/CommercialGrantNative;'
+# Bind the pairing verifier to its exact owner. String literals and debug metadata are insufficient.
+auth_descriptor='Lcom/superconnect/protocol/AuthNative;'
 if [[ "${SC_ANDROID_NATIVE_FIXTURE:-0}" == 1 ]]; then
-  for token in "$commercial_descriptor" nativeVerify; do
+  for token in "$auth_descriptor" nativeVerifyProof; do
     grep -Fxq -- "$token" "$DEX" || {
       print -u2 -- "android_standard_missing_dex_contract: $token"; exit 1
     }
@@ -148,11 +146,16 @@ else
     print -u2 -- 'android_standard_missing_dexdump'; exit 1
   }
   python3 "$ROOT/tools/android_dex_inspection.py" require-class-method \
-    "$APK" "$dexdump" "$commercial_descriptor" nativeVerify || {
-      print -u2 -- 'android_standard_missing_dex_contract: commercial-native-owner'; exit 1
+    "$APK" "$dexdump" "$auth_descriptor" nativeVerifyProof || {
+      print -u2 -- 'android_standard_missing_dex_contract: auth-native-owner'; exit 1
     }
 fi
-for retired in sc_android_free_composition_v1 sc_android_vip_composition_v1 \
+# Both DEX and native checks reject packaging an obsolete billing runtime.
+for symbol in sc_commercial_ Java_com_superconnect_receiver_Commercial; do
+  forbid_text "$NATIVE" "$symbol" android_standard_contains_billing_symbol
+done
+for retired in 'Lcom/huawei/hms/' 'Lcom/superconnect/receiver/Commercial' \
+  'Lcom/superconnect/receiver/AndroidCommercial' sc_android_free_composition_v1 sc_android_vip_composition_v1 \
   SessionAdmissionCompatibilityOracle WireCompatibilityOracle AuthCompatibilityOracle \
   ListenerLifecycleCompatibilityOracle CapabilityIntentV2Shadow SuperconnectCoreShadow \
   CapabilityIntentV2WireCodec CapabilityIntentV2FlatObjectParser CapabilityIntentV2Scalar \
@@ -167,7 +170,6 @@ fi
 
 typeset -a common_native=(
   sc_android_core_abi_observe_fd_v1 sc_android_wire_active_marker_v1
-  sc_commercial_grant_verify_v1
   sc_core_abi_version_v1 sc_core_abi_identity_v1 sc_frame_encode_v1 sc_frame_decoder_new_v1
   sc_frame_decoder_push_v1 sc_input_encode_v1 sc_input_decode_v1 sc_input_sequenced_encode_v1
   sc_input_sequenced_decode_v1 sc_video_meta_encode_v1 sc_video_meta_decode_v1
@@ -204,7 +206,6 @@ typeset -a common_native=(
   sc_input_ownership_new_v1 sc_input_ownership_apply_v1 sc_input_ownership_snapshot_v1
   sc_input_ownership_free_v1 sc_input_reset_wire_encode_v1 sc_input_reset_wire_decode_v1
   Java_com_superconnect_receiver_AdmissionNative_nativeNew
-  Java_com_superconnect_receiver_CommercialGrantNative_nativeVerify
   Java_com_superconnect_receiver_SessionNative_nativeNew
   Java_com_superconnect_receiver_SessionNative_nativeSecureAbiVersion
   Java_com_superconnect_receiver_SessionNative_nativeObserveRecordVersion
@@ -305,6 +306,9 @@ if [[ -n "${SC_ANDROID_AAPT2:-}" ]]; then
     --expected "$CHECK_TMP/expected.xml" --packagename "$CHECK_TMP/package.txt" \
     --xmltree "$CHECK_TMP/manifest.txt" --permissions "$CHECK_TMP/permissions.txt" \
     --dexdump "$CHECK_TMP/dexdump.txt"
+  if grep -Eq 'com[.]superconnect[.]purchase_channel|android.intent.category.BROWSABLE|com[.]huawei[.]hms' "$CHECK_TMP/manifest.txt"; then
+    print -u2 -- 'android_standard_obsolete_manifest_route'; exit 1
+  fi
   [[ "$($SC_ANDROID_AAPT2 dump packagename "$APK")" == com.superconnect.receiver ]] || {
     print -u2 -- 'android_standard_wrong_package'; exit 1
   }
@@ -319,8 +323,6 @@ if [[ -n "${SC_ANDROID_AAPT2:-}" ]]; then
       print -u2 -- "android_standard_manifest_missing_source_runtime: $manifest_value"; exit 1
     }
   done
-  grep -Eq 'foregroundServiceType\([^)]*\)=0x00000020([[:space:]]|$)' \
-    "$CHECK_TMP/manifest.txt" || { print -u2 -- 'android_standard_manifest_missing_projection_type'; exit 1; }
 fi
 
 print -- 'ok: Android Standard APK contains one Rust-backed receiver/source composition'

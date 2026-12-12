@@ -5,22 +5,6 @@ private fun expectFailure(block: () -> Unit) {
 }
 
 fun main() {
-    val lockedAccess = StandardCommercialRuntimeAccess(
-        castingAuthorized = false, sourceAuthorized = false,
-    )
-    check(!lockedAccess.receiverRuntimeAllowed)
-    check(!lockedAccess.sourceWorkspaceAllowed && !lockedAccess.sourceCaptureAllowed)
-    val supporterAccess = StandardCommercialRuntimeAccess(
-        castingAuthorized = true, sourceAuthorized = false,
-    )
-    check(supporterAccess.receiverRuntimeAllowed)
-    check(!supporterAccess.sourceWorkspaceAllowed && !supporterAccess.sourceCaptureAllowed)
-    val allDeviceAccess = StandardCommercialRuntimeAccess(
-        castingAuthorized = true, sourceAuthorized = true,
-    )
-    check(allDeviceAccess.receiverRuntimeAllowed)
-    check(allDeviceAccess.sourceWorkspaceAllowed && allDeviceAccess.sourceCaptureAllowed)
-
     val initial = StandardSourceWorkspaceState.initial(ProductPolicy.sourceWorkspaceProfileV2)
     check(initial.workspace == StandardWorkspace.Home)
     check(initial.screenSource == StandardScreenSourceState.PermissionNotRequested)
@@ -59,9 +43,10 @@ fun main() {
         StandardWorkspace.Source, StandardWorkspace.Receiver, sourceSessionActive = true))
     check(!standardWorkspaceNeedsStopConfirmation(
         StandardWorkspace.Source, StandardWorkspace.Receiver, sourceSessionActive = false))
-    check(standardBackDestination(StandardWorkspace.Source, sourceSessionActive = true) ==
+    check(standardBackDestination(StandardWorkspace.Source) ==
         StandardWorkspace.Home)
-    check(standardBackDestination(StandardWorkspace.Home, sourceSessionActive = true) == null)
+    check(standardBackDestination(StandardWorkspace.Receiver) == StandardWorkspace.Home)
+    check(standardBackDestination(StandardWorkspace.Home) == null)
 
     check(standardSourceFailurePresentation(
         StandardSourceSessionFailure.AuthenticationRejected, "peer detail")?.primaryAction ==

@@ -125,6 +125,7 @@ extension Session {
             return
         }
         if envelope.kind == SC_CONTROL_KIND_TEXT_V1 {
+            guard allowsRemoteInput else { return }
             guard let text = PortableControlEnvelopeCodec.decodeText(payload) else {
                 rustSession?.transportFailed("invalid text control")
                 return

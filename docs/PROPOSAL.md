@@ -1,8 +1,9 @@
 # Superconnect interface decisions
 
-The public tree contains the current Superconnect implementation under the MIT license.
-The commercial service, native binaries, trusted device credentials and published builds
-have separate distribution and verification requirements. See [source scope](SOURCE.md).
+As of 2026-12-12, Superconnect is free and open source under the MIT license. The default
+app exposes all implemented capabilities subject to device support, explicit consent and
+authenticated peer negotiation. Existing public builds have their own signatures and scope.
+See [source scope](SOURCE.md) and [release requirements](RELEASING.md).
 
 ## Shared TCP transport
 
@@ -20,8 +21,8 @@ buffer wiping. Enable TCP_NODELAY on connected and accepted streams, explicitly 
 blocking state, and measure the result. No new application wire or cryptographic protocol is needed.
 
 Private development compositions must have honest Windows/Linux identities, distinct data/key
-namespaces and a view-only mirror profile. Preserve Standard licensing and the Mac-peer G1 product;
-do not pretend a Linux peer is a Mac or issue a fake paid grant. Loopback is not trusted-local:
+namespaces and a view-only mirror profile. Keep the Mac-peer test product isolated.
+A loopback address or forwarded USB socket is not proof of peer identity. All TCP routes
 retain normal pairing/consent and SC-AUTH/SC-RECORD. The two receivers need distinct explicit ports
 on the mirrored localhost route; platform endpoint entry must preserve existing default ports.
 
@@ -93,131 +94,17 @@ alone does not require Mac Accessibility. Preserve stable installation/signing i
 Standard permissions are separate. No impersonation, TCC database edits, routine consent reset or
 mapping every capture failure to permission denied.
 
-#### G2-S1 approved Harmony Store runtime extension
+### Distribution and identity
 
-Decision 2026-09-13: **APPROVED_FOR_IMPLEMENTATION**, not deployed, registered or release-qualified.
-G2's commercial owner and Harmony platform owner jointly established that the legacy Store route and the
-selected CommercialPlatform Runtime are incompatible. Approve an explicitly versioned/negotiated
-Store extension in that existing commercial Runtime/SDK and a Huawei authoritative provider;
-do not revive the retired service, substitute an origin or add a casting Core/wire API.
+Windows x64 and Android arm64 are the initial public preview targets. Desktop and mobile
+builds retain their distinct platform and package identities. Do not distribute test-only
+root or internal interoperability compositions. Preview files must state their signature
+status and supported architecture.
 
-Decision input: `529d87d5`, `release/submission/mac-harmony/harmony/runtime-store-interface-proposal.md`,
-SHA-256 `3084f992254a7f9d9eaa9cb4880442c2ed90f3a9f70807ff1bb85644c4416df5`.
-The controller reviewed the complete joint proposal and current architectural boundaries, not a
-fresh audit of every implementation. Source evidence is owner-reviewed; real provider/device
-evidence remains outstanding.
-
-- Commercial owner owns negotiation, SDK action/result types, stable opaque account binding,
-  purchase context, provider verification/notifications and existing durable ledger/license flow.
-  Use a fresh negotiated contract revision/capability; current Direct v1 and separately gated v2
-  keep their meaning. Unknown/unsupported Store capability must not fall back to Direct checkout.
-  Freeze the concrete schema/SDK version and one canonical purchase/restore example in the existing
-  commercial authority before the Harmony owner consumes it; this mechanical version/DTO selection does not need
-  another controller ACK when it remains inside this decision.
-- Approve distinct identifiers: application `superconnect`, target `superconnect.harmonyos.appgallery`,
-  bundle `com.superconnect.pad`, audience `com.superconnect.harmony`. Production origin/issuer is
-  `https://commercial.geminihe.org`; these names are design reservations, not real AGC app IDs,
-  product registration, deployed config or keys. Preserve isolated Sandbox trust/environment.
-- Separate stable opaque `applicationUserName` from short-lived `developerPayload` context. Bind
-  fresh purchases to authenticated account/application/target/environment; preserve original
-  `jwsPurchaseOrder` and explicitly map native `purchaseOrderId` to the provider's `orderId`.
-  Native SDK and authoritative server definitions determine exact encoding/size/API requirements;
-  verify the selected HarmonyOS IAPKit version, not Android HMS or subscription-only examples.
-- Treat references and decoded fields as untrusted. Authoritative app/product/type/environment,
-  signature, revocation and account binding must pass before the existing BillingFact/Entitlement
-  is accepted. Each genuine purchase has one durable delivery; duplicate submission may return the
-  same accepted result without granting twice. Account control and native parsing never prove payment.
-- `durableAccepted` and `canFinish` are explicit results, independent of `changed`. A valid duplicate
-  can acknowledge its outstanding delivery obligation. Only the current accepted obligation may
-  be finished; native `requiresFinish` is a hint, not authority. Failed finish does not revoke an
-  accepted entitlement; retain the obligation using existing owners, without an unbounded retry loop.
-- Historical restore uses verified original transaction plus persistent account binding, not an
-  expired short-lived context. Merge CURRENT/UNFINISHED finish obligations with OR. Missing or
-  conflicting historical binding cannot silently attach the purchase to the current caller from
-  receipt possession alone; use a verified migration/recovery rule or return a specific conflict.
-  Keep existing deleted-account/no-resurrection rules and require current device proof for a grant.
-- Refund/revocation follows the existing verified ProviderInbox path. Standard grants remain device
-  bound with their existing expiry/offline rules. Keep the two NONCONSUMABLE SKU identities and
-  actual verified 28/68 product mapping; 666 has no runtime grant and no Store-to-Direct bypass.
-
-The assigned Harmony platform owner owns native IAPKit effects, raw result preservation, DTO mapping,
-completion/restore and HUKS/Asset/UI. G2 owns actual AGC inputs and end-to-end evidence; the existing
-commercial owner remains the only backend/SDK writer. Positive purchase/duplicate/old restore and
-wrong binding/app/environment, finish failure and revocation regressions must exercise this real
-composition, with old Direct compatibility retained. Missing Live/Store/signing/device inputs are
-not implementation approval blockers, but remain blockers to those release claims.
-
-Huawei's [server data model](https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/api/iap-server-data-model)
-distinguishes environment, order/token and app identity; its
-[delivery confirmation](https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/api/iap-confirm-purchase-for-order)
-follows actual entitlement delivery. These support the boundary; the implementing owner still
-verifies full current API declarations and selected environment before freezing the adapter.
-
-#### G2-R1 approved Direct release and update profile
-
-Decision 2026-09-13: **APPROVED_FOR_IMPLEMENTATION**, not a published release or permission to
-weaken Store gates. Input: `ef0f9a025d0224cb79b7fc8f3e58a424774f9f7f`,
-`release/submission/mac-harmony/harmony/direct-update-release-gap.md`, SHA-256
-`1f6a84d3a9d6b15928a4f09e974d0498d862e31ab8f7f50d8d39d86a3a8492d0`.
-Approve a new explicit Direct profile/revision in the existing manifest/receipt/binder family.
-G2 freezes its unused contract version, discriminator and native/website-consumed example in the
-canonical schema; existing Store v3 remains callable with unchanged channel meaning and negative
-cases. Old readers reject an unknown profile instead of interpreting it as a Store artifact.
-
-- Direct releases may contain a standalone platform artifact; no artificial Mac companion, Store
-  flight/listing or per-buyer Store receipt is required to describe a Direct installation package.
-  Actual interop evidence still names its peer. Runtime commercial authorization and verified
-  provider/catalog evidence stay separate from public package/compatibility identity.
-- Bind clean source, Standard product, actual roles/capabilities, platform/architecture, native
-  version/build, release/channel identity, installed application identity, package bytes/hash,
-  platform signer/inspection, Core compatibility and exact public Runtime config/trust selection.
-  Never include user account/order/license secrets in a public release manifest or update feed.
-- Mac inspection binds the actual signed/notarized app contents to the signed Sparkle archive;
-  Windows inspection binds the executable/payload to the real NSIS installer and Authenticode
-  identity; Android Direct binds the APK/package/version/signer without fake AppGallery identity.
-  Native owners implement inspections/packaging; G2 does not substitute self-reported fixture facts.
-- Reuse content-addressed immutable artifacts and inspection receipts. **Feeds are different:**
-  a stable appcast/update URL may advance through a reviewed atomic deployment, with the previous
-  feed snapshot retained. Never overwrite an artifact at an existing content-addressed URL or
-  require create-only appcast publication that prevents all subsequent upgrades.
-- Generate updater metadata from accepted artifact facts, using each selected updater's signature
-  format and verified version comparison. Keep stable/beta and root identities separate; public
-  Direct profile admits Standard only. Updating a package is not a licence purchase or entitlement.
-- Website owner extends its existing generator/checker/publication record together to admit an
-  exact declared set of approved update paths. Reject undeclared files, path/channel substitutions,
-  private root/debug packages and mismatched package metadata; do not simply disable exact-set checks.
-
-G2 owns the additive release schemas/tooling after checking current path ownership with the integration and
-website owners; native packaging/updater code stays with the platform owners, website publishing with website owner.
-G2 integration ownership clarification: the existing `Superconnect HarmonyOS 上架与付费交付`
-task, role `qa-release-owner`, is also the independent G2 integration/QA owner. No third coordinator
-or G1 handoff is required. It may integrate its reviewed Direct packet on its own G2 branch and
-owns that branch's G2 changes to `qa/gates/release-v1.json`,
-`qa/baselines/test-inventory/general-tests.txt` and `execution-edges.txt`. Include other inventory
-outputs only when the canonical generator demonstrably changes them; explain and review that delta.
-This grants no writes into G1's worktree or ownership of native/Core source. At a later common
-merge, affected metadata owners reconcile generated results once; never replace another branch's
-whole manifest/baseline with G2's copy or require G1 to integrate this unrelated packet now.
-Direct checks must remain explicitly selected G2/release checks, not added to G1's default required
-closure. If the existing manifest cannot express that separation, use the current standalone Direct
-entry for development and propose the smallest selector change before altering runner semantics.
-An inherited unregistered Harmony fixture must be checked against its actual entry/owner and
-registered through the canonical generator where valid, not ignored or satisfied by hand-written
-hashes. Existing blockers remain explicit; no full-GREEN claim from a partial inventory run.
-Implementation authors cannot supply their own independent review. G2 uses a separate Sol Max or
-Astra reviewer for its combined gate/inventory/CLI changes, then the approved private push guard.
-This is source-integration authority only: native config parity, official inspectors, signed
-artifacts, device upgrades and publication remain independently qualified. All new general checks
-use a verified owned-server environment. Restored 5070 access does not turn historical results into
-new execution evidence or require rerunning unaffected completed checks.
-One complete positive CLI→receipt→generated feed→publication fixture plus material wrong-channel,
-tampered-payload/identity and Store compatibility cases must cover the real entry path. Formal
-artifact inspection, N→N+1 data/permission preservation, device evidence and required independent
-human review still precede protected merge/release. No certificate purchase, Live charge or public
-package is authorized solely by these design decisions. G1 proceeds independently.
-
-[Sparkle publishing](https://sparkle-project.org/documentation/publishing/) defines the signed archive
-and evolving appcast; use that native format, not the historical companion JSON as an appcast.
+Stable packages and updates require content hashes, platform inspection and verified channel
+and predecessor metadata. Bind the running package to the approved source, retain signing
+keys outside Git and reject wrong-channel packages, downgrade attempts and mismatched input
+hashes. See [release tooling](RELEASING.md) for signed-device and store checks.
 
 ## Three interface boundaries
 
@@ -274,8 +161,7 @@ media/input. Detailed fields remain in the wire specs, not this summary.
   work before draining coalesced bytes with `push(NULL, 0)`. Ordinary bounded media writes do not
   require a new global synchronous barrier. Keep the existing domain completion semantics.
 - Rust classifies CONTROL and negotiates the intersection of already-authorized local effects,
-  peer capabilities and intent. Local commercial composition filters permissions before this;
-  price, email, provider, order and grant contents never enter the casting protocol.
+  peer capabilities and intent. The platform must also enforce user consent and OS permissions.
 - Use each role's existing negotiation path and explicit advertisements. Android/Windows Source
   currently require v2; their receivers support v1/v2. Do not promise all-role v1 fallback.
   Unsupported options reject or use a documented fallback; malformed selected v2 never silently
@@ -310,7 +196,7 @@ owners must reconcile their assigned rows; a wrapper or exported symbol alone ca
 | SCAPI-006 | Native effect ports described above | APPROVED | Existing native interfaces implement individual ports; this row approves common obligations, not a new universal SDK |
 | SCAPI-007 | Receiver enhanced marker-to-decoder correlation | IMPLEMENTED Core; Android source/host adoption accepted in D3 | Android candidate 6f2df302; device adoption unverified; Windows enhanced adopter parked/HOLD; no enhanced interop claim |
 | SCAPI-008 | Remote rendezvous/relay traversal | DEFERRED | Preserve transport separation; no remote-service or relay implementation claim |
-| SCAPI-009 | Verified license to composition; `docs/COMMERCIAL-AUTHORIZATION.md` | IMPLEMENTED, source-reported; live provider qualification separate | Commercial module, not casting Rust; external provider choice stays with payment owner |
+| SCAPI-009 | Retired in the free edition | REMOVED | Reserved identifier, no runtime consumer |
 
 Implementation identity caveat: the governance checkout is not the product candidate.
 SCAPI-007 implementation was delivered at `b6fba81e`; its header and consumers must be read at
@@ -338,7 +224,7 @@ needs one joint proposal; unchanged-interface bug fixes proceed within the appro
 API ID / proposal revision / owner / base SHA:
 Real user flow and consumer; why the existing interface is insufficient:
 Proposed input -> output; completion/ownership/failure semantics:
-Placement options: native local / shared UI or commercial / Rust / wire change:
+Placement options: native local / shared UI / Rust / wire change:
 Affected clients and roles; paused-client compatibility:
 Smallest behavior acceptance or regression; migration/removal plan:
 Affected owners' and Core/integration conclusion; why existing interfaces cannot resolve the need:

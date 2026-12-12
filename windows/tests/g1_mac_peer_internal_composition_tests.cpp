@@ -83,7 +83,7 @@ int main(int argc, char** argv) {
     valid &= require(receiver.apiVersion == 1 && runtime.apiVersion == 1,
                      "composition API version mismatch");
     valid &= require(receiver.edition == superconnect::WindowsProductEdition::standard,
-                     "internal execution identity must not create a commercial edition");
+                     "the internal executable reuses the Standard role profiles");
     valid &= require(receiver.internalTest, "internal identity marker missing");
     valid &= require(receiver.authorizedCapabilities == expectedReceiver,
                      "receiver profile differs from compiled native effects");
@@ -92,8 +92,8 @@ int main(int argc, char** argv) {
     valid &= require(receiver.supportsInputReturn,
                      "compiled Windows input effect unexpectedly absent");
     valid &= require(
-        runtime.authorization
-            == superconnect::WindowsProductAuthorization::g1MacPeerInternal,
+        runtime.profile
+            == superconnect::WindowsRuntimeProfile::g1MacPeerInternal,
         "internal admission kind missing");
     valid &= require(
         std::wstring_view(receiver.productName) == L"Superconnect G1 Mac Peer Internal"

@@ -12,7 +12,7 @@ enum AppError: Error, Equatable {
     case wirelessUnreachable
     case alreadyConnectedElsewhere
     case authFailed
-    case commercialDirectionUnavailable
+    case unexpectedPeerRole
 
     var userMessage: String {
         switch self {
@@ -34,8 +34,8 @@ enum AppError: Error, Equatable {
             return "该设备已被另一连接占用（同一时间仅支持一条连接）。请先断开有线/无线中的另一条，再连接此设备"
         case .authFailed:
             return "此设备不再信任本 Mac（或密钥已变更）。请在设备上重新「允许」配对后重试"
-        case .commercialDirectionUnavailable:
-            return "当前授权不包含本 Mac 投向该设备的方向，或对端系统/角色无法确认"
+        case .unexpectedPeerRole:
+            return "对端未接受接收角色，请在对端选择接收模式后重试"
         }
     }
 }

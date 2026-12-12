@@ -1,8 +1,9 @@
 import Foundation
 
-/// L2/L3 — control session over the CONTROL channel.
-/// Phase 0 scope: hello/hello_ack handshake + ping/pong RTT.
-/// Video (L4) and input (L4) pipelines will plug into the same mux later.
+/// Session accepts trusted-local framing only for package-internal, in-memory test transports.
+/// Every production transport requires device pairing and authenticated records.
+protocol InMemorySessionFixtureTransport: Transport {}
+
 public final class Session {
     let transport: Transport
     let role: String
@@ -25,10 +26,6 @@ public final class Session {
     let stateLock = NSLock()
     var pingTimestamps: [Int: UInt64] = [:]
     var nextSeq = 1
-    // Compatibility builds keep the historical one-shot guards. Shipping builds delegate duplicate
-    // and out-of-order handling to the portable ScSession reducer instead.
-    private var helloAckHandled = false
-    private var connectedDelivered = false
     var authCryptography: any SessionAuthCryptography = SessionAuthCryptographyProvider.active
     var rustSession: RustInitiatorSessionDriver?
     var rustCapabilities: RustCapabilityNegotiationDriver?
@@ -45,7 +42,7 @@ public final class Session {
     /// The peer's friendly device name from hello_ack (e.g. "HUAWEI MatePad Pro") — surfaced so even a
     /// wired card, named by hdc serial at discovery, shows the real device once connected.
     public internal(set) var peerDeviceName: String?
-    /// Supporter low-latency (open-core, private): the tablet's bound UDP video port from hello_ack, or 0 when
+    /// Low latency: the tablet's bound UDP video port from hello_ack, or 0 when
     /// it has no UDP receiver → the host keeps sending VIDEO over the reliable TCP path.
     public internal(set) var peerUdpVideoPort: Int = 0
     /// Negotiated private UDP wire version. A missing/mismatched value forces the safe TCP fallback.
@@ -56,24 +53,23 @@ public final class Session {
     /// optional dependent-frame route must remain disabled for the whole session.
     public internal(set) var peerMediaRecoveryVersion: Int = 0
 
-    /// Optional wireless proximity-pairing token (from BLE bootstrap). DEMOTED (audit M10): no longer an
-    /// auth credential and no longer sent in `hello` — kept only so existing callers compile. Trust now
-    /// comes from SC-AUTH-v1 (below), not this broadcast value.
+    /// Optional discovery context. A token cannot replace a peer proof.
     public var pairingToken: String?
 
-    /// Client-side FACT: did the Mac dial genuine loopback (wired hdc/USB)? Set by HostConnection from
-    /// `TcpTransport.isLoopback(host)`. The auth exemption is honored ONLY when this is true — we never
-    /// trust the peer merely OMITTING a challenge to mean "exempt" (audit H4 client fail-open).
-    public var peerIsLoopback = false
+    var isInMemoryFixture: Bool {
+        !(transport is TcpTransport) && transport is InMemorySessionFixtureTransport
+    }
+    var committedInputPolicy: CollaborationInputPolicy?
 
-    // Client-side auth handshake state (reset per session/connect).
-    var macEphPriv: Data?               // shared only with the atomic hello effect adapter
-    private var macNonce: Data?         // our challenge to the tablet (mutual auth)
-    private var authSecret: Data?       // the per-pair secret in use once known (looked up or enrolled)
-    private var pendingEnroll: (tabletPeerId: String, tabletEphPub: Data, tabletNonce: Data)?
+    /// An authenticated connection alone never authorizes input. Legacy capability bindings
+    /// have no input policy and remain view-only.
+    public var allowsRemoteInput: Bool {
+        desiredMediaRole == .source && collaborationIntent.inputPolicy == .remoteControl
+            && committedInputPolicy == .remoteControl && hasAuthenticatedRecords
+    }
 
     public var onLog: ((String) -> Void)?
-    public var onConnected: (() -> Void)?        // fired after hello_ack
+    public var onConnected: (() -> Void)?        // fired after capability commit
     public var onCapsUpdate: (([String: Any]) -> Void)?   // tablet panel caps changed (rotation/resolution)
     public var onRTT: ((Double) -> Void)?         // milliseconds
     public var onInput: ((Data) -> Void)?         // INPUT-channel payload (Pad→Mac)
@@ -84,7 +80,7 @@ public final class Session {
     public var onText: ((String) -> Void)?        // committed Unicode text (Pad→Mac IME)
     public var onError: ((String) -> Void)?
     public var onClosed: (() -> Void)?
-    /// Supporter low-latency (open-core, private): the tablet asks for an IDR. The `reason` classifies the
+    /// Low latency: the tablet asks for an IDR. The `reason` classifies the
     /// recovery: network loss ("udp_gap", legacy absent) is a CONGESTION signal (adaptive bitrate may
     /// step down); decoder-local causes ("decoder_backlog", "decoder_error", "config_rearm", …) are
     /// NOT congestion — the host forces the IDR but must not punish the bitrate for them.
@@ -131,7 +127,7 @@ public final class Session {
         let projected = CollaborationIntentDraft(projectionIntent: .init(
             localRole: desiredMediaRole,
             mode: projectionMode,
-            inputPolicy: .remoteControl,
+            inputPolicy: .viewOnly,
             transportProfile: .tcp
         ))
         let selected = collaborationIntent ?? projected
@@ -154,6 +150,7 @@ public final class Session {
     }
 
     public func start() {
+        committedInputPolicy = nil
         transport.onStateChange = { [weak self] state in
             guard let self else { return }
             switch state {
@@ -205,38 +202,6 @@ public final class Session {
             channel: channel.rawValue, flags: flags.rawValue, payload: payload)
     }
 
-    private func claimFirstHelloAck() -> Bool {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        guard !helloAckHandled else { return false }
-        helloAckHandled = true
-        return true
-    }
-
-    private func deliverConnectedOnce() {
-        stateLock.lock()
-        let shouldDeliver = !connectedDelivered
-        connectedDelivered = true
-        stateLock.unlock()
-        if shouldDeliver { onConnected?() }
-    }
-
-    /// Prove possession of the per-pair secret: send `auth` with HMAC(secret, contextMac) + our own nonce.
-    private func sendAuth(secret: Data, tabletPeerId: String, tabletNonce: Data) {
-        let mn = AuthCrypto.randomBytes(32)
-        do {
-            let direction = SessionAuthProofDirection.macToTablet(
-                macPeerID: localIdentity.rawValue, tabletPeerID: tabletPeerId,
-                tabletNonce: tabletNonce)
-            let proof = try authCryptography.createProof(secret: secret, direction: direction)
-            macNonce = mn
-            let payload = try PortableAuthWireCodec.encode(.auth(proof: proof, challenge: mn))
-            sendPayload(channel: .control, payload: payload)
-        } catch {
-            onError?("auth_failed: invalid authentication inputs")
-        }
-    }
-
     private func ingest(_ data: Data) {
         guard let frames = rustSession?.receiveBytes(data) else {
             return
@@ -271,6 +236,7 @@ public final class Session {
             }
             handleControl(inbound.frame.payload, envelope: control)
         case Channel.input.rawValue:
+            guard allowsRemoteInput else { return true }
             onInput?(inbound.frame.payload)
         default:
             onLog?("ignoring frame on channel \(inbound.frame.channel)")

@@ -15,8 +15,8 @@ MediaCodec/VirtualDisplay/capture and sockets stay off the UI thread.
 Use AndroidKeyStore device identity; a preference UUID is not a device key.
 Report write/flush and decoder callbacks at their actual completion points.
 
-Keep direct-APK and Store acquisition effects explicit in build composition; both consume the
-same verified grant. A callback or email session cannot unlock media.
+Both packages share a free runtime. Standard only sends view-only media. Keep the experimental
+source gesture service isolated to the debug root package with per-session consent and OS permission.
 Use platform-local host fixtures, `tools/tests/`, native CMake tests and Gradle compile first.
 `../tools/gates/run-android-integration.sh` is the clean-candidate gate.
 Debug helper `build-apk.sh` is not the release-signing authority. Physical/Store results remain

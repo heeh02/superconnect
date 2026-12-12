@@ -7,8 +7,7 @@ enum MacPrivateReceiverCompositionError: Error {
     case invalidIdentifiers
 }
 
-/// Standard all-device composition root for the receiver. Product authorization is already resolved, while
-/// identity and credential persistence are the exact objects shared with the source runtime.
+/// The receiver shares the source runtime’s identity and pairing store.
 @MainActor
 enum MacPrivateReceiverComposition {
     static let viewOnlyContractMarker =
@@ -55,8 +54,7 @@ enum MacPrivateReceiverComposition {
     #endif
 
     static func makeConfiguration(
-        localIdentity: PortableSessionIdentity,
-        authorization: MacPrivateReceiverProductAuthorization
+        localIdentity: PortableSessionIdentity
     ) throws -> MacPrivateReceiverServiceConfiguration {
         guard let session = PortableSessionGeneration(rawValue: 1),
               let operation = PortableSessionOperationID(rawValue: 1),
@@ -94,7 +92,9 @@ enum MacPrivateReceiverComposition {
                 localRole: .receiver,
                 desiredPeerRole: .host,
                 projection: .mirror,
-                authorizedCapabilities: authorization.capabilities,
+                authorizedCapabilities: [
+                    .mediaReceiver, .mediaHost, .projectionExtend, .projectionMirror, .transportTCP,
+                ],
                 collaborationIntent: viewOnlyIntent,
                 intentProductProfile: viewOnlyIntentProductProfile
             )),
@@ -104,12 +104,10 @@ enum MacPrivateReceiverComposition {
 
     static func makeService(
         pairingRuntime: MacPairingRuntimeContext,
-        authorization: MacPrivateReceiverProductAuthorization,
         model: MacPrivateReceiverViewModel
     ) throws -> MacPrivateReceiverService {
         let configuration = try makeConfiguration(
-            localIdentity: pairingRuntime.localIdentity,
-            authorization: authorization
+            localIdentity: pairingRuntime.localIdentity
         )
         return try MacPrivateReceiverService(
             configuration: configuration,

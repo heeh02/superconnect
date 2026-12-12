@@ -74,7 +74,7 @@ file(READ "${dev_composition}" dev_contents)
 file(READ "${resource}" resource_contents)
 foreach(required IN ITEMS
         "WindowsProductEdition::windowsLinuxDevelopmentInternal"
-        "WindowsProductAuthorization::windowsLinuxDevelopmentInternal"
+        "WindowsRuntimeProfile::windowsLinuxDevelopmentInternal"
         "SC_CAPABILITY_BIT_PROJECTION_MIRROR"
         "SC_COLLABORATION_INTENT_BIT_SINK_WINDOWED"
         "SC_COLLABORATION_INTENT_BIT_INPUT_VIEW_ONLY"
@@ -104,9 +104,8 @@ foreach(required IN ITEMS
     require_text("${resource_contents}" "${required}"
         "windows_linux_development_internal_resource_identity_missing")
 endforeach()
-foreach(forbidden IN ITEMS "WindowsProductAuthorization::commercial"
-        "WindowsProductAuthorization::g1MacPeerInternal" "SC-LICENSE"
-        "grant.bin" "Mac Peer")
+foreach(forbidden IN ITEMS "WindowsRuntimeProfile::standard"
+        "WindowsRuntimeProfile::g1MacPeerInternal" "Mac Peer")
     forbid_text("${dev_contents}" "${forbidden}"
         "windows_linux_development_internal_masquerades_or_fakes_authority")
 endforeach()
@@ -130,7 +129,7 @@ foreach(required IN ITEMS
         "runtime.receiverPort == 8890"
         "runtime.receiverLoopbackOnly"
         "runtime.singleInstanceMutexName"
-        "windows_product_internal_test()")
+        "windows_product_profile_valid()")
     require_text("${admission_contents}" "${required}"
         "windows_linux_development_admission_missing")
 endforeach()
@@ -146,7 +145,7 @@ foreach(required IN ITEMS
         "windows_pairing_confirmation_copy"
         "runtime.peerCredentialDirectory"
         "runtime.receiverPort, runtime.receiverLoopbackOnly"
-        "WindowsProductAuthorization::windowsLinuxDevelopmentInternal"
+        "windows_product_profile_valid"
         "windows_product_composition().supportsInputReturn")
     require_text("${receiver_runtime_contents}" "${required}"
         "windows_linux_development_runtime_wiring_missing")

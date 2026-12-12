@@ -20,8 +20,6 @@ internal class StandardWorkspaceChrome(private val context: Context,
     private var sourceOwner: StandardSourceConnectionRecoveryOwner? = null
     private var permissionRequestId = 0L
     private var projectionHandoff = 0L
-    private var commercialAuthorized = false
-    private var sourceAuthorized = false
     private var discoveredTargets = emptyList<StandardSourceTarget>()
     private var manualTarget: StandardSourceTarget? = null
     private var receiverChromeVisible: Boolean? = null
@@ -51,61 +49,30 @@ internal class StandardWorkspaceChrome(private val context: Context,
             ),
         )
         ui.attach(root)
-        ui.dashboard.onTargetSelected = ::selectTarget
         sourceControl.onControlStateChanged = {
             ui.post {
                 state = state.copy(intent = StandardSourceIntentSummary.from(sourceControl.profile()))
                 render()
             }
         }
-        if (sourceAccessAllowed()) {
-            StandardProjectionHandoff.registerObserver(this)?.let { active ->
-                state = state.select(StandardWorkspace.Source).copy(screenSource = StandardScreenSourceState.Ready)
-                projectionStatus(active)
-            }
-            StandardProjectionPermissionHandoff.current()?.let { pending ->
-                permissionRequestId = pending.id
-                sourceOwner = null
-                val recovery = pending.recoveryOwner.snapshot()
-                state = state.connecting(pending.target).select(StandardWorkspace.Source).copy(
-                    connection = recovery.toWorkspaceConnectionState(),
-                )
-            }
+        StandardProjectionHandoff.registerObserver(this)?.let { active ->
+            state = state.select(StandardWorkspace.Source).copy(screenSource = StandardScreenSourceState.Ready)
+            projectionStatus(active)
         }
-        if (sourceAccessAllowed() && permissionRequestId == 0L) {
+        StandardProjectionPermissionHandoff.current()?.let { pending ->
+            permissionRequestId = pending.id
+            sourceOwner = null
+            val recovery = pending.recoveryOwner.snapshot()
+            state = state.connecting(pending.target).select(StandardWorkspace.Source).copy(
+                connection = recovery.toWorkspaceConnectionState(),
+            )
+        }
+        if (permissionRequestId == 0L) {
             permissionRequestId = StandardProjectionPermissionHandoff.currentId() ?: 0L
         }
         receiverDiscovery.start()
-        receiverDiscovery.setAuthorized(commercialAuthorized)
-        receiverDiscovery.setSourceWorkspaceActive(state.workspace == StandardWorkspace.Source &&
-            sourceAccessAllowed())
+        receiverDiscovery.setSourceWorkspaceActive(state.workspace == StandardWorkspace.Source)
         render()
-    }
-    override fun setCommercialAuthorized(authorized: Boolean) {
-        commercialAuthorized = authorized
-        receiverDiscovery.setAuthorized(authorized)
-        if (!authorized) setSourceAuthorized(false)
-        if (attached) render()
-    }
-    override fun setSourceAuthorized(authorized: Boolean) {
-        val next = authorized && commercialAuthorized
-        if (sourceAuthorized == next && next) {
-            if (attached) render()
-            return
-        }
-        sourceAuthorized = next
-        if (!next) {
-            val hadSourceRuntime = state.workspace == StandardWorkspace.Source ||
-                sourceOwner != null || permissionRequestId != 0L || projectionHandoff != 0L ||
-                StandardProjectionHandoff.hasCurrent() || StandardProjectionPermissionHandoff.hasCurrent()
-            if (hadSourceRuntime) disconnectSource()
-            resetSourceControl()
-            state = state.select(StandardWorkspace.Home)
-            receiverDiscovery.setSourceWorkspaceActive(false)
-        }
-        receiverDiscovery.setSourceWorkspaceActive(state.workspace == StandardWorkspace.Source &&
-            sourceAccessAllowed())
-        if (attached) render()
     }
 
     private fun setControlConsent(enabled: Boolean) {
@@ -115,15 +82,12 @@ internal class StandardWorkspaceChrome(private val context: Context,
     override fun setReceiverFullscreen(fullscreen: Boolean) {
         if (receiverFullscreen == fullscreen) return
         receiverFullscreen = fullscreen
-        if (attached) {
-            ui.setReceiverFullscreen(fullscreen)
-            render()
-        }
+        render()
     }
 
     override fun consumeBackPress(): Boolean {
         if (ui.consumeBackPress()) return true
-        val destination = standardBackDestination(state.workspace, sourceSessionActive()) ?: return false
+        val destination = standardBackDestination(state.workspace) ?: return false
         if (destination == state.workspace) return false
         state = state.select(destination)
         receiverDiscovery.setSourceWorkspaceActive(false)
@@ -139,10 +103,7 @@ internal class StandardWorkspaceChrome(private val context: Context,
     }
 
     private fun connectSource(host: String, port: Int) {
-        if (!sourceAccessAllowed()) {
-            sourceAccessDenied()
-            return
-        }
+        if (!attached) return
         val endpoint = standardSourceEndpointFromInput(host, port) ?: run {
             state = state.copy(
                 connection = StandardSourceConnectionState.Failed,
@@ -246,10 +207,7 @@ internal class StandardWorkspaceChrome(private val context: Context,
 
     @Suppress("DEPRECATION")
     private fun requestProjection() {
-        if (!sourceAccessAllowed()) {
-            sourceAccessDenied()
-            return
-        }
+        if (!attached) return
         val activity = context as? Activity ?: return projectionFailed("当前窗口无法请求系统授权")
         val owner = sourceOwner ?: return projectionFailed("请先建立控制连接")
         if (!state.canRequestProjection || owner.snapshot().phase != StandardSourceRecoveryPhase.Ready ||
@@ -279,11 +237,7 @@ internal class StandardWorkspaceChrome(private val context: Context,
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != PROJECTION_REQUEST) return false
-        if (!sourceAccessAllowed()) {
-            stopProjection("source authorization unavailable")
-            sourceAccessDenied()
-            return true
-        }
+        if (!attached) return true
         val requestId = permissionRequestId
         permissionRequestId = 0
         val (matched, owner) = if (requestId != 0L) {
@@ -369,31 +323,25 @@ internal class StandardWorkspaceChrome(private val context: Context,
 
     override fun onActivityStop() = Unit
     override fun close(finishing: Boolean) {
-        if (attached) {
-            ui.close()
-        }
+        if (attached) ui.close()
+        attached = false
         sourceControl.onControlStateChanged = null
         StandardProjectionHandoff.unregisterObserver(this)
-        if (finishing) disconnectSource()
-        else if (!StandardProjectionHandoff.hasCurrent() && !StandardProjectionPermissionHandoff.hasCurrent()) {
+        if (finishing) {
+            disconnectSource()
+            sourceControl.close()
+        } else if (!StandardProjectionHandoff.hasCurrent() && !StandardProjectionPermissionHandoff.hasCurrent()) {
+            sourceControl.reset()
+            sourceControl.close()
             val owned = sourceOwner
             sourceOwner = null
             owned?.let(StandardSourceRecoveryDrain::submit)
         }
-        sourceAuthorized = false
-        if (finishing) sourceControl.close()
-        receiverDiscovery.setSourceWorkspaceActive(false)
-        receiverDiscovery.setAuthorized(false)
-        commercialAuthorized = false
-        if (finishing) receiverDiscovery.close()
-        attached = false
+        receiverDiscovery.close()
     }
 
     private fun select(workspace: StandardWorkspace) {
-        if (workspace == StandardWorkspace.Source && !sourceAccessAllowed()) {
-            sourceAccessDenied()
-            return
-        }
+        if (!attached) return
         if (standardWorkspaceNeedsStopConfirmation(state.workspace, workspace, sourceSessionActive())) {
             AlertDialog.Builder(context)
                 .setTitle("停止当前投屏？")
@@ -408,17 +356,14 @@ internal class StandardWorkspaceChrome(private val context: Context,
 
     private fun selectNow(workspace: StandardWorkspace) {
         if (workspace == StandardWorkspace.Receiver) {
-            stopProjection("receiver workspace selected")
             disconnectSource()
         }
         state = state.select(workspace)
-        receiverDiscovery.setSourceWorkspaceActive(workspace == StandardWorkspace.Source &&
-            sourceAccessAllowed())
+        receiverDiscovery.setSourceWorkspaceActive(workspace == StandardWorkspace.Source)
         render()
     }
 
     private fun stopSourceAndShowHome() {
-        stopProjection("explicit stop")
         disconnectSource()
         state = state.select(StandardWorkspace.Home)
         receiverDiscovery.setSourceWorkspaceActive(false)
@@ -454,7 +399,7 @@ internal class StandardWorkspaceChrome(private val context: Context,
             receiverChromeVisible = nextReceiverChromeVisible
             onReceiverChromeVisibilityChanged(nextReceiverChromeVisible)
         }
-        ui.render(state, sourceAccessAllowed(), receiverFullscreen) // receiverWorkspaceSwitcherVisible(...)
+        ui.render(state, receiverFullscreen)
     }
 
     private fun log(value: String) = android.util.Log.i("SCStandardSource", value)
@@ -467,16 +412,6 @@ internal class StandardWorkspaceChrome(private val context: Context,
         if (projectionHandoff != 0L) StandardProjectionHandoff.cancel(projectionHandoff, reason)
         projectionHandoff = 0
         StandardMediaProjectionService.stop(context, reason)
-    }
-
-    private fun sourceAccessAllowed(): Boolean = StandardCommercialRuntimeAccess(
-        commercialAuthorized, sourceAuthorized,
-    ).sourceWorkspaceAllowed
-
-    private fun sourceAccessDenied() {
-        state = state.select(StandardWorkspace.Home)
-        receiverDiscovery.setSourceWorkspaceActive(false)
-        if (attached) render()
     }
 
     private fun resetSourceControl() { sourceControl.reset(); state = state.copy(

@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import XCTest
-import SuperconnectBaselineEntitlement
 import SuperconnectCore
 import SuperconnectPrivateReverseSink
 @testable import superconnect_app_standard
@@ -76,13 +75,11 @@ final class MacPrivateReceiverViewModelTests: XCTestCase {
                 engineFor: { _ in fatalError("unused engine") },
                 policy: DefaultConnectionPolicy()
             ),
-            manual: ManualDiscovery(),
-            entitlements: StandardEntitlementProvider(.allDevice)
+            manual: ManualDiscovery()
         )
         let receiverModel = MacPrivateReceiverViewModel()
         let root = DashboardView(
             vm: appModel,
-            commercialAccess: CommercialAccessViewModel(),
             receiverModel: receiverModel,
             receiverMirrorPresenter: MacPrivateReceiverMirrorWindowPresenter(model: receiverModel)
         )
@@ -327,13 +324,11 @@ final class MacPrivateReceiverViewModelTests: XCTestCase {
                 engineFor: { _ in fatalError("unused engine") },
                 policy: DefaultConnectionPolicy()
             ),
-            manual: ManualDiscovery(),
-            entitlements: StandardEntitlementProvider(.allDevice)
+            manual: ManualDiscovery()
         )
         let receiverModel = MacPrivateReceiverViewModel()
         let root = DashboardView(
             vm: appModel,
-            commercialAccess: CommercialAccessViewModel(),
             receiverModel: receiverModel,
             receiverMirrorPresenter: MacPrivateReceiverMirrorWindowPresenter(model: receiverModel)
         )
@@ -430,49 +425,9 @@ final class MacPrivateReceiverViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func testStandardAllDeviceProductAuthorizationIsIndependentFromOptionalFeatureTier() throws {
-        let authorization = try XCTUnwrap(
-            MacPrivateReceiverProductAuthorization.verifiedRuntimeGrant(.allDevice)
-        )
-        XCTAssertEqual(authorization.capabilities, [
-            .mediaReceiver,
-            .mediaHost,
-            .projectionExtend,
-            .projectionMirror,
-            .transportTCP,
-        ])
-    }
-
-    @MainActor
-    func testRuntimeAuthorizationRejectsV2IncomingDirectionWithoutTrustedBinding() {
-        let signedV2Incoming = Entitlements(
-            commercialGrant: .allDevice,
-            castingAuthorized: true,
-            mirrorDisplay: true,
-            lowLatency: true,
-            symmetricRoles: true,
-            primaryDisplay: true,
-            effectiveDirectionCapabilities: [.androidToMacOS]
-        )
-
-        XCTAssertNil(
-            MacPrivateReceiverProductAuthorization.verifiedRuntimeGrant(signedV2Incoming)
-        )
-        XCTAssertNotNil(
-            MacPrivateReceiverProductAuthorization.verifiedRuntimeGrant(.allDevice)
-        )
-    }
-
-    @MainActor
     func testReceiverCompositionUsesMutualAuthIdentityAndWirelessPort() throws {
         let identity = try PortableSessionIdentity("mac-shared-identity")
-        let authorization = try XCTUnwrap(
-            MacPrivateReceiverProductAuthorization.verifiedRuntimeGrant(.allDevice)
-        )
-        let configuration = try MacPrivateReceiverComposition.makeConfiguration(
-            localIdentity: identity,
-            authorization: authorization
-        )
+        let configuration = try MacPrivateReceiverComposition.makeConfiguration(localIdentity: identity)
 
         XCTAssertEqual(configuration.connection.localIdentity, identity)
         XCTAssertEqual(configuration.connection.origin, .mutualAuthenticationRequired)
@@ -522,7 +477,7 @@ final class MacPrivateReceiverViewModelTests: XCTestCase {
 #endif
         XCTAssertEqual(
             configuration.dependencies.capability.authorizedCapabilities,
-            authorization.capabilities
+            [.mediaReceiver, .mediaHost, .projectionExtend, .projectionMirror, .transportTCP]
         )
     }
 

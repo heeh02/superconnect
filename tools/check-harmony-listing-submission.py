@@ -47,22 +47,6 @@ DOMAIN_RE = re.compile(
 )
 RESERVED_HOSTS = {"localhost", "example.com", "example.org", "example.net"}
 SECRET_TOKEN_RE = re.compile(r"(?:gh[pousr]_|github_pat_|xox[baprs]-|sk_(?:live|test)_)", re.I)
-RETIRED_TIER_RE = re.compile(r"\b(?:Free|VIP)\b|免费版", re.I)
-POSITIVE_ENTITLEMENT_RE = re.compile(
-    r"自\s*动\s*续\s*费|(?:支持|提供|启用|开启).{0,12}(?:订阅|免费试用)"
-)
-PREMATURE_PURCHASE_RE = re.compile(
-    r"(?:新购买|新购)(?:已经|现已|已|现|现在)?(?:开放|可用|可购买)"
-    r"|(?:立即|当前|现在|现已)(?:开放|可以|可)?购买"
-    r"|(?:AppGallery|商店)\s*购买(?:已经|现已|已|现|现在)?(?:开放|可用|可购买)"
-)
-LEGACY_CURRENT_PRICE_RE = re.compile(
-    r"(?:CNY\s*(?:6(?:\.00)?|66(?:\.00)?)|¥(?:6|66)|(?:6|66)(?:\.00)?\s*元)"
-    r"(?![0-9.])"
-)
-CURRENT_PLANNED_PRICES = {
-    "CNY28.00", "CNY68.00", "¥28", "¥68", "28元", "28.00元", "68元", "68.00元",
-}
 
 
 class ListingError(Exception):
@@ -306,27 +290,12 @@ def validate_review_notes(binding_document: Any, notes: str, pack_status: str,
     for heading in ["## 发布证据绑定", "## 产品与能力边界", *expected.values()]:
         if notes.count(heading) != 1:
             reject("review-heading", top["notesPath"], "missing or duplicate heading: " + heading)
-    normalized_notes = unicodedata.normalize("NFKC", notes)
-    if LEGACY_CURRENT_PRICE_RE.search(normalized_notes):
-        reject("review-commercial-legacy-price", top["notesPath"],
-               "historical CNY 6/66 must not be presented as the current Store price")
-    if PREMATURE_PURCHASE_RE.search(normalized_notes):
-        reject("review-commercial-premature-purchase", top["notesPath"],
-               "unverified AppGallery products must not be presented as purchasable")
-    required_current_boundary = (
-        "CNY 28.00", "CNY 68.00", "一次性", "目标价格", "尚未取得独立核验", "新购买保持关闭",
-        "历史购买", "没有免费投屏档", "Mac source → HarmonyOS receiver",
-    )
-    if any(token not in notes for token in required_current_boundary):
-        reject("review-semantics", top["notesPath"],
-               "28/68 planned-and-unverified or one-way product boundary missing")
-    prices = re.findall(
-        r"(?:CNY\s*|¥)\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*元", normalized_notes
-    )
-    if (RETIRED_TIER_RE.search(normalized_notes) or POSITIVE_ENTITLEMENT_RE.search(normalized_notes)
-            or any(re.sub(r"\s+", "", price) not in CURRENT_PLANNED_PRICES
-                   for price in prices)):
-        reject("review-commercial-contradiction", top["notesPath"], "retired tier or price claim")
+    if not all(token in notes for token in (
+        "所有功能均免费开放", "设备配对", "Mac source → HarmonyOS receiver",
+    )):
+        reject("review-semantics", top["notesPath"], "free access, pairing or direction missing")
+    if re.search(r"付费|购买|订阅|¥\s*\d+|CNY\s*\d+", unicodedata.normalize("NFKC", notes), re.I):
+        reject("review-semantics", top["notesPath"], "inconsistent distribution terms")
     if pack_status == "TEMPLATE":
         if any(value is not None for value in [top["sourceSha"], top["artifactSha256"], *companion.values(), *urls.values()]):
             reject("template-claims", "$.reviewNotesBinding", "template review binding contains evidence")

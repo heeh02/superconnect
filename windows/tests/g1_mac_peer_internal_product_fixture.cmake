@@ -58,7 +58,7 @@ forbid_text("${cmake_contents}"
 
 file(READ "${standard}" standard_contents)
 foreach(required IN ITEMS
-        "WindowsProductAuthorization::commercial"
+        "WindowsRuntimeProfile::standard"
         "L\"Software\\\\Superconnect\""
         "L\"Superconnect\\\\Peers\""
         ".internalTest = false"
@@ -76,7 +76,7 @@ endforeach()
 file(READ "${internal}" internal_contents)
 foreach(required IN ITEMS
         ".internalTest = true"
-        "WindowsProductAuthorization::g1MacPeerInternal"
+        "WindowsRuntimeProfile::g1MacPeerInternal"
         "Superconnect G1 Mac Peer Internal"
         "superconnect-g1-mac-peer-internal.exe"
         "Software\\\\Superconnect\\\\Internal\\\\G1MacPeer"
@@ -87,7 +87,6 @@ foreach(required IN ITEMS
 endforeach()
 foreach(forbidden IN ITEMS
         "sc_windows_standard_composition_v1"
-        "SC-LICENSE" "grant.bin" "all-device" "supporter"
         "macOS" "MacBook" "peerPlatform")
     forbid_text("${internal_contents}" "${forbidden}"
         "windows_g1_mac_peer_internal_forbidden_authority")
@@ -96,26 +95,25 @@ endforeach()
 file(READ "${admission}" admission_contents)
 foreach(required IN ITEMS
         "internal_composition_valid()"
-        "windows_product_uses_commercial_authorization()"
-        "windows_gui_receiver_access_allowed(windows_commercial_access().snapshot())"
-        "CommercialRuntimeGrant::allDevice"
-        "windows_commercial_access_listener_allowed(snapshot.listenerFence)")
+        "standard_composition_valid()"
+        "windows_product_profile_valid()"
+        "runtime.profile == WindowsRuntimeProfile::g1MacPeerInternal"
+        "runtime.profile == WindowsRuntimeProfile::standard")
     require_text("${admission_contents}" "${required}"
         "windows_product_admission_boundary_missing")
 endforeach()
 
 file(READ "${main}" main_contents)
 foreach(required IN ITEMS
-        "windows_product_uses_commercial_authorization()"
-        "gActivationView.hide_controls()"
-        "windows_receiver_product_authorized()"
-        "windows_source_product_authorized()")
+        "make_windows_source_product_runtime("
+        "start_windows_receiver_if_ready("
+        "composition.supportsInputReturn")
     require_text("${main_contents}" "${required}"
         "windows_g1_mac_peer_internal_gui_admission_missing")
 endforeach()
-foreach(forbidden IN ITEMS "peerPlatform" "peerDisplayName" "SC-LICENSE" "grant.bin")
+foreach(forbidden IN ITEMS "peerPlatform" "peerDisplayName")
     forbid_text("${admission_contents}" "${forbidden}"
-        "windows_internal_admission_trusts_peer_or_fakes_grant")
+        "windows_internal_admission_trusts_peer")
 endforeach()
 
 file(READ "${receiver}" receiver_contents)

@@ -38,7 +38,7 @@ enum HdcTool {
     }
 
     /// Resolve the hdc binary. Prefer an installed Huawei HDC so the app reuses DevEco's default
-    /// server and can see a commercial device already claimed by it. Fall back to the bundled copy
+    /// server and can see a physical device already claimed by it. Fall back to the bundled copy
     /// (so the user needs no DevEco install) on Superconnect's isolated server. Bundled hdc uses a
     /// PER-ARCH layout — `hdc/arm64/hdc` and `hdc/x86_64/hdc` — and each
     /// slice of the universal app binary looks in its OWN arch dir (`#if arch`), because an arm64 hdc

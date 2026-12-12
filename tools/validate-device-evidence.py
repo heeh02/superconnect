@@ -335,7 +335,7 @@ def main(argv: Sequence[str]) -> int:
             )
             if document["device"]["platform"] != "harmonyos" or receiver["edition"] != "standard" \
                     or release_manifest["contract"]["version"] != 2:
-                reject("optical-standard-required", "$.releaseSet", "optical proof requires paid Standard v2 Harmony HAP")
+                reject("optical-standard-required", "$.releaseSet", "optical proof requires Standard v2 Harmony HAP")
             try:
                 validate_optical_presentation(
                     *optical_paths[:5], OPTICAL_TRUST, *optical_paths[5:],

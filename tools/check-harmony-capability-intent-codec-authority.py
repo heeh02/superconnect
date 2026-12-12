@@ -16,15 +16,13 @@ RAW = {
     "cpp": "8f914abb348ab71fbc61322a00df77e868850c91d810bf9f238efc05445fc8b0",
     "intent": "9a1020b19fd0a3a0104a5baa917da547a286240ce6582590028a528cc032bde9",
     "profile": "275a6c525b425d453d3f3cd246148598310d81b3b24e9a19c02fe97e5aa02d47",
-    # Regenerated after the reviewed recovery/source lifecycle changes. Session still owns both
-    # responder and initiator routing while retaining one-frame staged ingress and the empty-push
-    # barrier; the seal is supplementary to the route checks below.
-    "session": "1e6adc37153cccb114b19156561629b3bee58231c77b0ffbe51b1838b01be313",
-    "driver": "52ed027a09c4b12ee0a7c82bbd6e8c96aad4bc69c39217fdb00ae0adea372fc9",
-    "capability": "09bc707ea4779d8167f9f3957294c15790181bf650b0997aea401f0e8c7302a4",
-    # Regenerated after the reviewed recovery capability accessor was added; structural checks and
-    # mutation self-tests remain authoritative.
-    "handshake": "10ee4fe89ad3be820755ed9ae6915053d5153f2a0618ea893d962241d55013bb",
+    # Recompute with --print-current-seals after reviewing each new owner. Return
+    # input now requires a committed RemoteControl policy and a live Record layer.
+    "session": "9d5f1683c1e980f6390fc42bd279a820b66bb329cf13b20c9297f46a564d3b51",
+    "driver": "133ac9d4fc9de68796cebf632f1a78369e358b610498c498f0f96cc3dc1ebbc8",
+    "capability": "bdfbee8f3047188b202a105660231df9397eb926b5c011a002e1bfd9af683959",
+    # Wired and LAN TCP now both require an authenticated peer identity.
+    "handshake": "ce354294322ae986598df44dc40e4e7e9ddad2dac08e656704c806924a735226",
 }
 CPP = (
     ("WireEncode", "sc_capability_intent_wire_encode_v2", "EncodeWireBytes", "53cacf8aaf77f2f1feab97330fd0cd8c3103dc625999448746c1ff514efda43d"),
@@ -40,9 +38,13 @@ ETS = {
 }
 NAPI_CALLS = tuple(item[1] for owners in ETS.values() for item in owners)
 FLOW = {
-    "session": (("sendControlBytes", "106ea12c0a0932d16342799c3a606ffe8b58f6d6e9408142bbd627bc64378a95"),
+    "session": (("canReturnInput", "f34dd3cabe1e459f9862d7a133feddc79a6e8332f949c16535069480b43416dd"),
+                ("sendPreparedFrame", "fe11e17eeecb28cb5ccebbbcb5a2049ea5dccb49a93446ea1a0462751d65c327"),
+                ("sendControlBytes", "106ea12c0a0932d16342799c3a606ffe8b58f6d6e9408142bbd627bc64378a95"),
                 ("handleControl", "5c67eb3b88fade26eee6f18ca3d5f1e744cdf2dae17499b092b03a0fff75b262")),
-    "driver": (("receiveProfile", "f11bf66924001f218974f40d56ddeeacc414026d32e50066f883c86ba121187e"),
+    "driver": (("canReturnInput", "4552cd032d0ea2df3c4ae82660e7195671f3798763a39fcab555594b4ec33c36"),
+               ("execute", "aad481d7b1ef903043019fb4527c2163619284906f73eca088d603614f730a1e"),
+               ("receiveProfile", "f11bf66924001f218974f40d56ddeeacc414026d32e50066f883c86ba121187e"),
                ("receiveTransaction", "286018c15eaf6e14724a7dd55524988b7fc3005ffd5532f9e4e16cddce07364d"),
                ("sendEncoded", "1b8e09b626effcb7dae47de41cf51ec664d63f63007686ee7f9b5db9003d31dc")),
 }
@@ -55,19 +57,17 @@ RECORD = {
     "secure_cpp": ("harmony/entry/src/main/cpp/CoreSecureConnectionNapi.cpp", "46356258b9d529b6b136a6937d068a1c1fe34e69f3b6d517327ec0453fc69d5f"),
     "secure_source_cpp": ("harmony/entry/src/main/cpp/SourceVideoSealNapi.cpp", "3164400a940dc0ce98fb6d43b0735e0823956232538ac84c5cbba42199b08e2e"),
     "secure_runtime": ("harmony/entry/src/main/ets/session/CoreSecureConnectionRuntime.ets", "ef42ef518367019e0f7ae3a87ec7beebaca18febd21b6bf5baf110997c56bdaf"),
-    # Generated with --print-current-seals after reviewing the two-line UDP header/registration
-    # addition to the initializer. Existing recovery/authentication registrations are unchanged.
-    "napi_init": ("harmony/entry/src/main/cpp/napi_init.cpp", "6caf341f877e950c7c3c97221995eb6e40c8b691544ad51d611c128f094862f6"),
+    # The free app no longer registers a second verification library.
+    "napi_init": ("harmony/entry/src/main/cpp/napi_init.cpp", "9ad3f38a74f9f8a333d929f2357e12e22850c56e9a49eec9e8f271a388c67fab"),
     "secure_material": ("harmony/entry/src/main/ets/session/SecureRecordMaterialOwner.ets", "ce926354e4b52254eab6fddc4474d4f3f70a40df36bed903ebc57056d26ee0cb"),
     "final_ack": ("harmony/entry/src/main/ets/session/FinalAckWriteCompletion.ets", "a22c2ccf3927ffc2397efbcdd39111dbafac4ba16a6d1d78a28ff89aaf1ae4d4"),
-    "transport_owner": ("harmony/entry/src/main/ets/transport/TcpClientSocketOwner.ets", "b321ed6d70499e3438afb5bccdddbf17950392ffc99e13e60f4f34ca65a044d1"),
-    "transport_server": ("harmony/entry/src/main/ets/transport/TcpServerTransport.ets", "f89352d23ed12e993c999020253739c014115bac16b422278baeb67329da2145"),
-    "receiver": ("harmony/entry/src/main/ets/services/connection/role/ReceiverConnection.ets", "318db34c93f1af22a0958a3908257613eaf5c87647eab18088d1522c54086459"),
+    "transport_owner": ("harmony/entry/src/main/ets/transport/TcpClientSocketOwner.ets", "a6d3194363be2acc0033c63199a30414e058bc8482960bf4abef1e654f43c0d4"),
+    "transport_server": ("harmony/entry/src/main/ets/transport/TcpServerTransport.ets", "c1827495293208496cc9cad0c53ebaba2bb26cdd0dd9096e30d3a565bcda2a64"),
+    "receiver": ("harmony/entry/src/main/ets/services/connection/role/ReceiverConnection.ets", "90c595ad3ca34f2576e1dd2faf771e13a6041bdc4419c429ae0aefc7bbd1beac"),
     # Recovery changed the source transport contract to await real OrderedSocketWriter completion.
     "source_transport": ("harmony/entry/src/main/ets/transport/SourceTcpSocketOwner.ets", "254b59d802e04e6edc788c478567e1bab480757c412aacd793c504ba5ce206f2"),
-    # Recovery moved source setup into explicit reconfigure/startCapture owners and added the
-    # normal/recovery media branches; the route checker below binds those consumers semantically.
-    "source_owner": ("harmony/entry/src/main/ets/services/connection/role/SourceConnectionOwner.ets", "a70de74c90671cef0881f42d56f5e48305073cb6888c94b706812648999a58b5"),
+    # The current Source owner checks Ready before capture and owns completion.
+    "source_owner": ("harmony/entry/src/main/ets/services/connection/role/SourceConnectionOwner.ets", "7c310af3549d3a6a8cde302f82bcac447c40b57e36b9442f7b3643552e5e555e"),
 }
 RECORD_SEALS = {**RECORD, "session": (None, RAW["session"]), "handshake": (None, RAW["handshake"])}
 SECURE_NAPI = ("coreSecureConnectionAbiVersion", "coreSecureConnectionNew",
@@ -127,7 +127,7 @@ def method_span(source, name):
     # A class can expose a method through an interface before implementing it. Bound the return
     # annotation at the declaration semicolon so the regex cannot consume an interface signature
     # and jump to a later class body's opening brace.
-    return matching_span(source, r"\b(?:private\s+)?" + re.escape(name) + r"\s*\([^{};]*\)\s*(?:\:[^{=;]+)?\s*\{", name)
+    return matching_span(source, r"(?<![.\w])(?:private\s+)?" + re.escape(name) + r"\s*\([^{};]*\)\s*(?:\:[^{=;]+)?\s*\{", name)
 def digest_body(source, bounds):
     return hashlib.sha256(re.sub(r"\s+", "", clean(source)[bounds[1]:bounds[2]]).encode()).hexdigest()
 def cpp_errors(source, raw=True):
@@ -390,7 +390,9 @@ def self_test(cpp, intent, profile, closure, record, legacy, auth, video_config,
         # pre-recovery literal that no longer exists in SourceConnectionOwner.
         "source_owner": "await session.sendVideoAccessUnit(item.bytes, item.keyframe, item.ptsUs",
     }
-    for label, token in record_routes.items():
+    for label, token in [*record_routes.items(), ("session", "this.handshake.canReturnInput()"),
+                         ("handshake", "this.capability.canReturnInput()"),
+                         ("receiver", "enabled && this.canReturnInput()")]:
         changed = dict(record); changed[label] = changed[label].replace(token, "renamedRecordRoute", 1)
         if not source_record_errors(changed, RECORD_SEALS, SECURE_ABI_OWNERS, SECURE_NAPI,
                                     method_span, clean, False): failures.append(f"record_route_mutant:{label}")
