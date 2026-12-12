@@ -2,6 +2,7 @@
 
 #include "superconnect_receiver_progress.h"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 
@@ -17,6 +18,8 @@ public:
     void reset(std::uint32_t rate = 0) noexcept {
         maximum_ = current_ = rate;
         last_ = {};
+        writeIndex_ = 0;
+        sentIds_ = {};
         prior_ = {};
         healthy_ = 0;
     }
@@ -29,6 +32,11 @@ public:
     }
 
     void admitted(Time now) noexcept { last_ = now; }
+
+    void sent(std::uint64_t sourceFrameId) noexcept {
+        sentIds_[writeIndex_] = sourceFrameId;
+        writeIndex_ = (writeIndex_ + 1) % sentIds_.size();
+    }
 
     void observe(const ScReceiverProgressWireV1& progress) noexcept {
         if (!maximum_ || !progress.session_generation || !progress.decoder_generation) return;
@@ -52,11 +60,12 @@ public:
         // Android publishes roughly once per second. Linux can report a single
         // frame every 100 ms. Keep the baseline until a comparable batch has
         // accumulated, including submissions that arrive between receives.
-        if (received < 3 && !progress.awaiting_keyframe
+        const bool congested = behind(progress.latest_source_frame_ids[0]);
+        if (!congested && received < 3 && !progress.awaiting_keyframe
             && (submitted < received || rendered < received)) return;
         prior_ = progress;
         // Compare deltas because past drops remain in cumulative counts.
-        const bool pressure = progress.awaiting_keyframe != 0
+        const bool pressure = congested || progress.awaiting_keyframe != 0
             || (received > submitted && received - submitted > 2)
             || (submitted > rendered && submitted - rendered > 4);
         if (pressure) {
@@ -77,6 +86,18 @@ public:
     }
 
 private:
+    // A completed socket write can still be waiting in the TCP receive buffer.
+    // Compare the latest complete peer frame with actual sent IDs. Capture IDs
+    // can jump, and the peer's clock is deliberately never consulted.
+    [[nodiscard]] bool behind(std::uint32_t completeId) const noexcept {
+        if (!completeId) return false;
+        const std::size_t budget = (std::clamp)(current_ / 7, 4U, 30U);
+        const auto position = (writeIndex_ + sentIds_.size() - 1 - budget) % sentIds_.size();
+        return sentIds_[position] > completeId;
+    }
+
+    std::array<std::uint64_t, 32> sentIds_{};
+    std::size_t writeIndex_ = 0;
     std::uint32_t maximum_ = 0;
     std::uint32_t current_ = 0;
     unsigned healthy_ = 0;

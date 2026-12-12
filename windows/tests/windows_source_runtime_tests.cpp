@@ -744,6 +744,45 @@ void run_runtime_gate(bool recordsActive) {
     }), "unsolicited encoder output reaches terminal state");
 }
 
+void run_transport_backlog_tests() {
+    superconnect::WindowsSourcePacing pacing;
+    pacing.reset(60);
+    ScReceiverProgressWireV1 feedback{};
+    feedback.session_generation = 7;
+    feedback.decoder_generation = 1;
+    auto report = [&](std::uint32_t received) {
+        // Captured frame IDs are sparse. Only actual encoded sends count.
+        for (auto& n : feedback.stage_counts) n = received;
+        for (auto& id : feedback.latest_source_frame_ids) id = 100 * received;
+        pacing.observe(feedback);
+    };
+    for (unsigned i = 1; i <= 4; ++i) pacing.sent(100 * i);
+    report(2);
+    report(3);
+    require(pacing.rate() == 60, "coalesced capture IDs do not imply a network queue");
+    for (unsigned i = 5; i <= 30; ++i) pacing.sent(100 * i);
+    report(8);
+    require(pacing.rate() < 60, "a healthy decoder does not conceal a growing TCP backlog");
+    const auto reduced = pacing.rate();
+    for (unsigned i = 0; i < 8; ++i) report(8);
+    require(pacing.rate() == reduced, "replayed feedback never reapplies backoff");
+    for (unsigned i = 31; i <= 300; ++i) pacing.sent(100 * i);
+    report(11);
+    require(pacing.rate() < reduced, "history is bounded when the receiver falls far behind");
+    const auto slow = pacing.rate();
+    report(300);
+    for (unsigned i = 301; i <= 316; ++i) {
+        pacing.sent(100 * i);
+        report(i);
+    }
+    require(pacing.rate() > slow, "a caught-up receiver can regain throughput");
+    pacing.reset(60);
+    feedback.session_generation = 8;
+    report(1);
+    report(4);
+    require(pacing.rate() == 60, "no send history from an earlier connection survives");
+}
+
 void run_pacing_tests() {
     using Pacing = superconnect::WindowsSourcePacing;
     Pacing pacing;
@@ -1021,6 +1060,7 @@ int main() {
         exercise_controller_barrier(controlRuntime, controlHarness);
         controlRuntime.shutdown();
 
+        run_transport_backlog_tests();
         run_pacing_tests();
         run_deadline_tests();
         run_recovery_window_tests();
