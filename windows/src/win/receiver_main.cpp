@@ -46,6 +46,7 @@ superconnect::WindowsDeviceHome gHome;
 superconnect::WindowsMirrorWindow gMirror;
 
 superconnect::WindowsSessionInspectorMailbox gInspectorMailbox;
+superconnect::WindowsPairingPrompt gPairingPrompt;
 std::atomic<HWND> gWindow{nullptr};
 std::atomic<bool> gReceiverStopCompleted{false};
 bool gClosePromptOpen = false;
@@ -94,6 +95,7 @@ superconnect::WindowsReceiverRuntimeContext receiver_runtime_context() {
         gWindow,
         gInspectorMailbox,
         post_presentation,
+        &gPairingPrompt,
     };
 }
 
@@ -236,18 +238,26 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
             bounds->bottom-bounds->top,SWP_NOACTIVATE|SWP_NOZORDER);
         return 0;
     }
+    case WM_DISPLAYCHANGE:
+        if (gSourceController) gSourceController->displays_changed();
+        return 0;
     case WM_WTSSESSION_CHANGE:
         if (wParam == WTS_SESSION_LOCK || wParam == WTS_SESSION_LOGOFF) {
+            gPairingPrompt.dismiss();
             release_remote_input("session_lock");
             if (gSourceController) gSourceController->request_stop();
         }
         return 0;
     case WM_POWERBROADCAST:
         if (wParam == PBT_APMSUSPEND) {
+            gPairingPrompt.dismiss();
             release_remote_input("system_suspend");
             if (gSourceController) gSourceController->request_stop();
         }
         return TRUE;
+    case superconnect::WindowsPairingPrompt::wakeMessage:
+        gPairingPrompt.refresh(window);
+        return 0;
     case kPresentationMessage:
         if (drain_presentation()) refresh_windows();
         return 0;
@@ -275,6 +285,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
     case WM_DESTROY: {
         WTSUnRegisterSessionNotification(window);
         gWindow.store(nullptr);
+        gPairingPrompt.dismiss();
         if (gSourceController) {
             gSourceController->shutdown();
             gSourceController->destroy_controls();

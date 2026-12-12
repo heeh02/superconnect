@@ -1,0 +1,12 @@
+#include <windows.h>
+#pragma code_page(65001)
+
+2100 DIALOGEX 0, 0, 264, 108
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Superconnect · 配对请求"
+FONT 9, "Microsoft YaHei UI"
+BEGIN
+    LTEXT "", 2101, 12, 10, 240, 62, SS_NOPREFIX
+    DEFPUSHBUTTON "拒绝(&N)", IDNO, 120, 79, 60, 20
+    PUSHBUTTON "允许(&Y)", IDYES, 188, 79, 64, 20
+END

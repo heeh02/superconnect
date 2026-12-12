@@ -1,5 +1,6 @@
 #include "win/h264_annex_b.hpp"
 #include "win/mf_h264_source_encoder.hpp"
+#include "win/mf_h264_source_queue.hpp"
 #include "win/mf_video_decoder.hpp"
 #include "win/windows_source_capture.hpp"
 #include "win/windows_source_frame_copy.hpp"
@@ -25,6 +26,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <future>
 #include <iostream>
 #include <iterator>
 #include <mutex>
@@ -152,6 +154,67 @@ void overwrite_texture(
     }
     context->UpdateSubresource(texture, 0, nullptr, pixels.data(), width * 4, 0);
     context->Flush();
+}
+
+void test_pending_output_wait() {
+    using Queue = superconnect::MfH264SourceQueue;
+    Queue queue;
+    std::mutex mutex;
+    std::unique_lock lock(mutex);
+    Queue::Frame frame;
+    const auto immediate = std::chrono::milliseconds::zero();
+    require(queue.take(lock, true, frame, immediate) == Queue::Result::timeout,
+            "an outstanding sample cannot block a serial producer forever");
+    require(queue.push({{}, 11, 100}), "delayed encoder accepts an additional input");
+    require(queue.take(lock, true, frame, immediate) == Queue::Result::frame
+                && frame.sourceFrameId == 11,
+            "available input continues a delayed transform before timing out");
+    require(queue.push({{}, 12, 200}), "a final input can be queued before drain");
+    queue.stop();
+    require(queue.take(lock, true, frame, immediate) == Queue::Result::frame
+                && frame.sourceFrameId == 12,
+            "drain preserves already accepted input");
+    require(queue.take(lock, true, frame, immediate) == Queue::Result::stopped,
+            "owner drain takes priority over an outstanding output timeout");
+    require(queue.take(lock, false, frame, immediate) == Queue::Result::stopped,
+            "idle worker stops without a timeout");
+}
+
+void test_worker_failure(
+    ID3D11Device* device,
+    ID3D11Texture2D* validTexture,
+    const superconnect::MfH264SourceEncoderConfig& config
+) {
+    const auto resized = make_test_texture(device, config.width + 2, config.height);
+    std::promise<std::uint64_t> terminal;
+    auto notified = terminal.get_future();
+    unsigned terminalCount = 0;
+    std::vector<MfH264EncodedFrame> output;
+    superconnect::MfH264SourceEncoder encoder;
+    const auto emit = [&](MfH264EncodedFrame frame) { output.push_back(std::move(frame)); };
+    const auto failed = [&](std::uint64_t generation) {
+        require(!encoder.request_keyframe(), "terminal callback runs unlocked after closing input");
+        if (++terminalCount == 1) terminal.set_value(generation);
+    };
+    require(encoder.start(config, 78, emit, failed), "worker failure fixture starts");
+    require(encoder.submit_frame(resized.Get(), 1, 10'000'000, config.rotation),
+            "a changed texture is queued for worker-side conversion");
+    require(notified.wait_for(std::chrono::seconds(2)) == std::future_status::ready
+                && notified.get() == 78,
+            "conversion failure reports the active generation without another input or stop");
+    require(!encoder.submit_frame(validTexture, 2, 10'333'333, config.rotation),
+            "terminal generation refuses later submissions");
+    require(!encoder.stop_and_drain(), "worker conversion failure is retained through drain");
+    require(terminalCount == 1 && output.empty(),
+            "one terminal signal ends the generation without a synthetic output");
+
+    require(encoder.start(config, 79, emit, failed), "a fresh generation starts after failure");
+    require(encoder.submit_frame(validTexture, 1, 20'000'000, config.rotation),
+            "restarted encoder accepts a valid texture");
+    require(encoder.stop_and_drain(), "owner stop drains the restarted encoder");
+    require(terminalCount == 1 && output.size() == 1 && output.front().generation == 79
+                && output.front().keyframe,
+            "normal drain returns a fresh IDR without a late or duplicate terminal signal");
 }
 
 bool decode_with_bounded_microsoft_drain(const std::vector<std::uint8_t>& bytes, int width, int height) {
@@ -327,6 +390,8 @@ int main(int argc, char** argv) {
         .frameRateDenominator = 1,
         .bitrate = 2'000'000,
     };
+    test_pending_output_wait();
+    test_worker_failure(device.Get(), ownedTexture.Get(), config);
     std::vector<MfH264EncodedFrame> encoded;
     require(
         encoder.start(config, 77, [&](MfH264EncodedFrame frame) {

@@ -14,6 +14,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <string>
 
 namespace superconnect::windows_android_lab {
 
@@ -23,6 +24,7 @@ struct RealWgcMonitor final {
     std::uint32_t width = 0;
     std::uint32_t height = 0;
     DXGI_MODE_ROTATION rotation = DXGI_MODE_ROTATION_IDENTITY;
+    std::wstring deviceName;
 };
 
 void require_real_wgc_interactive_session();

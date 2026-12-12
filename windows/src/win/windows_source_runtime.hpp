@@ -9,6 +9,7 @@
 #include "core/source_session.hpp"
 #include "win/mf_h264_source_encoder.hpp"
 #include "win/windows_source_capture.hpp"
+#include "win/windows_source_handshake_deadline.hpp"
 #include "win/windows_source_transport.hpp"
 
 #include <windows.h>
@@ -47,6 +48,8 @@ struct WindowsSourceMonitorSelection final {
     std::uint32_t width = 0;
     std::uint32_t height = 0;
     DXGI_MODE_ROTATION rotation = DXGI_MODE_ROTATION_IDENTITY;
+    std::wstring deviceName;
+    bool operator==(const WindowsSourceMonitorSelection&) const = default;
 };
 
 struct WindowsSourceShareIntent final {
@@ -112,7 +115,8 @@ struct WindowsSourceRuntimeEffects final {
     std::function<bool(
         const MfH264SourceEncoderConfig&,
         std::uint64_t,
-        MfH264SourceEncoder::OutputCallback
+        MfH264SourceEncoder::OutputCallback,
+        MfH264SourceEncoder::TerminalCallback
     )> startEncoder;
     std::function<bool(
         ID3D11Texture2D*,
@@ -147,6 +151,7 @@ struct WindowsSourceRuntimeConfig final {
     WindowsSourceRuntimeEffects effects;
     std::uint64_t firstLifecycleGeneration = 1;
     std::uint64_t firstRecoveryRequestId = 1;
+    std::uint64_t recoveryWindowMs = 120'000;
 };
 
 /// Single-owner Source product runtime. Only its worker calls SourceSession, lifecycle/recovery,
@@ -182,6 +187,7 @@ private:
         sessionKeyframe,
         captureFrame,
         captureTerminal,
+        encoderTerminal,
         encoderFrame,
         timer,
     };
@@ -239,7 +245,7 @@ private:
     void begin_attempt(const RustConnectionRecoveryEffect& effect);
     void begin_stop(StopMode mode);
     void finish_stop();
-    void apply_recovery(RustConnectionRecoveryEffects& effects);
+    void apply_recovery(RustConnectionRecoveryEffects& effects, bool allowSameEndpoint = true);
     void set_state(WindowsSourceRuntimeState state);
     void log(std::string message);
     [[nodiscard]] bool active_transport(
@@ -253,8 +259,7 @@ private:
     [[nodiscard]] SourceSessionCallbacks make_source_callbacks();
     [[nodiscard]] WindowsSourceTransportCallbacks make_transport_callbacks();
     void publish_snapshot();
-    void arm_recovery_timer(std::uint64_t token, std::uint64_t delayMs);
-    void arm_handshake_timer(std::uint64_t token);
+    void arm_recovery_timer(const RustConnectionRecoveryEffect& effect);
     void cancel_timer(std::uint64_t token);
     void complete_pending_writes(bool success);
     void handle_media_write_completed(bool success);
@@ -279,7 +284,8 @@ private:
     std::optional<WindowsSourceTransportIdentity> activeTransport_;
     std::unordered_map<std::uint64_t, PendingWrite> pendingWrites_;
     std::optional<RuntimeTimer> recoveryTimer_;
-    std::optional<RuntimeTimer> handshakeTimer_;
+    std::optional<RuntimeTimer> retryTimer_;
+    std::optional<WindowsSourceHandshakeDeadline> handshakeTimer_;
     std::uint64_t endpointId_ = 0;
     std::uint64_t activeAttempt_ = 0;
     std::uint64_t recoverySession_ = 0;

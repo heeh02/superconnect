@@ -62,9 +62,15 @@ const wchar_t* windows_wireless_setup_copy(WindowsWirelessSetupState state) noex
 }
 
 std::wstring windows_pairing_confirmation_copy(std::wstring_view peerDisplayName) {
-    return std::wstring(peerDisplayName)
-        + L" wants to pair with this Windows receiver.\n\n"
-        + L"Allow pairing? Only approve a device you recognize.";
+    std::wstring name;
+    for (const auto ch : peerDisplayName) {
+        if (name.size() >= 48) return {};
+        if (ch < 0x20 || (ch >= 0x7f && ch <= 0x9f)
+            || (ch >= 0x2028 && ch <= 0x202e) || (ch >= 0x2066 && ch <= 0x2069)) return {};
+        name.push_back(ch);
+    }
+    if (name.find_first_not_of(L' ') == std::wstring::npos) return {};
+    return L"“" + name + L"” 请求与这台 Windows 设备配对。\n\n请核对设备名称，只允许你认识的设备。";
 }
 
 }  // namespace superconnect

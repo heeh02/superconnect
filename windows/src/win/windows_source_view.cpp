@@ -54,7 +54,7 @@ const wchar_t* windows_source_state_text(WindowsSourceRuntimeState state) noexce
     case WindowsSourceRuntimeState::idle: return L"选择接收设备地址和要投出的显示器，开始共享画面。";
     case WindowsSourceRuntimeState::selecting: return L"选择接收设备地址和要投出的显示器，开始共享画面。";
     case WindowsSourceRuntimeState::connecting: return L"正在连接设备";
-    case WindowsSourceRuntimeState::authenticating: return L"正在确认安全连接";
+    case WindowsSourceRuntimeState::authenticating: return L"请查看对端配对提示，正在验证连接";
     case WindowsSourceRuntimeState::ready: return L"正在开始投屏";
     case WindowsSourceRuntimeState::streaming: return L"正在投屏 · 仅查看";
     case WindowsSourceRuntimeState::recovering: return L"连接中断，正在重连";
@@ -65,42 +65,6 @@ const wchar_t* windows_source_state_text(WindowsSourceRuntimeState state) noexce
 }
 
 namespace {
-
-BOOL CALLBACK monitor_callback(HMONITOR monitor, HDC, LPRECT, LPARAM data) {
-    auto* output = reinterpret_cast<std::vector<WindowsSourceMonitorOption>*>(data);
-    if (output == nullptr) return TRUE;
-
-    MONITORINFOEXW info{};
-    info.cbSize = sizeof(info);
-    if (!GetMonitorInfoW(monitor, &info)) return TRUE;
-
-    DEVMODEW mode{};
-    mode.dmSize = sizeof(mode);
-    if (!EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode)) return TRUE;
-
-    // The current display mode is the capture-size authority. Keep its width/height ordering
-    // exactly as reported alongside the orientation; never swap dimensions for rotated modes.
-    const auto width = mode.dmPelsWidth;
-    const auto height = mode.dmPelsHeight;
-    if (width == 0 || height == 0) {
-        return TRUE;
-    }
-    DXGI_MODE_ROTATION rotation = DXGI_MODE_ROTATION_IDENTITY;
-    switch (mode.dmDisplayOrientation) {
-    case DMDO_90: rotation = DXGI_MODE_ROTATION_ROTATE90; break;
-    case DMDO_180: rotation = DXGI_MODE_ROTATION_ROTATE180; break;
-    case DMDO_270: rotation = DXGI_MODE_ROTATION_ROTATE270; break;
-    default: break;
-    }
-    output->push_back({
-        monitor,
-        info.szDevice,
-        static_cast<std::uint32_t>(width),
-        static_cast<std::uint32_t>(height),
-        rotation,
-    });
-    return TRUE;
-}
 
 HWND create_child(
     LPCWSTR className,
@@ -117,12 +81,6 @@ HWND create_child(
 }
 
 }  // namespace
-
-std::vector<WindowsSourceMonitorOption> WindowsSourceView::enumerate_monitors() {
-    std::vector<WindowsSourceMonitorOption> result;
-    EnumDisplayMonitors(nullptr, nullptr, monitor_callback, reinterpret_cast<LPARAM>(&result));
-    return result;
-}
 
 bool WindowsSourceView::create_controls(HWND parent, ShareHandler share, StopHandler stop) {
     if (parent == nullptr || endpointEdit_ != nullptr) return false;
@@ -161,7 +119,26 @@ bool WindowsSourceView::create_controls(HWND parent, ShareHandler share, StopHan
     }
     SendMessageW(endpointEdit_, EM_SETLIMITTEXT, kMaximumEndpointCharacters, 0);
 
-    monitors_ = enumerate_monitors();
+    static_cast<void>(refresh_monitors());
+    if (!monitors_.empty()) {
+        displayChanged_ = SendMessageW(monitorCombo_, CB_SETCURSEL, 0, 0) == CB_ERR;
+    }
+    layout_controls();
+    if (receiverFullscreen_) set_receiver_fullscreen(true);
+    return true;
+}
+
+bool WindowsSourceView::refresh_monitors() {
+    return update_monitors(enumerate_monitors());
+}
+
+bool WindowsSourceView::update_monitors(std::vector<WindowsSourceMonitorOption> monitors) {
+    if (!monitorCombo_) return false;
+    const auto previous = selected_monitor();
+    if (previous && monitors == monitors_) return true;
+    monitors_ = std::move(monitors);
+    SendMessageW(monitorCombo_, CB_RESETCONTENT, 0, 0);
+    bool restored = false;
     for (std::size_t index = 0; index < monitors_.size(); ++index) {
         const auto& option = monitors_[index];
         std::wstring label = L"显示器" + std::to_wstring(index + 1) + L" · ";
@@ -170,16 +147,17 @@ bool WindowsSourceView::create_controls(HWND parent, ShareHandler share, StopHan
         label.append(std::to_wstring(option.height));
         const auto item = SendMessageW(
             monitorCombo_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
-        if (item != CB_ERR) {
+        if (item >= 0) {
             SendMessageW(
                 monitorCombo_, CB_SETITEMDATA, static_cast<WPARAM>(item),
                 static_cast<LPARAM>(index));
+            if (previous && option == *previous && !restored) {
+                restored = SendMessageW(monitorCombo_, CB_SETCURSEL, item, 0) != CB_ERR;
+            }
         }
     }
-    if (!monitors_.empty()) SendMessageW(monitorCombo_, CB_SETCURSEL, 0, 0);
-    layout_controls();
-    if (receiverFullscreen_) set_receiver_fullscreen(true);
-    return true;
+    displayChanged_ = !restored;
+    return restored;
 }
 
 void WindowsSourceView::destroy_controls() noexcept {
@@ -235,7 +213,10 @@ void WindowsSourceView::update_controls(
     EnableWindow(
         stopButton_, (waitingReceiverStopped || !idle) ? TRUE : FALSE);
 
-    if (invalidEndpoint_) {
+    if (displayChanged_) {
+        SetWindowTextW(statusStatic_, monitors_.empty()
+            ? L"未检测到显示器，请连接后重试" : L"显示设置已更改，请重新选择显示器");
+    } else if (invalidEndpoint_) {
         SetWindowTextW(statusStatic_, windows_product_copy(receiver_display::copyKeyInvalidAddress));
     } else if (waitingReceiverStopped) {
         SetWindowTextW(statusStatic_, L"正在停止接收，随后开始投出本机");
@@ -258,9 +239,17 @@ void WindowsSourceView::set_receiver_fullscreen(bool fullscreen) {
 
 bool WindowsSourceView::handle_command(WPARAM wParam) {
     if (LOWORD(wParam) == endpointControl && HIWORD(wParam) == EN_CHANGE) invalidEndpoint_ = false;
+    if (LOWORD(wParam) == monitorControl && HIWORD(wParam) == CBN_SELCHANGE) {
+        displayChanged_ = !selected_monitor().has_value();
+        return true;
+    }
     if (HIWORD(wParam) != BN_CLICKED) return false;
     switch (LOWORD(wParam)) {
     case shareControl: {
+        if (!refresh_monitors()) {
+            SetFocus(monitorCombo_);
+            return true;
+        }
         const auto intent = selected_intent();
         if (!intent || !shareHandler_) {
             invalidEndpoint_ = true;
@@ -284,18 +273,21 @@ bool WindowsSourceView::handle_command(WPARAM wParam) {
 std::optional<WindowsSourceShareIntent> WindowsSourceView::selected_intent() const {
     if (endpointEdit_ == nullptr || monitorCombo_ == nullptr) return std::nullopt;
     const auto endpoint = parse_endpoint(window_text(endpointEdit_));
+    const auto monitor = selected_monitor();
+    if (!endpoint || !monitor) return std::nullopt;
+    return WindowsSourceShareIntent{*endpoint, *monitor};
+}
+
+std::optional<WindowsSourceMonitorOption> WindowsSourceView::selected_monitor() const {
+    if (!monitorCombo_) return std::nullopt;
     const auto selected = SendMessageW(monitorCombo_, CB_GETCURSEL, 0, 0);
-    if (!endpoint || selected == CB_ERR) return std::nullopt;
+    if (selected == CB_ERR) return std::nullopt;
     const auto itemData = SendMessageW(
         monitorCombo_, CB_GETITEMDATA, static_cast<WPARAM>(selected), 0);
     if (itemData == CB_ERR || static_cast<std::size_t>(itemData) >= monitors_.size()) {
         return std::nullopt;
     }
-    const auto& monitor = monitors_[static_cast<std::size_t>(itemData)];
-    return WindowsSourceShareIntent{
-        *endpoint,
-        {monitor.monitor, monitor.width, monitor.height, monitor.rotation},
-    };
+    return monitors_[static_cast<std::size_t>(itemData)];
 }
 
 }  // namespace superconnect

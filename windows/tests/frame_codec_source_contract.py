@@ -49,9 +49,12 @@ AUTH_SEALS = {
     # Product composition injects a relative credential directory. Standard keeps its
     # existing Peers directory and development identities have isolated roots. An absolute
     # path or dot segment fails closed. DPAPI, Rust proof checks and SDK include order remain.
-    # Regenerate with --print-auth-seals windows/src after reviewing both native files.
-    "win/cng_receiver_authenticator.cpp": "931275c73a2d7c77b3dd0c577ffdc48d032535d3189ea2b63fd15c33f4dcfc5f",
-    "win/cng_receiver_authenticator.hpp": "a80c20cea5caa581eb60a9d4d3d7f3a55c61e81a3a4dabc40abb8b8337a53d1f",
+    # Both directions use a single DPAPI adapter. Check its implementation and
+    # interface with the receiver, including the failure-preserving replacement.
+    "win/cng_receiver_authenticator.cpp": "76c2ede970594b5cd28fd32a778c8c7966980fa45e54669ce2c711e139e799ba",
+    "win/cng_receiver_authenticator.hpp": "8b70f7ed653b1d016a738155a09def324c44b4af3e02496d4348448dd7dbea80",
+    "win/windows_peer_secret_store.cpp": "51e3a1208a9b137335b258cbecf93ac9a49449c5924582e3292c8e2852e58988",
+    "win/windows_peer_secret_store.hpp": "b45b29e98fff448eb471a6091ed4c991688e6e48a1871171697bb371a7f7be73",
 }
 PUSH_ORDER = (
     ("ScStatus status = sc_frame_decoder_push_v1(decoder, bytes.data(), bytes.size());", 0),

@@ -1,5 +1,6 @@
 #include "win/mf_h264_source_encoder.hpp"
 #include "win/h264_annex_b.hpp"
+#include "win/mf_h264_source_queue.hpp"
 #include "win/source_bgra_to_nv12.hpp"
 
 #ifdef _WIN32
@@ -12,9 +13,7 @@
 #include <wmcodecdsp.h>
 
 #include <algorithm>
-#include <condition_variable>
 #include <cstring>
-#include <deque>
 #include <future>
 #include <limits>
 #include <map>
@@ -28,8 +27,6 @@ namespace superconnect {
 namespace {
 
 using Microsoft::WRL::ComPtr;
-
-constexpr std::size_t kMaximumPendingFrames = 3;
 
 HRESULT set_video_type(
     IMFMediaType* type,
@@ -70,21 +67,13 @@ bool valid_rotation(DXGI_MODE_ROTATION rotation) {
 }  // namespace
 
 struct MfH264SourceEncoder::Impl {
-    struct PendingFrame {
-        ComPtr<ID3D11Texture2D> texture;
-        std::uint64_t sourceFrameId = 0;
-        std::int64_t compositorTime = 0;
-        DXGI_MODE_ROTATION rotation = DXGI_MODE_ROTATION_IDENTITY;
-    };
-
-    mutable std::mutex mutex;
-    std::condition_variable ready;
-    std::deque<PendingFrame> frames;
+    std::mutex mutex;
+    MfH264SourceQueue queue;
     std::thread worker;
     MfH264SourceEncoderConfig config;
     std::uint64_t generation = 0;
     OutputCallback output;
-    bool stopRequested = false;
+    TerminalCallback terminal;
     bool keyframeRequested = false;
     bool started = false;
     bool failed = false;
@@ -269,7 +258,7 @@ struct MfH264SourceEncoder::Impl {
         return false;
     }
 
-    bool process_frame(PendingFrame frame, bool forceKeyframe) {
+    bool process_frame(MfH264SourceQueue::Frame frame, bool forceKeyframe) {
         std::vector<std::uint8_t> nv12;
         if (!converter.convert(frame.texture.Get(), nv12)) {
             return fail("BGRA source texture could not be converted to NV12");
@@ -305,8 +294,11 @@ struct MfH264SourceEncoder::Impl {
 
     void release_media_foundation() {
         if (encoder) {
-            encoder->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
-            if (!drain_output()) fail("Microsoft H.264 encoder drain failed");
+            // Never deliver a delayed access unit after announcing a broken generation.
+            if (!failed) {
+                encoder->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
+                if (!drain_output()) fail("Microsoft H.264 encoder drain failed");
+            }
             encoder->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
             encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
         }
@@ -320,6 +312,40 @@ struct MfH264SourceEncoder::Impl {
         if (mfStarted) {
             MFShutdown();
             mfStarted = false;
+        }
+    }
+
+    bool encode_frames() {
+        for (;;) {
+            MfH264SourceQueue::Frame frame;
+            bool forceKeyframe = false;
+            {
+                std::unique_lock lock(mutex);
+                const auto result = queue.take(lock, !pendingMetadata.empty(), frame);
+                if (result == MfH264SourceQueue::Result::stopped) return true;
+                if (result == MfH264SourceQueue::Result::timeout) {
+                    lock.unlock();
+                    return fail("H.264 encoder timed out waiting for pending output");
+                }
+                forceKeyframe = std::exchange(keyframeRequested, false);
+            }
+            if (!process_frame(std::move(frame), forceKeyframe)) return false;
+        }
+    }
+
+    void report_terminal() {
+        TerminalCallback notify;
+        {
+            std::scoped_lock lock(mutex);
+            failed = true;
+            if (!queue.stopping()) notify = std::move(terminal);
+            queue.reset();
+        }
+        if (!notify) return;
+        try {
+            notify(generation);
+        } catch (...) {
+            OutputDebugStringA("[Superconnect Source] H.264 terminal callback threw\n");
         }
     }
 
@@ -354,19 +380,10 @@ struct MfH264SourceEncoder::Impl {
             started = true;
         }
         readyPromise.set_value(true);
-        for (;;) {
-            PendingFrame frame;
-            bool forceKeyframe = false;
-            {
-                std::unique_lock lock(mutex);
-                ready.wait(lock, [this] { return stopRequested || !frames.empty(); });
-                if (frames.empty() && stopRequested) break;
-                frame = std::move(frames.front());
-                frames.pop_front();
-                forceKeyframe = keyframeRequested;
-                keyframeRequested = false;
-            }
-            if (!process_frame(std::move(frame), forceKeyframe)) break;
+        try {
+            if (!encode_frames()) report_terminal();
+        } catch (...) {
+            report_terminal();
         }
         release_media_foundation();
         {
@@ -378,8 +395,9 @@ struct MfH264SourceEncoder::Impl {
 
     bool start_encoder(
         const MfH264SourceEncoderConfig& requestedConfig,
-            std::uint64_t requestedGeneration,
-        OutputCallback callback
+        std::uint64_t requestedGeneration,
+        OutputCallback callback,
+        TerminalCallback onTerminal
     ) {
         stop_and_drain();
         if (!callback || requestedGeneration == 0 || requestedConfig.width <= 0
@@ -392,11 +410,11 @@ struct MfH264SourceEncoder::Impl {
             config = requestedConfig;
             generation = requestedGeneration;
             output = std::move(callback);
-            stopRequested = false;
+            terminal = std::move(onTerminal);
             keyframeRequested = true;
             started = false;
             failed = false;
-            frames.clear();
+            queue.reset();
             pendingMetadata.clear();
             timestampOrigin.reset();
             lastTimestamp.reset();
@@ -419,29 +437,13 @@ struct MfH264SourceEncoder::Impl {
     ) {
         if (texture == nullptr || sourceFrameId == 0 || compositorTime < 0) return false;
         std::scoped_lock lock(mutex);
-        if (!started || failed || stopRequested || rotation != config.rotation) return false;
-        PendingFrame frame;
-        frame.texture = texture;
-        frame.sourceFrameId = sourceFrameId;
-        frame.compositorTime = compositorTime;
-        frame.rotation = rotation;
-        if (frames.size() >= kMaximumPendingFrames) {
-            // Preserve the front pending frame and coalesce only the newest pending frame. This
-            // keeps the bounded queue low-latency without turning a temporary encoder stall into
-            // a Source terminal error. Reject a replacement that would break input ordering.
-            if (frames.empty() || sourceFrameId <= frames.back().sourceFrameId
-                || compositorTime <= frames.back().compositorTime) return false;
-            frames.back() = std::move(frame);
-        } else {
-            frames.push_back(std::move(frame));
-        }
-        ready.notify_one();
-        return true;
+        if (!started || failed || rotation != config.rotation) return false;
+        return queue.push({ComPtr<ID3D11Texture2D>(texture), sourceFrameId, compositorTime, rotation});
     }
 
     bool request() {
         std::scoped_lock lock(mutex);
-        if (!started || failed || stopRequested) return false;
+        if (!started || failed || queue.stopping()) return false;
         keyframeRequested = true;
         return true;
     }
@@ -451,8 +453,7 @@ struct MfH264SourceEncoder::Impl {
         {
             std::scoped_lock lock(mutex);
             if (!worker.joinable()) return !failed;
-            stopRequested = true;
-            ready.notify_one();
+            queue.stop();
             workerToJoin = std::move(worker);
         }
         if (workerToJoin.joinable()) workerToJoin.join();
@@ -468,9 +469,10 @@ MfH264SourceEncoder::~MfH264SourceEncoder() = default;
 bool MfH264SourceEncoder::start(
     const MfH264SourceEncoderConfig& config,
     std::uint64_t generation,
-    OutputCallback callback
+    OutputCallback callback,
+    TerminalCallback terminal
 ) {
-    return impl_->start_encoder(config, generation, std::move(callback));
+    return impl_->start_encoder(config, generation, std::move(callback), std::move(terminal));
 }
 
 bool MfH264SourceEncoder::submit_frame(

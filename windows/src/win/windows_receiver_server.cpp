@@ -206,6 +206,15 @@ void WindowsReceiverServer::run_client(
                 log("pairing consent has no matching Session handshake timer; closing");
                 return false;
             }
+            WindowsPairingWindow window{
+                timerDeadline_, [this, owner, token = timerToken_] {
+                    return !listenerStop_.stop_requested() && clientOwner_.load() == owner
+                        && stopPeerOwner_.load() != owner
+                        && timerOwner_ == owner && timerToken_ == token;
+                },
+            };
+            if (!window.valid()) return false;
+            if (callbacks_.onPairingWindow) callbacks_.onPairingWindow(std::move(window));
             return true;
         },
         .onAuthenticationReady = [this, owner, &session] {
@@ -281,7 +290,7 @@ void WindowsReceiverServer::run_client(
 
     std::array<std::uint8_t, 64 * 1024> buffer{};
     while (running_) {
-        if (stopPeerOwner_.load() == owner || listenerThread_.get_stop_token().stop_requested()) {
+        if (stopPeerOwner_.load() == owner || listenerStop_.stop_requested()) {
             closingPeer->store(true);
             session->close();
             break;
@@ -300,7 +309,7 @@ void WindowsReceiverServer::run_client(
         const auto readStatus = sc_transport_stream_read_v1(
             stream, buffer.data(), buffer.size(), &received);
         // A cancellation arriving during the bounded read poll takes precedence over data.
-        if (stopPeerOwner_.load() == owner || listenerThread_.get_stop_token().stop_requested())
+        if (stopPeerOwner_.load() == owner || listenerStop_.stop_requested())
             continue;
         if (readStatus == SC_TRANSPORT_TIMEOUT || readStatus == SC_TRANSPORT_WOULD_BLOCK) {
             if (const auto fired = sessionHandshakeTimer->take_expired()) {

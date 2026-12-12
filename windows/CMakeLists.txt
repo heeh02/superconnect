@@ -503,10 +503,19 @@ add_executable(superconnect_windows_core_tests
 )
 target_link_libraries(superconnect_windows_core_tests PRIVATE superconnect_windows_core)
 if(WIN32)
+    add_library(superconnect_windows_peer_store STATIC src/win/windows_peer_secret_store.cpp)
+    target_compile_features(superconnect_windows_peer_store PUBLIC cxx_std_20)
+    target_include_directories(superconnect_windows_peer_store PRIVATE src ../core/include)
+    target_compile_definitions(superconnect_windows_peer_store PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(superconnect_windows_peer_store PUBLIC crypt32 ole32 shell32)
+    if(MSVC)
+        target_compile_options(superconnect_windows_peer_store PRIVATE /W4 /permissive- /utf-8)
+    endif()
     target_sources(superconnect_windows_core_tests PRIVATE
         src/win/cng_receiver_authenticator.cpp
     )
     target_link_libraries(superconnect_windows_core_tests PRIVATE
+        superconnect_windows_peer_store
         bcrypt
         crypt32
         ole32
@@ -802,6 +811,7 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         src/win/windows_receiver_writer.cpp
         src/win/windows_receiver_control.cpp
         src/win/windows_receiver_runtime.cpp
+        src/win/windows_pairing_prompt.cpp
         src/win/windows_single_instance.cpp
         src/win/windows_receiver_view.cpp
         src/win/windows_session_inspector_mailbox.cpp
@@ -813,6 +823,7 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         src/win/windows_mirror_window.cpp
     )
     target_link_libraries(superconnect_windows_receiver_baseline PUBLIC
+        superconnect_windows_peer_store
         superconnect_windows_core
         superconnect_windows_presentation
         superconnect_core
@@ -849,7 +860,6 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         src/win/h264_annex_b.cpp
         src/win/mf_h264_source_encoder.cpp
         src/win/source_bgra_to_nv12.cpp
-        src/win/windows_peer_secret_store.cpp
         src/win/windows_source_capture.cpp
         src/win/windows_source_controller.cpp
         src/win/windows_source_endpoint_text.cpp
@@ -859,6 +869,7 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         src/win/windows_source_runtime_effects.cpp
         src/win/windows_source_runtime_media.cpp
         src/win/windows_source_transport.cpp
+        src/win/windows_source_monitor.cpp
         src/win/windows_source_view.cpp
     )
     target_include_directories(superconnect_windows_source_native PUBLIC
@@ -869,6 +880,7 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         WINVER=0x0A00 _WIN32_WINNT=0x0A00
     )
     target_link_libraries(superconnect_windows_source_native PUBLIC
+        superconnect_windows_peer_store
         superconnect_windows_core
         superconnect_core
         superconnect_transport
@@ -974,12 +986,14 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         PROPERTIES TIMEOUT 20)
     # These fixtures exercise the same Standard receiver and source policy.
     # The pipeline replay takes an external sample directory and runs separately.
+    add_executable(superconnect_windows_android_receiver_lab_tests tests/windows_android_receiver_lab.cpp)
     add_executable(superconnect_windows_device_home_tests tests/windows_device_home_tests.cpp)
     add_executable(superconnect_windows_product_mirror_pipeline_tests
         tests/windows_product_mirror_pipeline_tests.cpp)
     add_executable(superconnect_windows_phone_control_tests tests/windows_phone_control_tests.cpp)
     add_executable(superconnect_windows_mirror_geometry_tests tests/windows_mirror_geometry_tests.cpp)
     foreach(fixture IN ITEMS
+            superconnect_windows_android_receiver_lab_tests
             superconnect_windows_device_home_tests
             superconnect_windows_product_mirror_pipeline_tests
             superconnect_windows_phone_control_tests
@@ -994,6 +1008,8 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
     endforeach()
     target_link_libraries(superconnect_windows_device_home_tests PRIVATE superconnect_windows_source_native)
     target_link_libraries(superconnect_windows_product_mirror_pipeline_tests PRIVATE superconnect_windows_source_native)
+    add_test(NAME superconnect_windows_android_receiver_lab_tests COMMAND superconnect_windows_android_receiver_lab_tests)
+    set_tests_properties(superconnect_windows_android_receiver_lab_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 210)
     add_test(NAME superconnect_windows_device_home_tests COMMAND superconnect_windows_device_home_tests)
     add_test(NAME superconnect_windows_phone_control_tests COMMAND superconnect_windows_phone_control_tests)
     add_test(NAME superconnect_windows_mirror_geometry_tests COMMAND superconnect_windows_mirror_geometry_tests)
@@ -1056,6 +1072,7 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
     function(add_superconnect_windows_product target composition resource)
         add_executable(${target} WIN32
             src/win/receiver_main.cpp
+            src/win/windows_pairing_prompt.rc
             src/win/windows_product_main.cpp
             src/win/windows_source_product_runtime.cpp
             src/win/windows_core_abi_observer.cpp

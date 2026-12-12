@@ -116,8 +116,11 @@ void WindowsSourceRuntime::handle_transport_closed(
         begin_stop(StopMode::terminal);
         return;
     }
-    apply_recovery(effects);
-    if (!stopInFlight_) begin_stop(StopMode::recover);
+    // Drain the old transport before applying a fallback dial. A fixed manual
+    // address is not a fresh discovery until the next retry timer fires.
+    const bool lostSession = recoverySession_ != 0;
+    begin_stop(StopMode::recover);
+    apply_recovery(effects, lostSession);
 }
 
 void WindowsSourceRuntime::handle_timer(
@@ -131,8 +134,9 @@ void WindowsSourceRuntime::handle_timer(
         if (session_) session_->handshake_timer_fired(token);
         return;
     }
-    if (!recoveryTimer_ || recoveryTimer_->token != token || !recovery_) return;
-    recoveryTimer_.reset();
+    if (!recovery_ || ((!recoveryTimer_ || recoveryTimer_->token != token)
+        && (!retryTimer_ || retryTimer_->token != token))) return;
+    cancel_timer(token);
     RustConnectionRecoveryEffects effects;
     if (recovery_->timer_fired(token, effects) == SC_OK) apply_recovery(effects);
 }
@@ -244,8 +248,13 @@ void WindowsSourceRuntime::finish_stop() {
         std::scoped_lock lock(snapshotMutex_);
         snapshot_.sourceStartQueued = false;
     }
+    if (stopMode_ != StopMode::recover) {
+        recoveryTimer_.reset();
+        retryTimer_.reset();
+    }
     if (stopMode_ == StopMode::user) {
-        recovery_ = std::make_unique<RustConnectionRecovery>(config_.firstRecoveryRequestId);
+        recovery_ = std::make_unique<RustConnectionRecovery>(
+            config_.firstRecoveryRequestId, config_.recoveryWindowMs);
         pendingDial_.reset();
         intent_.reset();
         endpointId_ = 0;
@@ -264,13 +273,15 @@ void WindowsSourceRuntime::finish_stop() {
     publish_snapshot();
 }
 
-void WindowsSourceRuntime::apply_recovery(RustConnectionRecoveryEffects& effects) {
+void WindowsSourceRuntime::apply_recovery(
+    RustConnectionRecoveryEffects& effects, bool allowSameEndpoint
+) {
     bool refreshed = false;
     for (std::size_t index = 0; index < effects.count; ++index) {
         const auto& effect = effects.values[index];
         switch (effect.type) {
         case SC_CONNECTION_EFFECT_REFRESH_DISCOVERY:
-            refreshed = true;
+            refreshed = allowSameEndpoint;
             break;
         case SC_CONNECTION_EFFECT_WAIT_FOR_PATH:
             if (!stopInFlight_) set_state(WindowsSourceRuntimeState::recovering);
@@ -282,13 +293,13 @@ void WindowsSourceRuntime::apply_recovery(RustConnectionRecoveryEffects& effects
             if (effect.attempt == activeAttempt_ && !session_) begin_stop(StopMode::recover);
             break;
         case SC_CONNECTION_EFFECT_ARM_TIMER:
-            arm_recovery_timer(effect.timer, effect.delayMs);
+            arm_recovery_timer(effect);
             break;
         case SC_CONNECTION_EFFECT_CANCEL_TIMER:
             cancel_timer(effect.timer);
             break;
         case SC_CONNECTION_EFFECT_CLOSE_SESSION:
-            begin_stop(StopMode::recover);
+            if (effect.session != 0 && effect.session == recoverySession_) begin_stop(StopMode::recover);
             break;
         case SC_CONNECTION_EFFECT_NOTIFY_RECOVERING:
             if (!stopInFlight_) set_state(WindowsSourceRuntimeState::recovering);
@@ -298,8 +309,7 @@ void WindowsSourceRuntime::apply_recovery(RustConnectionRecoveryEffects& effects
             if (!stopInFlight_) set_state(WindowsSourceRuntimeState::connecting);
             break;
         case SC_CONNECTION_EFFECT_NOTIFY_TERMINAL:
-            stopMode_ = StopMode::terminal;
-            if (!stopInFlight_) set_state(WindowsSourceRuntimeState::terminal);
+            begin_stop(StopMode::terminal);
             break;
         default:
             begin_stop(StopMode::terminal);

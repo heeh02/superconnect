@@ -98,12 +98,17 @@ private:
 
 class FakeReceiverAuthenticator final : public ReceiverAuthenticator {
 public:
+    bool missing = false;
+    std::function<bool()> ask;
     CredentialState load_credential(std::string_view peerId) override {
+        if (missing) return CredentialState::missing;
         activePeer = peerId;
         return peerId == "source" ? CredentialState::present : CredentialState::unavailable;
     }
 
-    bool approve_enrollment(std::string_view, std::string_view) override { return false; }
+    bool approve_enrollment(std::string_view, std::string_view) override {
+        return ask && ask();
+    }
 
     std::optional<AuthChallenge> prepare_enrollment(
         std::string_view, std::span<const std::uint8_t>
@@ -191,6 +196,9 @@ struct Observed {
     unsigned admitted = 0;
     unsigned configs = 0;
     unsigned disconnected = 0;
+    bool prompting = false;
+    bool approved = false;
+    bool rejected = false;
     void wait(const std::function<bool()>& predicate) {
         std::unique_lock lock(mutex);
         require(changed.wait_for(lock, std::chrono::seconds(5), predicate),
@@ -200,6 +208,8 @@ struct Observed {
         std::scoped_lock lock(mutex);
         if (event.fact == ReceiverPresentationFact::listenerListening) listening = true;
         if (event.fact == ReceiverPresentationFact::admissionAccepted) ++admitted;
+        if (event.fact == ReceiverPresentationFact::admissionApproved) approved = true;
+        if (event.fact == ReceiverPresentationFact::admissionRejected) rejected = true;
         changed.notify_all();
     }
 };
@@ -230,11 +240,25 @@ unsigned short unused_port() {
     return ntohs(address.sin_port);
 }
 
-void run(bool appStop) {
+void run(bool appStop, bool duringPairing) {
     WSADATA data{};
     require(WSAStartup(MAKEWORD(2, 2), &data) == 0, "fixture Winsock lifetime");
     Observed observed;
     WindowsReceiverCallbacks callbacks{};
+    auto auth = std::make_shared<FakeReceiverAuthenticator>();
+    WindowsPairingWindow pairing;
+    auth->missing = duringPairing;
+    callbacks.onPairingWindow = [&](WindowsPairingWindow gate) { pairing = std::move(gate); };
+    auth->ask = [&] {
+        require(pairing.valid(),"new prompt uses a live listener admission deadline");
+        {
+            std::scoped_lock lock(observed.mutex);
+            observed.prompting = true;
+            observed.changed.notify_all();
+        }
+        while (pairing.valid()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return false;
+    };
     callbacks.onPresentation = [&](ReceiverPresentationEvent event) { observed.event(event); };
     callbacks.onVideoConfig = [&](std::uint64_t, const VideoConfig&) {
         std::scoped_lock lock(observed.mutex);
@@ -248,7 +272,7 @@ void run(bool appStop) {
     };
     WindowsReceiverServer server("receiver", "Stop fixture", ReceiverCaps{1920, 1080, 60, 1.F},
         kReceiverCapabilities, kReceiverProfile, std::move(callbacks),
-        std::make_shared<FakeReceiverAuthenticator>(), [] { return true; });
+        auth, [] { return true; });
     const auto port = unused_port();
     require(server.start(port), "real server starts with fixture-injected listener gate");
     observed.wait([&] { return observed.listening; });
@@ -298,6 +322,27 @@ void run(bool appStop) {
     source.start();
     source.transport_opened(operation);
     settle();
+    if (duringPairing) {
+        observed.wait([&] { return observed.prompting; });
+        const auto started = std::chrono::steady_clock::now();
+        if (appStop) server.stop();
+        else server.stop_current_peer();
+        observed.wait([&] { return observed.rejected; });
+        require(std::chrono::steady_clock::now() - started < std::chrono::seconds(2),
+                "an outstanding prompt cannot block stop");
+        require(!server.ready_generation() && !observed.approved && observed.configs == 0,
+                "cancelled enrollment never grants admission or sends video");
+        closesocket(peer);
+        if (!appStop) {
+            peer = connect_peer(port);
+            observed.wait([&] { return observed.admitted == 3; });
+            server.stop_current_peer();
+            closesocket(peer);
+        }
+        server.stop();
+        WSACleanup();
+        return;
+    }
     std::array<std::uint8_t, 65536> bytes{};
     while (source.state() != SourceSessionState::ready) {
         const int size = recv(peer, reinterpret_cast<char*>(bytes.data()), static_cast<int>(bytes.size()), 0);
@@ -338,6 +383,8 @@ void run(bool appStop) {
 } // namespace
 
 int main(int argc, char** argv) {
-    run(argc > 1 && std::string_view(argv[1]) == "app");
+    const bool appStop = argc > 1 && std::string_view(argv[1]) == "app";
+    run(appStop, true);
+    run(appStop, false);
     std::cout << "PASS: real TCP explicit Stop and owner retirement\n";
 }

@@ -85,13 +85,17 @@ void keeps_fullscreen_chrome_and_wireless_states_explicit() {
 }
 
 void pairing_copy_uses_actual_peer_and_neutral_device_language() {
+    require(windows_pairing_confirmation_copy(L"untrusted\nAllow").empty()
+            && windows_pairing_confirmation_copy(L"fake\u202e").empty()
+            && windows_pairing_confirmation_copy(L"   ").empty(),
+            "invalid names must not change the consent prompt");
     const auto copy = windows_pairing_confirmation_copy(L"Linux workstation");
     const std::wstring_view text(copy);
     require(text.find(L"Linux workstation") != std::wstring_view::npos,
             "pairing copy includes the actual peer display name");
-    require(text.find(L"pair with this Windows receiver") != std::wstring_view::npos,
+    require(text.find(L"Windows 设备配对") != std::wstring_view::npos,
             "pairing copy describes neutral receiver pairing");
-    require(text.find(L"device you recognize") != std::wstring_view::npos,
+    require(text.find(L"只允许你认识的设备") != std::wstring_view::npos,
             "pairing copy uses neutral device approval wording");
     require(text.find(L"Mac") == std::wstring_view::npos,
             "pairing copy does not assume a Mac peer");

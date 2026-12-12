@@ -16,13 +16,7 @@ namespace superconnect {
 
 const wchar_t* windows_source_state_text(WindowsSourceRuntimeState state) noexcept;
 
-struct WindowsSourceMonitorOption final {
-    HMONITOR monitor = nullptr;
-    std::wstring name;
-    std::uint32_t width = 0;
-    std::uint32_t height = 0;
-    DXGI_MODE_ROTATION rotation = DXGI_MODE_ROTATION_IDENTITY;
-};
+using WindowsSourceMonitorOption = WindowsSourceMonitorSelection;
 
 /// The native Source controls only collect a receiver host and an explicitly selected monitor.
 /// They never enumerate the network or run capture, codec or socket work. The controller owns the
@@ -41,6 +35,9 @@ public:
     bool create_controls(HWND parent, ShareHandler share, StopHandler stop);
     void destroy_controls() noexcept;
     void layout_controls();
+    [[nodiscard]] bool refresh_monitors();
+    [[nodiscard]] bool update_monitors(std::vector<WindowsSourceMonitorOption> monitors);
+    [[nodiscard]] static bool monitor_available(const WindowsSourceMonitorSelection& expected);
     void update_controls(
         const WindowsSourceRuntimeSnapshot& snapshot,
         bool waitingReceiverStopped
@@ -52,6 +49,8 @@ public:
     [[nodiscard]] static std::vector<WindowsSourceMonitorOption> enumerate_monitors();
 
 private:
+    [[nodiscard]] std::optional<WindowsSourceMonitorOption> selected_monitor() const;
+    bool displayChanged_ = false;
     HWND parent_ = nullptr;
     HWND endpointLabel_ = nullptr;
     HWND endpointEdit_ = nullptr;

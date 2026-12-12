@@ -20,6 +20,7 @@ public:
     bool create_controls(HWND parent);
     void destroy_controls() noexcept;
     void layout_controls();
+    void displays_changed();
     void update_controls();
     void set_receiver_fullscreen(bool fullscreen);
     [[nodiscard]] bool handle_command(WPARAM wParam);

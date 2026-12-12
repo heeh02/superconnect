@@ -50,6 +50,7 @@ BOOL CALLBACK collect_monitor(HMONITOR handle, HDC, LPRECT, LPARAM context) {
         mode.dmPelsWidth,
         mode.dmPelsHeight,
         rotation_for(mode.dmDisplayOrientation),
+        info.szDevice,
     });
     return TRUE;
 }

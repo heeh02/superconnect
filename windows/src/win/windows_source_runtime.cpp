@@ -12,7 +12,7 @@ WindowsSourceRuntime::WindowsSourceRuntime(WindowsSourceRuntimeConfig config)
     : config_(std::move(config)),
       effects_(config_.effects),
       lifecycle_(config_.firstLifecycleGeneration),
-      recovery_(std::make_unique<RustConnectionRecovery>(config_.firstRecoveryRequestId)),
+      recovery_(std::make_unique<RustConnectionRecovery>(config_.firstRecoveryRequestId, config_.recoveryWindowMs)),
       nextStreamEpoch_(config_.videoConfig.streamEpoch == 0
                            ? 1
                            : config_.videoConfig.streamEpoch) {
@@ -131,19 +131,24 @@ void WindowsSourceRuntime::worker_loop(std::stop_token token) {
                     haveEvent = true;
                     break;
                 }
-                if (!queue_.empty()) {
+                std::optional<RuntimeTimer> timer = recoveryTimer_;
+                if (retryTimer_ && (!timer || retryTimer_->deadline < timer->deadline)) timer = retryTimer_;
+                if (handshakeTimer_ && (!timer || handshakeTimer_->deadline < timer->deadline)) {
+                    timer = RuntimeTimer{RuntimeTimer::Kind::handshake,
+                                         handshakeTimer_->token, handshakeTimer_->deadline};
+                }
+                // Queued bytes must not starve a deadline. A pending stop wins.
+                const auto now = std::chrono::steady_clock::now();
+                if (!queue_.empty() && (!timer || now < timer->deadline
+                    || queue_.front().type == EventType::stop
+                    || queue_.front().type == EventType::shutdown)) {
                     event = std::move(queue_.front());
                     queue_.pop_front();
                     haveEvent = true;
                     break;
                 }
-                std::optional<RuntimeTimer> timer;
-                if (recoveryTimer_) timer = recoveryTimer_;
-                if (!timer || (handshakeTimer_ && handshakeTimer_->deadline < timer->deadline)) {
-                    if (handshakeTimer_) timer = handshakeTimer_;
-                }
                 if (timer) {
-                    if (std::chrono::steady_clock::now() >= timer->deadline) {
+                    if (now >= timer->deadline) {
                         event.type = EventType::timer;
                         event.token = timer->token;
                         event.reason = static_cast<std::uint32_t>(timer->kind);
@@ -232,8 +237,10 @@ void WindowsSourceRuntime::dispatch(Event event) {
     case EventType::sessionKeyframe:
         if (event.generation == 0 || event.generation != activeGeneration_) break;
         if (stopInFlight_) break;
-        if (!encoderStarted_ || !effects_.requestKeyframe
-            || !effects_.requestKeyframe()) {
+        // A peer can receive VIDEO_CONFIG and request a keyframe before the
+        // writer reports completion. Encoder startup already forces an IDR.
+        if (!encoderStarted_ && session_ && session_->records_active()) break;
+        if (!encoderStarted_ || !effects_.requestKeyframe || !effects_.requestKeyframe()) {
             begin_stop(StopMode::terminal);
         }
         break;
@@ -241,7 +248,9 @@ void WindowsSourceRuntime::dispatch(Event event) {
         handle_capture(std::move(event.capture));
         break;
     case EventType::captureTerminal:
-        if (event.generation == activeGeneration_) begin_stop(StopMode::terminal);
+    case EventType::encoderTerminal:
+        if (event.generation != 0 && event.generation == activeGeneration_
+            && !stopInFlight_) begin_stop(StopMode::terminal);
         break;
     case EventType::encoderFrame:
         handle_encoded(std::move(event.encoded));

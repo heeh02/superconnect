@@ -3,6 +3,7 @@
 #ifdef _WIN32
 
 #include "core/receiver_session.hpp"
+#include "win/windows_peer_secret_store.hpp"
 
 #include <functional>
 #include <filesystem>
@@ -15,11 +16,11 @@ namespace superconnect {
 /// SC-AUTH-v1 Windows implementation:
 /// - Rust auth_v1 ABI: PeerId, proof, P-256 ECDH/HKDF and AES-GCM
 /// - BCrypt: CSPRNG and ephemeral private-scalar generation only
-/// - DPAPI: per-Mac 32-byte secret at rest under the current Windows user
+/// - DPAPI: per-peer 32-byte secret at rest under the current Windows user
 class CngReceiverAuthenticator final : public ReceiverAuthenticator {
 public:
     using ApprovalCallback =
-        std::function<bool(std::string_view macPeerId, std::string_view macDeviceName)>;
+        std::function<bool(std::string_view peerId, std::string_view deviceName)>;
 
     CngReceiverAuthenticator(
         std::string windowsPeerId,
@@ -54,15 +55,12 @@ public:
     void reset() noexcept override;
 
 private:
-    std::optional<std::vector<std::uint8_t>> load_secret(std::string_view peerId) const;
-    bool store_secret(std::string_view peerId, std::span<const std::uint8_t> secret) const;
-    [[nodiscard]] std::filesystem::path secret_path(std::string_view peerId) const;
     bool active_for(std::string_view peerId) const noexcept;
 
     std::string windowsPeerId_;
-    std::filesystem::path credentialRoot_;
+    WindowsPeerSecretStore store_;
     ApprovalCallback approve_;
-    std::string activeMacPeerId_;
+    std::string activePeerId_;
     std::vector<std::uint8_t> activeSecret_;
     std::array<std::uint8_t, 32> responderChallenge_{};
     std::array<std::uint8_t, 32> initiatorChallenge_{};

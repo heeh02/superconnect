@@ -7,22 +7,16 @@
 #include <windows.h>
 
 #include <bcrypt.h>
-#include <shlobj.h>
-#include <wincrypt.h>
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <utility>
 
 namespace superconnect {
 namespace {
 
-using Bytes = std::vector<std::uint8_t>;
 constexpr std::size_t kPrivateScalarAttempts = 8;
 
 void wipe(std::span<std::uint8_t> bytes) noexcept {
@@ -48,41 +42,6 @@ bool random_array(std::array<std::uint8_t, Size>& output) noexcept {
         BCRYPT_USE_SYSTEM_PREFERRED_RNG));
 }
 
-std::filesystem::path credential_root(std::filesystem::path relativeDirectory) {
-    if (relativeDirectory.empty()) {
-        relativeDirectory = std::filesystem::path(L"Superconnect") / L"Peers";
-    }
-    if (relativeDirectory.is_absolute() || relativeDirectory.has_root_path()) return {};
-    for (const auto& component : relativeDirectory) {
-        if (component == L".." || component == L".") return {};
-    }
-    PWSTR local = nullptr;
-    std::filesystem::path root;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &local))) {
-        root = std::filesystem::path(local) / std::move(relativeDirectory);
-        CoTaskMemFree(local);
-    }
-    return root;
-}
-
-std::string safe_peer_name(std::string_view peerId) {
-    std::string safe;
-    for (const unsigned char value : peerId) {
-        if (std::isalnum(value) || value == '-' || value == '_' || value == '{' || value == '}') {
-            safe.push_back(static_cast<char>(value));
-        }
-    }
-    if (safe.empty()) safe = "unknown";
-    return safe;
-}
-
-DATA_BLOB blob(std::span<const std::uint8_t> bytes) {
-    return {
-        static_cast<DWORD>(bytes.size()),
-        const_cast<BYTE*>(reinterpret_cast<const BYTE*>(bytes.data())),
-    };
-}
-
 }  // namespace
 
 CngReceiverAuthenticator::CngReceiverAuthenticator(
@@ -90,20 +49,12 @@ CngReceiverAuthenticator::CngReceiverAuthenticator(
     ApprovalCallback approve,
     std::filesystem::path credentialDirectory
 ) : windowsPeerId_(std::move(windowsPeerId)),
-    credentialRoot_(credential_root(std::move(credentialDirectory))),
+    store_(std::move(credentialDirectory)),
     approve_(std::move(approve)) {
     // This is deliberately a hard product dependency. runtime_available references every auth_v1
     // symbol, so a missing or partial Rust archive fails at link time; an ABI mismatch fails closed.
     rustAuthReady_ = RustAuthV1::runtime_available()
         && RustAuthV1::validate_peer_id(windowsPeerId_);
-}
-
-std::filesystem::path CngReceiverAuthenticator::secret_path(
-    std::string_view peerId
-) const {
-    return credentialRoot_.empty()
-        ? std::filesystem::path{}
-        : credentialRoot_ / (safe_peer_name(peerId) + ".bin");
 }
 
 CngReceiverAuthenticator::~CngReceiverAuthenticator() {
@@ -117,19 +68,15 @@ CngReceiverAuthenticator::CredentialState CngReceiverAuthenticator::load_credent
     if (!rustAuthReady_ || !RustAuthV1::validate_peer_id(peerId)) {
         return CredentialState::unavailable;
     }
-    std::error_code error;
-    const auto path = secret_path(peerId);
-    if (path.empty()) return CredentialState::unavailable;
-    const bool exists = std::filesystem::exists(path, error);
-    if (error) return CredentialState::unavailable;
-    if (!exists) return CredentialState::missing;
-    auto existing = load_secret(peerId);
-    if (!existing || existing->size() != 32) {
-        if (existing) wipe(*existing);
+    auto existing = store_.load(peerId);
+    if (existing.state == WindowsPeerSecretStore::LoadState::missing) return CredentialState::missing;
+    if (existing.state != WindowsPeerSecretStore::LoadState::present
+        || existing.bytes.size() != SC_AUTH_PAIR_SECRET_BYTES) {
+        wipe(existing.bytes);
         return CredentialState::unavailable;
     }
-    activeMacPeerId_ = peerId;
-    activeSecret_ = std::move(*existing);
+    activePeerId_ = peerId;
+    activeSecret_ = std::move(existing.bytes);
     return CredentialState::present;
 }
 
@@ -175,7 +122,7 @@ std::optional<AuthChallenge> CngReceiverAuthenticator::prepare_enrollment(
     auto encrypted = RustAuthV1::seal_pair_secret(secret, pairKey.bytes, aeadNonce);
     if (!encrypted) return std::nullopt;
 
-    activeMacPeerId_ = peerId;
+    activePeerId_ = peerId;
     activeSecret_.assign(secret.begin(), secret.end());
     responderChallenge_ = challengeNonce;
     responderChallengeReady_ = true;
@@ -249,65 +196,18 @@ std::optional<RustSecureRecordMaterial> CngReceiverAuthenticator::record_materia
 
 bool CngReceiverAuthenticator::write_credential(std::string_view peerId) {
     return active_for(peerId) && candidateCredential_
-        && store_secret(peerId, activeSecret_);
-}
-
-std::optional<Bytes> CngReceiverAuthenticator::load_secret(std::string_view peerId) const {
-    const auto path = secret_path(peerId);
-    if (path.empty()) return std::nullopt;
-    std::ifstream input(path, std::ios::binary);
-    if (!input) return std::nullopt;
-    const Bytes protectedBytes{
-        std::istreambuf_iterator<char>(input),
-        std::istreambuf_iterator<char>()
-    };
-    if (protectedBytes.empty()) return std::nullopt;
-    DATA_BLOB source = blob(protectedBytes);
-    const Bytes entropyBytes(peerId.begin(), peerId.end());
-    DATA_BLOB entropy = blob(entropyBytes);
-    DATA_BLOB clear{};
-    if (!CryptUnprotectData(&source, nullptr, &entropy, nullptr, nullptr,
-                            CRYPTPROTECT_UI_FORBIDDEN, &clear)) return std::nullopt;
-    Bytes result(clear.pbData, clear.pbData + clear.cbData);
-    if (clear.pbData) {
-        SecureZeroMemory(clear.pbData, clear.cbData);
-        LocalFree(clear.pbData);
-    }
-    return result;
-}
-
-bool CngReceiverAuthenticator::store_secret(
-    std::string_view peerId,
-    std::span<const std::uint8_t> secret
-) const {
-    DATA_BLOB source = blob(secret);
-    const Bytes entropyBytes(peerId.begin(), peerId.end());
-    DATA_BLOB entropy = blob(entropyBytes);
-    DATA_BLOB protectedData{};
-    if (!CryptProtectData(&source, L"Superconnect peer secret", &entropy, nullptr, nullptr,
-                          CRYPTPROTECT_UI_FORBIDDEN, &protectedData)) return false;
-    const auto path = secret_path(peerId);
-    if (path.empty()) return false;
-    std::error_code error;
-    std::filesystem::create_directories(path.parent_path(), error);
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    if (output) {
-        output.write(reinterpret_cast<const char*>(protectedData.pbData), protectedData.cbData);
-    }
-    const bool success = output.good();
-    LocalFree(protectedData.pbData);
-    return success;
+        && store_.store(peerId, activeSecret_);
 }
 
 bool CngReceiverAuthenticator::active_for(std::string_view peerId) const noexcept {
-    return rustAuthReady_ && peerId == activeMacPeerId_ && activeSecret_.size() == 32
+    return rustAuthReady_ && peerId == activePeerId_ && activeSecret_.size() == 32
         && RustAuthV1::validate_peer_id(peerId);
 }
 
 void CngReceiverAuthenticator::reset() noexcept {
     wipe(activeSecret_);
     activeSecret_.clear();
-    activeMacPeerId_.clear();
+    activePeerId_.clear();
     responderChallenge_.fill(0);
     initiatorChallenge_.fill(0);
     responderChallengeReady_ = false;

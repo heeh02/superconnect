@@ -71,11 +71,11 @@ SourceAuthenticator::CredentialState CngSourceAuthenticator::load_credential(
     }
     if (result.state != WindowsPeerSecretStore::LoadState::present
         || result.bytes.size() != SC_AUTH_PAIR_SECRET_BYTES) {
+        wipe(result.bytes);
         return CredentialState::unavailable;
     }
     activePeerId_ = peerId;
-    activeSecret_ = result.bytes;
-    wipe(result.bytes);
+    activeSecret_ = std::move(result.bytes);
     candidateCredential_ = false;
     return CredentialState::present;
 }

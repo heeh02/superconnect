@@ -148,6 +148,7 @@ void WindowsReceiverServer::stop() {
 }
 
 void WindowsReceiverServer::listener_loop(std::stop_token token) {
+    listenerStop_ = token;
     const auto close_for_listener_gate = [this] {
         if (listenerGate_ && listenerGate_()) return false;
         fail_listener_closed();

@@ -58,6 +58,7 @@ windows/tests/validate_release_core_symbols.cmake
 windows/tests/windows_android_lab_support.cpp
 windows/tests/windows_android_lab_support.hpp
 windows/tests/windows_android_lab_test.cpp
+windows/tests/windows_android_receiver_lab.cpp
 windows/tests/windows_android_wgc_capture.cpp
 windows/tests/windows_android_wgc_capture.hpp
 windows/tests/windows_device_home_tests.cpp

@@ -217,6 +217,11 @@ void SourceSession::receive_hello_ack(std::span<const std::uint8_t> payload) {
         fail("source hello_ack event rejected");
         return;
     }
+    if (callbacks_.advanceHandshakeTimer
+        && !callbacks_.advanceHandshakeTimer(handshakeTimer_, SourceHandshakeStage::authenticating)) {
+        fail("source handshake deadline expired or out of sequence");
+        return;
+    }
     execute(effects);
 }
 

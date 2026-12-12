@@ -186,6 +186,8 @@ struct Bridge {
     std::optional<SourceSessionCallbacks::WriteCompletion> heldSourceCompletion;
     bool holdNextSourceCompletion = false;
     std::uint64_t openOperation = 0;
+    std::uint64_t timerToken = 0;
+    std::vector<SourceHandshakeStage> stages;
     std::size_t receiverReady = 0;
     std::size_t sourceReady = 0;
     std::size_t sourceStreaming = 0;
@@ -273,8 +275,20 @@ struct Bridge {
                 }
                 return true;
             },
-            .armHandshakeTimer = [](std::uint64_t token) { return token != 0; },
-            .cancelHandshakeTimer = [](std::uint64_t) {},
+            .armHandshakeTimer = [this](std::uint64_t token) {
+                if (timerToken != 0 || token == 0) return false;
+                timerToken = token;
+                stages.clear();
+                return true;
+            },
+            .cancelHandshakeTimer = [this](std::uint64_t token) {
+                if (timerToken == token) timerToken = 0;
+            },
+            .advanceHandshakeTimer = [this](std::uint64_t token, SourceHandshakeStage stage) {
+                if (token == 0 || token != timerToken) return false;
+                stages.push_back(stage);
+                return true;
+            },
             .onState = [this](SourceSessionState state) {
                 add_trace("source state=" + source_state(state));
             },
@@ -425,8 +439,17 @@ void run_source_generation_pair() {
     const std::array<std::uint8_t, 5> accessUnit{0, 0, 0, 1, 0x65};
     require(!source1.send_video(accessUnit, 1, 10, true),
             "source rejects capture before transport and Ready");
+    source1.transport_opened(bridge.openOperation + 1);
+    require(bridge.stages.empty(), "stale dial cannot extend the pairing timer");
     source1.transport_opened(bridge.openOperation);
+    source1.transport_opened(bridge.openOperation);
+    require(bridge.stages == std::vector{SourceHandshakeStage::awaitingPeer},
+            "only the first matching dial starts the pairing window");
     bridge.pump();
+    const std::vector expectedStages{
+        SourceHandshakeStage::awaitingPeer, SourceHandshakeStage::authenticating};
+    require(bridge.stages == expectedStages && bridge.timerToken == 0,
+            "HELLO_ACK advances once and Ready cancels the original handshake timer");
     bridge.dump_trace();
     require(source1.state() == SourceSessionState::ready && source1.records_active()
                 && source1.video_config_sent() && bridge.sourceReady == 1,
@@ -467,6 +490,8 @@ void run_source_generation_pair() {
     source2.start();
     source2.transport_opened(bridge.openOperation);
     bridge.pump();
+    require(bridge.stages == expectedStages && bridge.timerToken == 0,
+            "reconnecting uses a new bounded handshake");
     require(source2.state() == SourceSessionState::ready && source2.generation() == 2
                 && source2.video_config_sent(),
             "a fresh SourceSession starts with the next runtime generation");

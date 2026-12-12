@@ -11,6 +11,9 @@
 
 #if defined(_WIN32) && defined(SUPERCONNECT_HAS_RUST_AUTH_V1)
 #include "win/cng_receiver_authenticator.hpp"
+#include <windows.h>
+#include <shlobj.h>
+#include <fstream>
 #endif
 
 #include <array>
@@ -212,7 +215,7 @@ void control_json_tests() {
     require(string(json, "type") == "hello", "JSON string field");
     require(string(json, "deviceName") == "Windows \"Desk\"", "JSON escaped string");
     require(integer(json, "n") == -42, "JSON integer field");
-    require(boolean(json, "enabled") == true, "JSON boolean field");
+    require(superconnect::control_json::boolean(json, "enabled") == true, "JSON boolean field");
     require(escape("a\"b\n") == "a\\\"b\\n", "JSON escaping");
     require(
         string(R"({"note":"\"type\":\"auth\"","type":"hello"})", "type") == "hello",
@@ -224,7 +227,7 @@ void control_json_tests() {
     );
     require(!integer(R"({"n":12oops})", "n"), "JSON integer consumes the complete token");
     require(!integer(R"({"n":01})", "n"), "JSON integer rejects a leading zero");
-    require(!boolean(R"({"enabled":trueish})", "enabled"), "JSON boolean consumes the complete token");
+    require(!superconnect::control_json::boolean(R"({"enabled":trueish})", "enabled"), "JSON boolean consumes the complete token");
     require(
         string(R"({"caps":{"type":"nested"},"type":"hello"})", "type") == "hello",
         "JSON field lookup is top-level only"
@@ -363,7 +366,48 @@ void rust_auth_v1_known_answer_tests() {
 #endif
 
 #if defined(_WIN32) && defined(SUPERCONNECT_HAS_RUST_AUTH_V1)
+void test_peer_store() {
+    using Store = superconnect::WindowsPeerSecretStore;
+    GUID id{};
+    wchar_t suffix[40]{};
+    require(SUCCEEDED(CoCreateGuid(&id)) && StringFromGUID2(id, suffix, 40) == 39,
+            "isolated credential directory ID");
+    PWSTR local = nullptr;
+    require(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local)),
+            "resolve test user app data");
+    const std::filesystem::path relative = std::wstring(L"Superconnect-Test-") + suffix;
+    const auto directory = std::filesystem::path(local) / relative;
+    CoTaskMemFree(local);
+    require(std::filesystem::create_directory(directory), "fresh store for fixture only");
+    const auto path = directory / L"source.bin";
+    std::vector<std::uint8_t> first(SC_AUTH_PAIR_SECRET_BYTES, 12);
+    std::vector<std::uint8_t> second(SC_AUTH_PAIR_SECRET_BYTES, 25);
+    Store store(relative);
+    require(Store(L"..").load("source").state == Store::LoadState::unavailable
+            && !Store(directory).store("source", first), "reject dot and absolute roots");
+    require(store.load("source").state == Store::LoadState::missing
+            && !store.store("source", {}) && store.store("source", first), "initial protected write");
+    require(store.load("source").bytes == first, "per-user DPAPI round trip");
+    superconnect::CngReceiverAuthenticator receiver("receiver", {}, relative);
+    require(receiver.load_credential("source") == superconnect::ReceiverAuthenticator::CredentialState::present,
+            "receiver reads the same protected pairing as the sender");
+    const auto handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    require(handle != INVALID_HANDLE_VALUE && !store.store("source", second),
+            "denied replace reports failure");
+    CloseHandle(handle);
+    require(store.load("source").bytes == first, "failed commit preserves previous pairing");
+    require(store.store("source", second) && store.load("source").bytes == second,
+            "replace commits only a complete file");
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << "truncated";
+    require(store.load("source").state == Store::LoadState::unavailable,
+            "unreadable pairing must not start new enrollment");
+    require(std::filesystem::remove(path) && std::filesystem::remove(directory),
+            "no temporary file survived replacement");
+}
+
 void cng_authenticator_tests() {
+    test_peer_store();
     bool approvalReached = false;
     superconnect::CngReceiverAuthenticator productAuthenticator(
         "22222222-2222-4222-8222-222222222222",

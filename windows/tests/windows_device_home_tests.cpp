@@ -2,6 +2,9 @@
 #include "win/windows_mirror_window.hpp"
 #include "win/windows_source_view.hpp"
 #include <atomic>
+#include <chrono>
+#include <future>
+#include <thread>
 #include <iostream>
 #include <cstdlib>
 
@@ -46,6 +49,19 @@ int main() {
     require(intent->monitor.monitor == monitors[0].monitor && intent->monitor.width == monitors[0].width
         && intent->monitor.height == monitors[0].height && intent->monitor.rotation == monitors[0].rotation,
         "friendly monitor label preserves the actual native capture selection");
+    auto replacement = monitors.front();
+    replacement.deviceName += L"-different";
+    require(!WindowsSourceView::monitor_available(replacement), "reject a reused monitor handle");
+    require(source.update_monitors({replacement, monitors.front()})
+            && source.selected_intent()->monitor == monitors.front(),
+            "monitor reordering preserves the exact selection");
+    require(!source.update_monitors({replacement}) && !source.selected_intent(),
+            "a replacement display is never implicitly selected");
+    require(!source.refresh_monitors() && !source.selected_intent(),
+            "returning monitors still require explicit selection");
+    SendMessageW(combo, CB_SETCURSEL, 0, 0);
+    require(source.handle_command(MAKEWPARAM(WindowsSourceView::monitorControl, CBN_SELCHANGE))
+            && source.selected_intent().has_value(), "manual selection restores sharing");
     SetWindowTextW(edit, L"");
     std::atomic<HWND> consentOwner{main};
     std::unique_ptr<WindowsInputOwnershipHost> input;
@@ -59,26 +75,73 @@ int main() {
     require(mirror.hwnd()!=main && GetAncestor(mirror.hwnd(),GA_ROOT)==mirror.hwnd(),"mirror is a separate top-level window");
     require(GetParent(home.send_panel())==main && !GetDlgItem(mirror.hwnd(),WindowsSourceView::endpointControl),
         "Source/address controls never belong to the mirror");
+    using namespace std::chrono_literals;
+    using Clock = std::chrono::steady_clock;
+    WindowsPairingPrompt prompt;
     const WindowsReceiverRuntimeContext consentContext{
-        input,server,video,presentation,mirror.window_owner(),consentOwner,inspector,{}};
-    require(!IsWindowVisible(main), "valid hub consent owner is allowed before startup shows it");
-    HWND promptedOwner=nullptr; int promptCalls=0;
-    const auto approval=make_windows_receiver_approval_callback(consentContext,
-        [&](HWND owner,const wchar_t*,const wchar_t*,unsigned int flags) {
-            ++promptCalls; promptedOwner=owner;
-            require((flags&MB_YESNO)==MB_YESNO, "consent prompt remains a Yes/No decision");
-            return IDNO;
+        input,server,video,presentation,mirror.window_owner(),consentOwner,inspector,{},&prompt};
+    auto gate = std::make_shared<WindowsPairingWindow>();
+    const auto approval = make_windows_receiver_approval_callback(consentContext,gate);
+    std::atomic<bool> valid{true};
+    const auto arm = [&] {
+        *gate = WindowsPairingWindow{Clock::now() + 2s,[&] { return valid.load(); }};
+    };
+    const auto ask = [&] {
+        arm();
+        return std::async(std::launch::async,[&] {
+            return approval("fixture-peer","Linux development receiver");
         });
-    require(!approval("fixture-peer","Linux development receiver"),
-        "recorded No decision denies enrollment");
-    DWORD promptedProcess=0;
-    require(promptCalls==1 && promptedOwner==main && promptedOwner!=mirror.hwnd()
-        && GetWindowThreadProcessId(promptedOwner,&promptedProcess)!=0
-        && promptedProcess==GetCurrentProcessId(),
-        "actual receiver approval callback is routed to the same-process hub HWND");
+    };
+    const auto pending = [&] {
+        const auto deadline = Clock::now() + 1s;
+        while (Clock::now() < deadline) {
+            if (auto ticket = prompt.pending(main)) return ticket;
+            std::this_thread::sleep_for(1ms);
+        }
+        std::cerr << "No pending consent request" << std::endl;
+        std::exit(1);
+    };
+    require(!IsWindowVisible(main), "valid hub consent owner is allowed before startup shows it");
+    auto first = ask();
+    const auto stale = pending();
+    require(!prompt.pending(mirror.hwnd()) && stale->owner == main
+            && stale->text.find(L"Linux development receiver") != std::wstring::npos,
+            "same-process hub exclusively owns the named request");
+    prompt.answer(stale,false);
+    prompt.answer(stale,true);
+    require(!first.get(),"No cannot be reversed");
+    auto second = ask();
+    auto ticket = pending();
+    prompt.answer(stale,true);
+    require(prompt.pending(main) == ticket,"a stale answer cannot settle a new request");
+    prompt.answer(ticket,true);
+    require(second.get(),"explicit Yes on the current request approves");
+    require(!approval("fixture-peer","Linux development receiver"),"consent gate consumed once");
+    auto stopped = ask();
+    ticket = pending();
+    valid.store(false);
+    prompt.answer(ticket,true);
+    require(!stopped.get(),"stop wins against late Yes");
+    valid.store(true);
+    auto closing = ask();
+    ticket = pending();
     consentOwner.store(nullptr);
-    require(!approval("fixture-peer","Linux development receiver") && promptCalls==1,
-        "missing consent owner denies enrollment without an unowned desktop prompt");
+    prompt.answer(ticket,true);
+    require(!closing.get(),"missing hub at decision time denies approval");
+    arm();
+    require(!approval("fixture-peer","Linux development receiver") && !prompt.pending(main),
+            "missing consent owner denies enrollment without an unowned desktop prompt");
+    consentOwner.store(main);
+    *gate = {Clock::now() + 60ms,[] { return true; }};
+    require(!approval("fixture-peer","Linux development receiver") && !prompt.pending(main),
+            "unanswered prompt times out without a responsive UI");
+    *gate = {Clock::now(),[] { return true; }};
+    require(!approval("fixture-peer","Linux development receiver") && !prompt.pending(main),
+            "an expired window cannot be reused");
+    auto dismissed = ask();
+    ticket = pending();
+    prompt.dismiss();
+    require(!dismissed.get(),"dismiss cancels a pending request even without UI dispatch");
     for(const auto width:{960,720}) {
         SetWindowPos(main,nullptr,0,0,width,680,SWP_NOMOVE|SWP_NOZORDER);
         home.layout(); source.layout_controls();

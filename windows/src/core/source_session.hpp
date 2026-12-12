@@ -95,6 +95,8 @@ struct SourceCapabilityBinding {
     bool negotiated = false;
 };
 
+enum class SourceHandshakeStage : std::uint8_t { dialing, awaitingPeer, authenticating };
+
 struct SourceSessionCallbacks {
     using WriteCompletion = std::function<void(bool)>;
 
@@ -105,6 +107,8 @@ struct SourceSessionCallbacks {
     std::function<bool(std::vector<std::uint8_t>, WriteCompletion)> write;
     std::function<bool(std::uint64_t token)> armHandshakeTimer;
     std::function<void(std::uint64_t token)> cancelHandshakeTimer;
+    // Only validated transport and HELLO_ACK transitions may change the native deadline.
+    std::function<bool(std::uint64_t token, SourceHandshakeStage)> advanceHandshakeTimer;
     std::function<void(SourceSessionState)> onState;
     std::function<void()> onReady;
     std::function<void()> onStreaming;

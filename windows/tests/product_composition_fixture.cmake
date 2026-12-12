@@ -126,8 +126,8 @@ endforeach()
 file(READ "${version_header}" version_contents)
 foreach(required IN ITEMS
         "SC_WINDOWS_RELEASE_VERSION \"1.0.0\""
-        "SC_WINDOWS_RELEASE_BUILD \"1\""
-        "SC_WINDOWS_FILE_VERSION 1,0,0,1"
+        "SC_WINDOWS_RELEASE_BUILD \"2\""
+        "SC_WINDOWS_FILE_VERSION 1,0,0,2"
         "SC_WINDOWS_PRODUCT_VERSION_STRING \"1.0.0\\0\"")
     require_text("${version_contents}" "${required}" "windows_standard_version_missing")
 endforeach()
@@ -282,7 +282,7 @@ string(REGEX REPLACE "[ \t\r\n]+" " " runtime "${receiver_runtime_contents}")
 foreach(required IN ITEMS
         "!context.presentation || context.server || !windows_product_profile_valid()"
         "std::move(callbacks), std::move(authenticator), windows_product_profile_valid"
-        "make_windows_receiver_approval_callback(context)" "runtime.peerCredentialDirectory"
+        "make_windows_receiver_approval_callback(context, pairingWindow)" "runtime.peerCredentialDirectory"
         "context.server->start(runtime.receiverPort, runtime.receiverLoopbackOnly)")
     require_text("${runtime}" "${required}" "windows_receiver_profile_missing")
 endforeach()

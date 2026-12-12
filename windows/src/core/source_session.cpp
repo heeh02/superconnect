@@ -284,6 +284,12 @@ void SourceSession::transport_opened(std::uint64_t operation) {
         fail("source transport completion rejected");
         return;
     }
+    if (callbacks_.advanceHandshakeTimer
+        && !callbacks_.advanceHandshakeTimer(handshakeTimer_, SourceHandshakeStage::awaitingPeer)) {
+        fail("source handshake deadline expired or out of sequence");
+        return;
+    }
+    transition(SourceSessionState::authenticating);
     execute(effects);
 }
 

@@ -35,6 +35,11 @@ void WindowsSourceController::destroy_controls() noexcept {
 
 void WindowsSourceController::layout_controls() { view_.layout_controls(); }
 
+void WindowsSourceController::displays_changed() {
+    if (!view_.refresh_monitors() && source_active()) request_stop();
+    else update_controls();
+}
+
 void WindowsSourceController::update_controls() {
     const auto snapshot = runtime_.snapshot();
     view_.update_controls(
@@ -70,7 +75,9 @@ void WindowsSourceController::receiver_stopped() {
     if (!pendingShare_) return;
     const auto intent = std::move(*pendingShare_);
     pendingShare_.reset();
-    static_cast<void>(runtime_.share(intent, true));
+    if (view_.refresh_monitors() && WindowsSourceView::monitor_available(intent.monitor)) {
+        static_cast<void>(runtime_.share(intent, true));
+    }
     update_controls();
 }
 

@@ -31,25 +31,20 @@ bool is_current_process_window(HWND window) noexcept {
 
 WindowsReceiverApprovalCallback make_windows_receiver_approval_callback(
     const WindowsReceiverRuntimeContext& context,
-    WindowsReceiverConsentDialog showDialog
+    std::shared_ptr<WindowsPairingWindow> pairingWindow
 ) {
     auto* consentOwnerState = &context.consentOwnerWindow;
-    return [consentOwnerState, showDialog = std::move(showDialog)](
+    return [consentOwnerState, prompt = context.pairingPrompt,
+            pairingWindow = std::move(pairingWindow)](
                std::string_view, std::string_view peerDisplayName) {
+        if (!pairingWindow || !prompt) return false;
+        const auto gate = std::exchange(*pairingWindow, WindowsPairingWindow{});
         const HWND consentOwnerWindow = consentOwnerState->load();
         if (!is_current_process_window(consentOwnerWindow)) return false;
-        const std::wstring prompt = windows_pairing_confirmation_copy(
-            windows_wide(peerDisplayName));
-        const auto& composition = windows_product_composition();
-        const auto flags = MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2;
-        if (showDialog) {
-            return showDialog(
-                consentOwnerWindow, prompt.c_str(), composition.productName, flags
-            ) == IDYES;
-        }
-        return MessageBoxW(
-            consentOwnerWindow, prompt.c_str(), composition.productName, flags
-        ) == IDYES;
+        return prompt->ask(consentOwnerWindow,
+                   windows_pairing_confirmation_copy(windows_wide(peerDisplayName)), gate)
+            && consentOwnerState->load() == consentOwnerWindow
+            && is_current_process_window(consentOwnerWindow) && gate.valid();
     };
 }
 
@@ -164,6 +159,7 @@ void start_windows_receiver_if_ready(
             }
         }
     );
+    auto pairingWindow = std::make_shared<WindowsPairingWindow>();
     WindowsReceiverCallbacks callbacks{
         .onPresentation = [post](ReceiverPresentationEvent event) {
             if (post) post(event);
@@ -200,10 +196,13 @@ void start_windows_receiver_if_ready(
                 PostMessageW(current, WM_APP + 3, static_cast<WPARAM>(generation), 0);
             }
         },
+        .onPairingWindow = [pairingWindow](WindowsPairingWindow window) {
+            *pairingWindow = std::move(window);
+        },
     };
     auto authenticator = std::make_shared<CngReceiverAuthenticator>(
         peerId,
-        make_windows_receiver_approval_callback(context),
+        make_windows_receiver_approval_callback(context, pairingWindow),
         runtime.peerCredentialDirectory
     );
     const auto& composition = windows_product_composition();
@@ -244,6 +243,7 @@ bool begin_windows_receiver_stop_async(
     std::function<void()> completion
 ) {
     if (worker.joinable() || !context.server) return false;
+    if (context.pairingPrompt) context.pairingPrompt->dismiss();
     if (context.inputHost) context.inputHost->shutdown();
     context.inputHost.reset();
     auto server = std::move(context.server);

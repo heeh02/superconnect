@@ -126,7 +126,7 @@ string(CONCAT namespace_consumers
     "${receiver_auth_contents}\n${source_store_contents}")
 foreach(required IN ITEMS
         "peerSettingsRegistryPath" "peerSettingsValueName" "peerCredentialDirectory"
-        "windows_stable_peer_id(" "credential_root(" "WindowsPeerSecretStore(")
+        "windows_stable_peer_id(" "store_(std::move(credentialDirectory))" "WindowsPeerSecretStore(")
     require_text("${namespace_consumers}" "${required}"
         "windows_internal_namespace_consumer_missing")
 endforeach()

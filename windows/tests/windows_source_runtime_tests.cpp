@@ -68,6 +68,7 @@ public:
         bool
     ) override;
 
+    void signal_keyframe() { if (callbacks_.onRequestKeyframe) callbacks_.onRequestKeyframe(1); }
     void signal_ready() { if (callbacks_.onReady) callbacks_.onReady(); }
     void signal_state(superconnect::SourceSessionState state) {
         if (callbacks_.onState) callbacks_.onState(state);
@@ -92,6 +93,7 @@ struct Harness final {
     std::function<void(WindowsSourceTransportIdentity)> onClosed;
     std::function<void(WindowsSourceFrame)> capture;
     std::function<void(std::uint64_t)> captureTerminal;
+    superconnect::MfH264SourceEncoder::TerminalCallback encoderTerminal;
     std::function<void(MfH264EncodedFrame)> encoder;
     std::uint64_t encoderGeneration = 0;
     std::deque<std::uint64_t> pendingWrites;
@@ -280,12 +282,14 @@ WindowsSourceRuntimeConfig make_config(Harness& harness) {
     config.effects.startEncoder = [&harness](
         const superconnect::MfH264SourceEncoderConfig&,
         std::uint64_t generation,
-        superconnect::MfH264SourceEncoder::OutputCallback callback
+        superconnect::MfH264SourceEncoder::OutputCallback callback,
+        superconnect::MfH264SourceEncoder::TerminalCallback terminal
     ) {
         {
             std::scoped_lock lock(harness.mutex);
             harness.encoderGeneration = generation;
             harness.encoder = std::move(callback);
+            harness.encoderTerminal = std::move(terminal);
         }
         harness.encoderStarts.fetch_add(1);
         harness.notify();
@@ -425,11 +429,13 @@ void start_fake_source_streaming(WindowsSourceRuntime& runtime, Harness& harness
         session = harness.session;
     }
     require(session != nullptr, "fake active Source session exists");
+    session->set_records_active(true);
+    session->signal_keyframe();
     session->signal_ready();
     require(wait_for(harness, [&] {
         return harness.encoderStarts.load() == 1 && harness.captureStarts.load() == 1;
     }), "fake Source Ready starts capture and encode effects");
-    session->set_records_active(true);
+    require(harness.keyframeRequests.load() == 0, "startup IDR satisfies the early request");
 
     std::function<void(WindowsSourceFrame)> capture;
     {
@@ -738,6 +744,103 @@ void run_runtime_gate(bool recordsActive) {
     }), "unsolicited encoder output reaches terminal state");
 }
 
+void run_deadline_tests() {
+    using Timer = superconnect::WindowsSourceHandshakeDeadline;
+    using Stage = superconnect::SourceHandshakeStage;
+    const Timer::Clock::time_point start{};
+    Timer timer(42, start);
+    require(timer.deadline == start + 10s, "dial stays short");
+    require(!timer.advance(42, Stage::authenticating, start)
+            && !timer.advance(43, Stage::awaitingPeer, start), "reject skipped or stale transitions");
+    require(timer.advance(42, Stage::awaitingPeer, start + 8s)
+            && timer.deadline == start + 83s, "pairing budget starts at transport completion");
+    require(!timer.advance(42, Stage::awaitingPeer, start + 44s)
+            && timer.deadline == start + 83s, "duplicate approval wait cannot extend time");
+    require(timer.advance(42, Stage::authenticating, start + 82s)
+            && timer.deadline == start + 92s, "authentication has a fresh 10-second budget");
+    require(!timer.advance(42, Stage::authenticating, start + 90s), "no authentication refresh");
+    Timer expired(42, start);
+    require(!expired.advance(42, Stage::awaitingPeer, start + 10s), "expired dial stays expired");
+    Timer late(42, start);
+    require(late.advance(42, Stage::awaitingPeer, start)
+            && !late.advance(42, Stage::authenticating, start + 75s), "late consent rejected");
+}
+
+void run_recovery_window_tests() {
+    Harness harness;
+    auto config = make_config(harness);
+    config.recoveryWindowMs = 1000;
+    WindowsSourceRuntime runtime(std::move(config));
+    require(runtime.share(test_intent(), true), "retry fixture starts");
+    auto closeDial = [&](int count) {
+        require(wait_for(harness, [&] { return harness.transportStarts.load() == count; }),
+                "fallback and timed retry create fresh attempts");
+        std::function<void(WindowsSourceTransportIdentity)> closed;
+        WindowsSourceTransportIdentity identity;
+        {
+            std::scoped_lock lock(harness.mutex);
+            closed = harness.onClosed;
+            identity = harness.transportIdentity;
+        }
+        closed(identity);
+    };
+    closeDial(1);
+    closeDial(2);
+    require(wait_for(harness, [&] { return harness.transportStops.load() == 2; }),
+            "both initial routes drained");
+    require(!wait_for(harness, [&] { return harness.transportStarts.load() > 2; }, 75ms),
+            "manual endpoint cannot bypass backoff");
+    closeDial(3);
+    closeDial(4);
+    require(wait_for(harness, [&] { return harness.transportStarts.load() == 5; }),
+            "second retry fires");
+    require(wait_for(harness, [&] {
+        return runtime.snapshot().state == superconnect::WindowsSourceRuntimeState::terminal;
+    }), "overall recovery window survives retries and cancels an active attempt");
+    require(harness.transportStops.load() == 5 && harness.encoderStarts.load() == 0,
+            "expired attempt drained without starting media");
+    require(runtime.stop() && wait_for(harness, [&] { return harness.idle.load(); }),
+            "user can dismiss the failed attempt");
+    require(runtime.share(test_intent(), true), "can start again after expiry");
+    closeDial(6);
+    closeDial(7);
+    require(wait_for(harness, [&] { return harness.transportStops.load() == 7; }),
+            "a fresh attempt can wait for retry");
+    require(runtime.stop() && wait_for(harness, [&] { return harness.idleNotifications.load() == 2; }),
+            "user stop cancels pending retry");
+    require(!wait_for(harness, [&] { return harness.transportStarts.load() > 7; }, 350ms),
+            "cancelled retry stays cancelled");
+}
+
+void run_media_failure_tests() {
+    for (int fault : {0, 1, 2}) {
+        Harness harness;
+        WindowsSourceRuntime runtime(make_config(harness));
+        start_fake_source_streaming(runtime, harness);
+        const auto generation = runtime.snapshot().generation;
+        harness.encoderTerminal(generation + 1);
+        harness.session->signal_keyframe();
+        require(wait_for(harness, [&] { return harness.keyframeRequests.load() == 1; }),
+                "stale failure does not affect the active encoder");
+        if (fault == 0) {
+            harness.encoderTerminal(generation);
+        } else {
+            WindowsSourceFrame frame{
+                generation, 2, 640, 480, DXGI_MODE_ROTATION_IDENTITY, 2'000'000, {}, 0,
+            };
+            if (fault == 1) frame.width = 800;
+            if (fault == 2) frame.rotation = DXGI_MODE_ROTATION_ROTATE90;
+            harness.capture(std::move(frame));
+        }
+        require(wait_for(harness, [&] {
+            return runtime.snapshot().state == superconnect::WindowsSourceRuntimeState::terminal;
+        }), "current encoder or display failure terminates the session");
+        require(harness.encoderSubmissions.load() == 1 && harness.captureStops.load() == 1
+                && harness.encoderStops.load() == 1 && harness.transportStops.load() == 1,
+                "invalid media never sent and effects drained exactly once");
+    }
+}
+
 void run_rejected_share() {
     Harness harness;
     WindowsSourceRuntime runtime(make_config(harness));
@@ -831,6 +934,9 @@ int main() {
         exercise_controller_barrier(controlRuntime, controlHarness);
         controlRuntime.shutdown();
 
+        run_deadline_tests();
+        run_recovery_window_tests();
+        run_media_failure_tests();
         run_rejected_share();
         run_stale_session_callbacks();
         run_runtime_gate(false);

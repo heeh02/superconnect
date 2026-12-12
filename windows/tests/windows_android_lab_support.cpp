@@ -736,6 +736,7 @@ int run_real_wgc(const Options& options, std::uint32_t monitorIndex) {
             monitor.width,
             monitor.height,
             monitor.rotation,
+            monitor.deviceName,
         },
     };
     require(runtime.share(intent, true), "real WGC Source lab share was not accepted");

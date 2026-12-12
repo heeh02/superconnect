@@ -34,6 +34,16 @@ inline constexpr bool windows_receiver_tcp_trusted_local(bool /*loopbackPeer*/) 
 
 namespace superconnect {
 
+// Valid only on the listener thread while the current enrollment callback runs.
+struct WindowsPairingWindow final {
+    std::chrono::steady_clock::time_point deadline{};
+    std::function<bool()> current;
+
+    [[nodiscard]] bool valid() const {
+        return current && current() && std::chrono::steady_clock::now() < deadline;
+    }
+};
+
 struct WindowsReceiverCallbacks {
     std::function<void(ReceiverPresentationEvent)> onPresentation;
     std::function<void(std::string)> onLog;
@@ -51,6 +61,7 @@ struct WindowsReceiverCallbacks {
     )> onRecoveryAnchor;
     /// Only an authenticated, capability-committed active owner is reported.
     std::function<void(std::uint64_t generation)> onDisconnected;
+    std::function<void(WindowsPairingWindow)> onPairingWindow;
 };
 
 /// Single-active-client Rust TCP adapter. Reads and the existing single outbound scheduler use
@@ -217,6 +228,7 @@ private:
     // Accepted TCP owner exists before authentication/Ready; UI cancellation targets it.
     std::atomic<std::uint64_t> clientOwner_{0};
     std::atomic<std::uint64_t> stopPeerOwner_{0};
+    std::stop_token listenerStop_;
     std::jthread listenerThread_;
     std::jthread writerThread_;
 

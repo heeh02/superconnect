@@ -5,7 +5,7 @@
 #include "core/rust_receiver_presentation.hpp"
 #include "presentation/receiver_presentation.hpp"
 #include "win/windows_input_ownership_host.hpp"
-#include "win/windows_receiver_server.hpp"
+#include "win/windows_pairing_prompt.hpp"
 #include "win/windows_session_inspector_mailbox.hpp"
 #include "win/windows_video_pipeline.hpp"
 
@@ -26,16 +26,15 @@ struct WindowsReceiverRuntimeContext final {
     std::atomic<HWND>& consentOwnerWindow; // Hub HWND; null fails consent closed.
     WindowsSessionInspectorMailbox& inspectorMailbox;
     std::function<void(ReceiverPresentationEvent)> postPresentation;
+    WindowsPairingPrompt* pairingPrompt = nullptr;
 };
 
-using WindowsReceiverConsentDialog =
-    std::function<int(HWND, const wchar_t*, const wchar_t*, unsigned int)>;
 using WindowsReceiverApprovalCallback =
     std::function<bool(std::string_view, std::string_view)>;
 
 [[nodiscard]] WindowsReceiverApprovalCallback make_windows_receiver_approval_callback(
     const WindowsReceiverRuntimeContext& context,
-    WindowsReceiverConsentDialog showDialog = {}
+    std::shared_ptr<WindowsPairingWindow> pairingWindow
 );
 
 void start_windows_receiver_if_ready(

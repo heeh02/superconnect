@@ -31,6 +31,12 @@ void WindowsSourceRuntime::handle_session_ready() {
                 event.generation = frame.generation;
                 event.encoded = std::move(frame);
                 static_cast<void>(post(std::move(event)));
+            },
+            [this](std::uint64_t failedGeneration) {
+                Event event;
+                event.type = EventType::encoderTerminal;
+                event.generation = failedGeneration;
+                static_cast<void>(post(std::move(event)));
             })) {
         begin_stop(StopMode::terminal);
         return;
@@ -65,6 +71,15 @@ void WindowsSourceRuntime::handle_session_ready() {
 void WindowsSourceRuntime::handle_capture(WindowsSourceFrame frame) {
     if (frame.generation != activeGeneration_) return;
     if (!captureStarted_ || !encoderStarted_ || !session_ || !session_->records_active()) return;
+
+    // VIDEO_CONFIG describes this entire generation. WGC can resize its pool in place,
+    // but the peer and encoder still expect the originally selected display geometry.
+    if (!intent_ || frame.width != intent_->monitor.width || frame.height != intent_->monitor.height
+        || frame.rotation != intent_->monitor.rotation) {
+        log("Windows Source display geometry changed; select the monitor again");
+        begin_stop(StopMode::terminal);
+        return;
+    }
 
     if (encoderFrameInFlight_ || mediaWriteInFlight_ || pendingRawFrame_) {
         if (pendingRawFrame_

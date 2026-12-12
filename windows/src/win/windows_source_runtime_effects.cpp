@@ -2,6 +2,8 @@
 
 #ifdef _WIN32
 
+#include "win/windows_source_view.hpp"
+
 #include <stdexcept>
 #include <utility>
 
@@ -72,8 +74,9 @@ void WindowsSourceRuntime::install_default_effects() {
         effects_.startEncoder = [this](
             const MfH264SourceEncoderConfig& config,
             std::uint64_t generation,
-            MfH264SourceEncoder::OutputCallback callback
-        ) { return encoder_->start(config, generation, std::move(callback)); };
+            MfH264SourceEncoder::OutputCallback callback,
+            MfH264SourceEncoder::TerminalCallback terminal
+        ) { return encoder_->start(config, generation, std::move(callback), std::move(terminal)); };
         effects_.submitEncoderFrame = [this](
             ID3D11Texture2D* texture,
             std::uint64_t frameId,
@@ -91,6 +94,8 @@ void WindowsSourceRuntime::install_default_effects() {
             WindowsSourceCapture::FrameCallback callback,
             WindowsSourceCapture::TerminalCallback terminal
         ) {
+            if (!intent_ || monitor != intent_->monitor.monitor
+                || !WindowsSourceView::monitor_available(intent_->monitor)) return false;
             return capture_->start(
                 monitor, generation, std::move(callback), std::move(terminal));
         };
@@ -146,12 +151,21 @@ SourceSessionCallbacks WindowsSourceRuntime::make_source_callbacks() {
         }
         return true;
     };
-    callbacks.armHandshakeTimer = [this](std::uint64_t token) {
-        return token != 0 && !handshakeTimer_
-            && (arm_handshake_timer(token), handshakeTimer_.has_value());
+    callbacks.armHandshakeTimer = [this, sessionGeneration](std::uint64_t token) {
+        if (token == 0 || handshakeTimer_ || sessionGeneration == 0
+            || sessionGeneration != activeGeneration_ || stopInFlight_) return false;
+        handshakeTimer_.emplace(token, std::chrono::steady_clock::now());
+        return true;
     };
-    callbacks.cancelHandshakeTimer = [this](std::uint64_t token) {
-        if (handshakeTimer_ && handshakeTimer_->token == token) handshakeTimer_.reset();
+    callbacks.cancelHandshakeTimer = [this, sessionGeneration](std::uint64_t token) {
+        if (sessionGeneration == activeGeneration_ && handshakeTimer_
+            && handshakeTimer_->token == token) handshakeTimer_.reset();
+    };
+    callbacks.advanceHandshakeTimer = [this, sessionGeneration](
+        std::uint64_t token, SourceHandshakeStage stage
+    ) {
+        return sessionGeneration == activeGeneration_ && !stopInFlight_ && handshakeTimer_
+            && handshakeTimer_->advance(token, stage, std::chrono::steady_clock::now());
     };
     callbacks.onState = [this, sessionGeneration](SourceSessionState state) {
         Event event;
@@ -257,32 +271,19 @@ void WindowsSourceRuntime::publish_snapshot() {
     snapshot_.recoveryPhase = recoveryStatus == SC_OK ? recoverySnapshot.phase : 0;
 }
 
-void WindowsSourceRuntime::arm_recovery_timer(
-    std::uint64_t token,
-    std::uint64_t delayMs
-) {
-    if (token == 0 || delayMs == 0) return;
-    recoveryTimer_ = RuntimeTimer{
-        RuntimeTimer::Kind::recovery,
-        token,
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(delayMs),
+void WindowsSourceRuntime::arm_recovery_timer(const RustConnectionRecoveryEffect& effect) {
+    if (effect.timer == 0 || effect.delayMs == 0) return;
+    // A retry may coexist with the overall recovery window.
+    auto& slot = effect.value == SC_CONNECTION_TIMER_RETRY ? retryTimer_ : recoveryTimer_;
+    slot = RuntimeTimer{
+        RuntimeTimer::Kind::recovery, effect.timer,
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(effect.delayMs),
     };
-    queueReady_.notify_one();
-}
-
-void WindowsSourceRuntime::arm_handshake_timer(std::uint64_t token) {
-    if (token == 0 || handshakeTimer_) return;
-    handshakeTimer_ = RuntimeTimer{
-        RuntimeTimer::Kind::handshake,
-        token,
-        std::chrono::steady_clock::now() + std::chrono::seconds(10),
-    };
-    queueReady_.notify_one();
 }
 
 void WindowsSourceRuntime::cancel_timer(std::uint64_t token) {
     if (recoveryTimer_ && recoveryTimer_->token == token) recoveryTimer_.reset();
-    queueReady_.notify_one();
+    if (retryTimer_ && retryTimer_->token == token) retryTimer_.reset();
 }
 
 void WindowsSourceRuntime::complete_pending_writes(bool success) {

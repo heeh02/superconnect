@@ -39,6 +39,9 @@ struct MfH264EncodedFrame {
 class MfH264SourceEncoder {
 public:
     using OutputCallback = std::function<void(MfH264EncodedFrame)>;
+    /// Posted at most once if a running worker fails. Setup and owner-initiated drain
+    /// errors are reported synchronously by start() and stop_and_drain() respectively.
+    using TerminalCallback = std::function<void(std::uint64_t generation)>;
 
     MfH264SourceEncoder();
     ~MfH264SourceEncoder();
@@ -49,7 +52,8 @@ public:
     bool start(
         const MfH264SourceEncoderConfig& config,
         std::uint64_t generation,
-        OutputCallback callback
+        OutputCallback callback,
+        TerminalCallback terminal = {}
     );
     bool submit_frame(
         ID3D11Texture2D* texture,
@@ -58,8 +62,8 @@ public:
         DXGI_MODE_ROTATION rotation
     );
     bool request_keyframe();
-    /// Must not be called from OutputCallback; the callback runs on the encoder worker and would
-    /// otherwise self-join while the bounded drain waits for that callback to return.
+    /// Neither callback may stop or restart the encoder. Both run on the worker
+    /// thread that the owner must join.
     bool stop_and_drain() noexcept;
 
 private:

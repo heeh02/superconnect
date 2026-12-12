@@ -2,6 +2,8 @@
 
 #ifdef _WIN32
 
+#include "superconnect_auth_v1.h"
+
 #include <windows.h>
 
 #include <shlobj.h>
@@ -10,7 +12,7 @@
 #include <cctype>
 #include <algorithm>
 #include <fstream>
-#include <iterator>
+#include <memory>
 #include <utility>
 
 namespace superconnect {
@@ -21,6 +23,39 @@ DATA_BLOB blob(std::span<const std::uint8_t> bytes) {
         static_cast<DWORD>(bytes.size()),
         const_cast<BYTE*>(reinterpret_cast<const BYTE*>(bytes.data())),
     };
+}
+
+struct ScopedBlob final {
+    DATA_BLOB value{};
+    ~ScopedBlob() {
+        if (value.pbData) {
+            SecureZeroMemory(value.pbData, value.cbData);
+            LocalFree(value.pbData);
+        }
+    }
+    ScopedBlob() = default;
+    ScopedBlob(const ScopedBlob&) = delete;
+    ScopedBlob& operator=(const ScopedBlob&) = delete;
+};
+
+bool replace_encrypted_file(const std::filesystem::path& path, const DATA_BLOB& data) {
+    GUID id{};
+    wchar_t suffix[40]{};
+    if (FAILED(CoCreateGuid(&id)) || StringFromGUID2(id, suffix, 40) != 39) return false;
+    const auto pending = path.parent_path() / (std::wstring(suffix) + L".tmp");
+    const HANDLE file = CreateFileW(pending.c_str(), GENERIC_WRITE, 0, nullptr,
+                                    CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    const bool saved = WriteFile(file, data.pbData, data.cbData, &written, nullptr)
+        && written == data.cbData && FlushFileBuffers(file);
+    const bool closed = CloseHandle(file) != FALSE;
+    if (saved && closed && MoveFileExW(pending.c_str(), path.c_str(),
+                                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        return true;
+    }
+    DeleteFileW(pending.c_str());
+    return false;
 }
 
 }  // namespace
@@ -35,13 +70,13 @@ WindowsPeerSecretStore::WindowsPeerSecretStore(std::filesystem::path relativeDir
     }
     PWSTR local = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &local))) {
-        root_ = std::filesystem::path(local) / std::move(relativeDirectory);
-        CoTaskMemFree(local);
+        const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owned(local, CoTaskMemFree);
+        root_ = std::filesystem::path(owned.get()) / std::move(relativeDirectory);
     }
 }
 
 std::filesystem::path WindowsPeerSecretStore::path_for(std::string_view peerId) const {
-    if (root_.empty()) return {};
+    if (root_.empty() || peerId.empty()) return {};
     std::string safe;
     for (const unsigned char value : peerId) {
         if (std::isalnum(value) || value == '-' || value == '_' || value == '{' || value == '}') {
@@ -60,62 +95,42 @@ WindowsPeerSecretStore::LoadResult WindowsPeerSecretStore::load(std::string_view
         return {error ? LoadState::unavailable : LoadState::missing, {}};
     }
     if (error) return {};
-    std::ifstream input(path, std::ios::binary);
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
     if (!input) return {};
-    std::vector<std::uint8_t> protectedBytes{
-        std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
-    if (protectedBytes.empty()) return {};
+    const auto count = input.tellg();
+    if (count <= 0 || count > 64 * 1024) return {};
+    std::vector<std::uint8_t> protectedBytes(static_cast<std::size_t>(count));
+    input.seekg(0);
+    if (!input.read(reinterpret_cast<char*>(protectedBytes.data()),
+                    static_cast<std::streamsize>(protectedBytes.size()))) return {};
     const auto entropyBytes = std::vector<std::uint8_t>(peerId.begin(), peerId.end());
     DATA_BLOB source = blob(protectedBytes);
     DATA_BLOB entropy = blob(entropyBytes);
-    DATA_BLOB clear{};
-    if (!CryptUnprotectData(&source, nullptr, &entropy, nullptr, nullptr,
-                            CRYPTPROTECT_UI_FORBIDDEN, &clear)) {
-        SecureZeroMemory(protectedBytes.data(), protectedBytes.size());
-        return {};
-    }
-    LoadResult result{LoadState::present,
-                      std::vector<std::uint8_t>(clear.pbData, clear.pbData + clear.cbData)};
-    if (clear.pbData != nullptr) {
-        SecureZeroMemory(clear.pbData, clear.cbData);
-        LocalFree(clear.pbData);
-    }
+    ScopedBlob clear;
+    const bool opened = CryptUnprotectData(&source, nullptr, &entropy, nullptr, nullptr,
+                                            CRYPTPROTECT_UI_FORBIDDEN, &clear.value) != FALSE;
     SecureZeroMemory(protectedBytes.data(), protectedBytes.size());
-    return result;
+    if (!opened || !clear.value.pbData || clear.value.cbData != SC_AUTH_PAIR_SECRET_BYTES) return {};
+    return {LoadState::present, std::vector<std::uint8_t>(
+        clear.value.pbData, clear.value.pbData + clear.value.cbData)};
 }
 
 bool WindowsPeerSecretStore::store(
     std::string_view peerId, std::span<const std::uint8_t> secret
 ) const {
     const auto path = path_for(peerId);
-    if (path.empty() || secret.empty()) return false;
+    if (path.empty() || secret.size() != SC_AUTH_PAIR_SECRET_BYTES) return false;
+    std::error_code error;
+    std::filesystem::create_directories(path.parent_path(), error);
+    if (error) return false;
     const auto entropyBytes = std::vector<std::uint8_t>(peerId.begin(), peerId.end());
     DATA_BLOB source = blob(secret);
     DATA_BLOB entropy = blob(entropyBytes);
-    DATA_BLOB protectedData{};
-    if (!CryptProtectData(&source, L"Superconnect peer secret", &entropy, nullptr, nullptr,
-                          CRYPTPROTECT_UI_FORBIDDEN, &protectedData)) {
-        return false;
-    }
-    std::error_code error;
-    std::filesystem::create_directories(path.parent_path(), error);
-    if (error) {
-        if (protectedData.pbData != nullptr) {
-            SecureZeroMemory(protectedData.pbData, protectedData.cbData);
-            LocalFree(protectedData.pbData);
-        }
-        return false;
-    }
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    if (output) {
-        output.write(reinterpret_cast<const char*>(protectedData.pbData), protectedData.cbData);
-    }
-    const bool success = output.good();
-    if (protectedData.pbData != nullptr) {
-        SecureZeroMemory(protectedData.pbData, protectedData.cbData);
-        LocalFree(protectedData.pbData);
-    }
-    return success;
+    ScopedBlob sealed;
+    return CryptProtectData(&source, L"Superconnect peer secret", &entropy, nullptr, nullptr,
+                            CRYPTPROTECT_UI_FORBIDDEN, &sealed.value)
+        && sealed.value.pbData && sealed.value.cbData != 0
+        && replace_encrypted_file(path, sealed.value);
 }
 
 }  // namespace superconnect

@@ -88,6 +88,10 @@ set(cmake_source "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/CMakeLists.txt")
 set(presentation_authority_files
     "${cmake_source}"
     "${main}" "${product_bootstrap}" "${runtime}" "${runtime_header}"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_source_monitor.cpp"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_pairing_prompt.cpp"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_pairing_prompt.hpp"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_pairing_prompt.rc"
     "${model}" "${model_impl}" "${rust_model}" "${rust_model_impl}"
     "${layout}" "${layout_header}" "${view}" "${view_header}"
     "${home}" "${home_header}" "${source_view}" "${source_view_header}"
@@ -210,7 +214,7 @@ endif()
 # The public Standard entry point now goes straight to the device hub. Device
 # identity, same-process consent ownership, role handoff, the active Rust reducer,
 # and the isolated development profiles remain covered by the authority set.
-set(expected_presentation_authority_seal "179dc694119dbe1f7446f0077f6f4f159bd5235c1204df889944616b44a7f94a")
+set(expected_presentation_authority_seal "bafb367cbb87ee368de28d215ead6e40156439ffec3f2fd828f8a4a59ab157a5")
 if(NOT presentation_authority_seal STREQUAL expected_presentation_authority_seal)
     message(FATAL_ERROR "windows_presentation_authority_seal:${presentation_authority_seal}")
 endif()
@@ -453,9 +457,17 @@ require_presentation_owner("${runtime}"
     "ReceiverPresentationFact::mediaDegraded"
     "auto* consentOwnerState = &context.consentOwnerWindow"
     "if (!is_current_process_window(consentOwnerWindow)) return false"
-    "MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2"
-    "consentOwnerWindow, prompt.c_str(), composition.productName, flags\n        ) == IDYES"
-    "make_windows_receiver_approval_callback(context)")
+    "prompt->ask(consentOwnerWindow,"
+    "consentOwnerState->load() == consentOwnerWindow"
+    "is_current_process_window(consentOwnerWindow) && gate.valid()"
+    "make_windows_receiver_approval_callback(context, pairingWindow)")
+require_presentation_owner("${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_pairing_prompt.cpp"
+    "SetFocus(GetDlgItem(dialog, IDNO))"
+    "ticket != request_ || ticket->answer.has_value()"
+    "ticket->answer.value_or(false) && window.valid()"
+    "reinterpret_cast<HWND>(lParam) == GetDlgItem(dialog, IDYES)")
+require_presentation_owner("${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_pairing_prompt.rc"
+    "DEFPUSHBUTTON" "IDNO" "IDYES")
 file(READ "${product_bootstrap}" product_bootstrap_source)
 string(REGEX MATCHALL "CreateWindowExW\\(" create_window_calls "${product_bootstrap_source}")
 list(LENGTH create_window_calls create_window_count)
