@@ -174,7 +174,7 @@ tools/tests/test_mobile_core_abi_evidence_io.py|kind=general-script|sha256=75c9b
 tools/tests/test_mobile_core_abi_product_behavior.py|kind=general-script|sha256=e4158510d4c26be0eb35659330156e52f59123bd136dc3cefb9e5934e6ba1899|edges=["tools/check-core-abi-product-behavior.sh:script-run"]
 tools/tests/test_no_transform_static_server.py|kind=general-script|sha256=c82c520cdcb0547c320510b2a1f2175ff0139f8c7cc1195b98c226b3b193dacd|edges=["tools/gates/run-local-governance-tests.sh:script-run"]
 tools/tests/test_platform_capability_matrix.py|kind=general-script|sha256=417a895e8b34ac7f2d68c2ee7d91fc26908c9d972d300e760365d69d58cf39ae|edges=["tools/gates/run-local-governance-tests.sh:script-run"]
-tools/tests/test_privacy_support_pack.py|kind=general-script|sha256=938280eb96f989a911877b6274318b4089d0c0355c61da02be4bd4ad61489341|edges=["ci:script-run","tools/gates/run-local-governance-tests.sh:script-run"]
+tools/tests/test_privacy_support_pack.py|kind=general-script|sha256=bfbdd20f97e4222357ab5da914bfbe0888fdf2fc731e5c4c919850d38fff01eb|edges=["ci:script-run","tools/gates/run-local-governance-tests.sh:script-run"]
 tools/tests/test_private_project_panel.py|kind=general-script|sha256=f149a63f46321f11b145e175c79d3ec785db1e7e6e5a6891d52721cb1fb1146b|edges=["tools/gates/run-local-governance-tests.sh:script-run"]
 tools/tests/test_release_manifest.py|kind=general-script|sha256=7860d5a3f07effaaf91f239e41943a08ecb12d2aa36d8d1058ace584e64b8441|edges=["ci:script-run","tools/gates/run-local-governance-tests.sh:script-run"]
 tools/tests/test_release_manifest_v2.py|kind=general-script|sha256=3ec6e160dc88f3194dd17092c6b7563f292d92a4ac4d215beaceccb620216525|edges=["ci:script-run","tools/gates/run-local-governance-tests.sh:script-run"]

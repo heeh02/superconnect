@@ -134,13 +134,13 @@ class PrivacySupportPackTests(unittest.TestCase):
         manifest = validate_pack(pack, True)
         self.assertEqual(manifest["scope"], {
             "distribution": "free-open-source", "projectLicense": "MIT",
-            "preview": "v0.3.0-preview.1",
+            "preview": "v0.3.0-preview.2",
             "previewPlatforms": ["windows-x64", "android-arm64"],
             "deviceValidation": "PENDING",
         })
         for page in ("index.html", "support/index.html"):
             body = (pack / page).read_text(encoding="utf-8")
-            for version in ("v0.2.2", "v0.3.0-preview.1"):
+            for version in ("v0.2.2", "v0.3.0-preview.2"):
                 self.assertIn("https://github.com/heeh02/superconnect/releases/tag/" + version, body)
             for text in ("Windows x64", "Android arm64", "未签名", "Debug 签名",
                          "仍待真机验证", "历史版本 v0.2.2", "不要关闭 Gatekeeper"):
@@ -297,7 +297,7 @@ class PrivacySupportPackTests(unittest.TestCase):
             lambda: validate_pack(remote, require_offline_ready=True),
         )
 
-        for version in ("v0.3.0-preview.1", "v0.2.2"):
+        for version in ("v0.3.0-preview.2", "v0.2.2"):
             wrong_release = self.generate_ready("wrong-" + version)
             self.replace(wrong_release, "index.html", "releases/tag/" + version,
                          "releases/tag/v9.9.9")
@@ -307,7 +307,7 @@ class PrivacySupportPackTests(unittest.TestCase):
 
         missing = self.generate_ready("missing")
         self.replace(missing, "support/index.html",
-                     "https://github.com/heeh02/superconnect/releases/tag/v0.3.0-preview.1",
+                     "https://github.com/heeh02/superconnect/releases/tag/v0.3.0-preview.2",
                      "../index.html")
         self.rewrite_manifest(missing)
         self.assert_code("support/index.html:release-links", lambda: validate_pack(missing, True))
