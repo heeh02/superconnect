@@ -73,7 +73,15 @@ function Invoke-HeadlessProduct(
     $deadline = [DateTime]::UtcNow.AddSeconds(15)
     while (-not $process.WaitForExit(25)) {
         $process.Refresh()
-        if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+        # A short-lived process can exit between Refresh and the handle read.
+        # PowerShell can then return $null, which is unequal to IntPtr.Zero.
+        $mainWindow = $process.MainWindowHandle
+        if ($null -eq $mainWindow) {
+            if ($process.WaitForExit(0)) { break }
+            try { $process.Kill(); $process.WaitForExit() } catch {}
+            Fail-Gate "$Label live process window state is unavailable"
+        }
+        if ($mainWindow -ne [IntPtr]::Zero) {
             try { $process.Kill(); $process.WaitForExit() } catch {}
             Fail-Gate "$Label created a GUI window"
         }
