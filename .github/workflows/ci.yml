@@ -2,8 +2,8 @@ name: Inert local-gate reference
 
 # This file is intentionally a zero-trigger reference for the commands and pinned external
 # toolchains that must be reproduced on owned machines for formal release acceptance.
-# Keep this historical release-gate reference inert. Public build and test jobs run separately in
-# product-ci.yml under the maintainer's 2026-12-28 authorization. The authoritative formal release
+# Keep this historical release-gate reference inert. product-ci.yml is a separate manual-only
+# recipe; this work runs on 5080lp per the maintainer's 2026-12-28 direction. The formal release
 # graph is qa/gates/release-v1.json and runs locally through tools/gates/run.
 #
 # The retained jobs document the former cross-host command graph and let local source fixtures catch

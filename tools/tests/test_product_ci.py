@@ -33,7 +33,12 @@ class ProductCIPolicyTests(unittest.TestCase):
         self.reject(self.workflow.replace("  portable:\n", "  portable:\n    permissions:\n      contents: write\n"))
 
     def test_untrusted_privileged_trigger_is_rejected(self):
-        self.reject(self.workflow.replace("  pull_request:\n", "  pull_request_target:\n"))
+        self.reject(self.workflow.replace("  workflow_dispatch:\n", "  pull_request_target:\n"))
+
+    def test_automatic_execution_is_rejected(self):
+        for event in ("push", "pull_request", "schedule"):
+            with self.subTest(event=event):
+                self.reject(self.workflow.replace("  workflow_dispatch:\n", f"  workflow_dispatch:\n  {event}:\n"))
 
     def test_credential_persistence_is_rejected(self):
         self.reject(self.workflow.replace("persist-credentials: false", "persist-credentials: true", 1))

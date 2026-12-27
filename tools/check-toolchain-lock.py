@@ -60,10 +60,9 @@ def validate_product_workflow(workflow: str, action_pins: dict[str, str]) -> Non
             "product-ci-runner-allowlist")
     triggers = re.search(r"^on:\n(.*?)(?=^[A-Za-z][A-Za-z-]*:|\Z)", active, re.MULTILINE | re.DOTALL)
     require(triggers is not None and
-            re.findall(r"^  ([A-Za-z_]+):", triggers.group(1), re.MULTILINE) == ["push", "pull_request", "workflow_dispatch"],
+            re.findall(r"^  ([A-Za-z_]+):", triggers.group(1), re.MULTILINE) == ["workflow_dispatch"],
             "product-ci-trigger-allowlist")
-    require(re.search(r"^on:\n  push:\n    branches: \[main, 'codex/product-\*'\]\n"
-                      r"  pull_request:\n    branches: \[main\]\n  workflow_dispatch:\s*\n", active, re.MULTILINE) is not None,
+    require(re.search(r"^on:\n  workflow_dispatch:\s*\n", active, re.MULTILINE) is not None,
             "product-ci-event-scope")
     used_actions = re.findall(r"^\s*-?\s*uses:\s*([^\s#]+)", active, re.MULTILINE)
     require(bool(used_actions), "product-ci-actions-missing")
@@ -147,7 +146,7 @@ def main() -> None:
                 f"{name}-must-be-not-executed")
     github_actions = components["githubActions"]
     require(github_actions.get("status") == "PINNED" and
-            github_actions.get("execution") == "PUBLIC_BUILD_TEST_ONLY" and
+            github_actions.get("execution") == "MANUAL_BUILD_TEST_ONLY" and
             github_actions.get("authority") == ".github/workflows/product-ci.yml",
             "github-actions-public-build-policy")
     runner_images = components["githubRunnerImages"]

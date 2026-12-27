@@ -117,7 +117,7 @@
     },
     "githubActions": {
       "status": "PINNED",
-      "execution": "PUBLIC_BUILD_TEST_ONLY",
+      "execution": "MANUAL_BUILD_TEST_ONLY",
       "actions": {
         "actions/checkout": "11d5960a326750d5838078e36cf38b85af677262",
         "actions/setup-java": "cf277c60eb25467037889841efdb72551f06f6c3",
@@ -125,7 +125,7 @@
         "gradle/actions/setup-gradle": "748248ddd2a24f49513d8f472f81c3a07d4d50e1"
       },
       "authority": ".github/workflows/product-ci.yml",
-      "verification": "Maintainer authorized public build/test CI on 2026-12-28. Actions are commit-pinned, repository permissions read-only, credentials not persisted, and no production secrets are used. ci.yml stays an inert formal local-gate reference."
+      "verification": "Maintainer directed execution to 5080lp on 2026-12-28 because hosted CI budget is unavailable. product-ci.yml is manual-only and is not dispatched for this task. Actions are commit-pinned, permissions read-only, credentials not persisted, and no production secrets are used. ci.yml stays an inert formal local-gate reference."
     },
     "githubRunnerImages": {
       "status": "EXTERNAL",

@@ -215,7 +215,10 @@ def validate(root: Path = ROOT, registry_path: Path = REGISTRY) -> None:
         raise ContractError("cross_platform_portable_contracts_missing")
 
     matrix = load_json(root / "architecture/platform-effect-matrix-v1.json")
-    from generate_platform_capability_matrix import verify as verify_matrix
+    if __package__:
+        from .generate_platform_capability_matrix import verify as verify_matrix
+    else:
+        from generate_platform_capability_matrix import verify as verify_matrix
     try:
         verify_matrix(matrix)
     except ValueError as error:

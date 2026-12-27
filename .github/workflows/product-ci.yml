@@ -1,13 +1,11 @@
-name: Product build and tests
+name: Product build and tests (manual only)
 
 # Public, disposable build hosts. These jobs have no signing/deployment secrets and do not
 # certify physical-device interoperability or replace the separately reviewed release gates.
 # Toolchain authority: release/TOOLCHAINS.lock.json
+# Maintainer decision 2026-12-28: this work is validated on 5080lp. There are deliberately
+# no push/PR/schedule triggers; dispatching this optional recipe requires a separate decision.
 on:
-  push:
-    branches: [main, 'codex/product-*']
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -107,7 +105,7 @@ jobs:
       - name: Build native app and run host tests
         run: |
           tools/with-apple-toolchain.sh xcrun swift build --package-path mac --product superconnect-app-standard -j 2
-          bash mac/test-core-active.sh -j 2 --filter 'SuperconnectCoreTests|SuperconnectMacPlatformTests|SuperconnectAppTests'
+          bash mac/test-core-active.sh -j 2 --filter 'SuperconnectCoreTests|SuperconnectMacPlatformTests|SuperconnectAppTests|ProducerLifecycleTests'
       - name: Assemble universal development app
         if: matrix.runner == 'macos-15'
         env:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -70,6 +71,28 @@ class CrossPlatformCapabilityTests(unittest.TestCase):
 
     def test_repository_registry_passes(self) -> None:
         validate(ROOT)
+
+    def test_script_and_module_entry_points_both_validate_the_effect_matrix(self) -> None:
+        temporary, root = self.fixture()
+        self.addCleanup(temporary.cleanup)
+        matrix_path = root / "architecture/platform-effect-matrix-v1.json"
+        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+        matrix["matrixId"] = "invalid"
+        matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
+        for invocation in (
+            ["tools/check_cross_platform_capabilities.py"],
+            ["-m", "tools.check_cross_platform_capabilities"],
+        ):
+            with self.subTest(invocation=invocation):
+                result = subprocess.run(
+                    [sys.executable, "-E", *invocation, "--root", str(root)],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("platform_matrix_identity", result.stdout)
+                self.assertEqual(result.stderr, "")
 
     def test_omitted_platform_fails(self) -> None:
         temporary, root = self.fixture()

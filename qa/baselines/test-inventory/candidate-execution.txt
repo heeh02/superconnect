@@ -176,7 +176,7 @@ tools/tests/test_no_transform_static_server.py|kind=general-script|sha256=c82c52
 tools/tests/test_platform_capability_matrix.py|kind=general-script|sha256=417a895e8b34ac7f2d68c2ee7d91fc26908c9d972d300e760365d69d58cf39ae|edges=["tools/gates/run-local-governance-tests.sh:script-run"]
 tools/tests/test_privacy_support_pack.py|kind=general-script|sha256=055e8e9488b5f0dec55f191d9c298c349197237e5e2644274f18419d8e78852e|edges=["ci:script-run","tools/gates/run-local-governance-tests.sh:script-run"]
 tools/tests/test_private_project_panel.py|kind=general-script|sha256=f149a63f46321f11b145e175c79d3ec785db1e7e6e5a6891d52721cb1fb1146b|edges=["tools/gates/run-local-governance-tests.sh:script-run"]
-tools/tests/test_product_ci.py|kind=general-script|sha256=c96b203e55dd8518956858e4fdc2a68f8cf4b1ba8f328193fbbb25a2c54c51d1|edges=["ci:script-run"]
+tools/tests/test_product_ci.py|kind=general-script|sha256=096cde9b258c067e32beaebd12a0a5e82eab13f4f7ba6075b2469cfcfda58e77|edges=["ci:script-run"]
 tools/tests/test_release_manifest.py|kind=general-script|sha256=7860d5a3f07effaaf91f239e41943a08ecb12d2aa36d8d1058ace584e64b8441|edges=["ci:script-run","tools/gates/run-local-governance-tests.sh:script-run"]
 tools/tests/test_release_manifest_v2.py|kind=general-script|sha256=3ec6e160dc88f3194dd17092c6b7563f292d92a4ac4d215beaceccb620216525|edges=["ci:script-run","tools/gates/run-local-governance-tests.sh:script-run"]
 tools/tests/test_release_source_provenance.py|kind=general-script|sha256=90f0edc677ef517812861299682d43696b4c5c863c4b039ee600575b0bc375e6|edges=["ci:script-run","tools/gates/run-local-governance-tests.sh:script-run"]
