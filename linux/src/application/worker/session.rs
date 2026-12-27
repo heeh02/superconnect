@@ -248,8 +248,9 @@ impl<'a> SessionLoop<'a> {
                     observed_us: render_us,
                 }) if generation == self.generation => {
                     if let Some(progress) = self.progress.as_mut() {
-                        if decoder_generation == progress.decoder_generation() {
-                            progress.render_ack(frame_id, render_us);
+                        if decoder_generation == progress.decoder_generation()
+                            && progress.render_ack(frame_id, render_us)
+                        {
                             self.metrics.render_calls = self.metrics.render_calls.saturating_add(1);
                         }
                     }

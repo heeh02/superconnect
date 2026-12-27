@@ -9,6 +9,7 @@ use superconnect_linux_dev::{
     application::{ApplicationRuntime, RuntimeEvent, SourceOptions},
     credentials::{Credentials, Identity},
     native::X11,
+    session::Role,
 };
 
 fn runtime() -> Result<ApplicationRuntime, String> {
@@ -19,14 +20,18 @@ fn runtime() -> Result<ApplicationRuntime, String> {
     ))
 }
 
-fn approval_delay_from_args() -> Result<u64, String> {
+fn fixture_options() -> Result<(u64, bool), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
-        [] => Ok(0),
+        [] => Ok((0, false)),
+        [flag] if flag == "--stall-render" => Ok((0, true)),
         [flag, value] if flag == "--approval-delay-ms" => value
             .parse()
+            .map(|delay| (delay, false))
             .map_err(|_| "--approval-delay-ms must be an unsigned integer".to_string()),
-        _ => Err("usage: runtime_smoke [--approval-delay-ms <milliseconds>]".into()),
+        _ => {
+            Err("usage: runtime_smoke [--approval-delay-ms <milliseconds> | --stall-render]".into())
+        }
     }
 }
 
@@ -57,7 +62,7 @@ fn frame_hash(bytes: &[u8]) -> u64 {
     })
 }
 
-fn run(approval_delay_ms: u64) -> Result<(), String> {
+fn run((approval_delay_ms, stall_render): (u64, bool)) -> Result<(), String> {
     let x11 = X11::open()?;
     let source_window = x11.window("Linux runtime fixture — actual captured source", 320, 180)?;
     let receiver_window =
@@ -85,10 +90,15 @@ fn run(approval_delay_ms: u64) -> Result<(), String> {
         let mut rendered = 0u64;
         let mut next_paint = Instant::now();
         let mut ready = [false; 2];
+        // Hold the UI consumer beyond the receiver's 64-frame progress window. Both
+        // protocol workers must keep draining TCP without inventing render calls.
+        let stall_until = if stall_render && round == 0 { 80 } else { 0 };
+        let mut decoded_during_stall = 0;
+        let mut superseded_during_stall = 0;
         while rendered < 12 {
             if Instant::now() >= deadline {
                 return Err(format!(
-                    "round {round} timed out: ready={ready:?} rendered={rendered}"
+                    "round {round} timed out: ready={ready:?} rendered={rendered} decoded_during_stall={decoded_during_stall}"
                 ));
             }
             if Instant::now() >= next_paint {
@@ -139,6 +149,20 @@ fn run(approval_delay_ms: u64) -> Result<(), String> {
                             }
                         }
                         RuntimeEvent::StreamReady { .. } => ready[index] = true,
+                        RuntimeEvent::Progress {
+                            role: Role::Receiver,
+                            metrics,
+                            ..
+                        } if decoded_during_stall < stall_until => {
+                            if metrics.render_calls != 0 {
+                                return Err("unpainted frames were counted as rendered".into());
+                            }
+                            if metrics.superseded != metrics.decoded.saturating_sub(1) {
+                                return Err("unclaimed decoded frames escaped accounting".into());
+                            }
+                            decoded_during_stall = metrics.decoded;
+                            superseded_during_stall = metrics.superseded;
+                        }
                         RuntimeEvent::Failed { reason, .. } => return Err(reason),
                         _ => {}
                     }
@@ -159,7 +183,19 @@ fn run(approval_delay_ms: u64) -> Result<(), String> {
                 approvals += 1;
                 println!("fixture_pairing_approval:round={round}:endpoint={endpoint_index}");
             }
-            while let Some(frame) = receiver.poll_decoded_frame() {
+            while decoded_during_stall >= stall_until && rendered < 12 {
+                let Some(frame) = receiver.poll_decoded_frame() else {
+                    break;
+                };
+                if rendered == 0 && stall_until > 0 {
+                    if u64::from(frame.frame_id) < decoded_during_stall {
+                        return Err("stalled UI resumed on an obsolete frame".into());
+                    }
+                    println!(
+                        "fixture_render_resumed:decoded={decoded_during_stall}:superseded={superseded_during_stall}:first_frame_id={}",
+                        frame.frame_id
+                    );
+                }
                 decoded_frames += 1;
                 x11.present(receiver_window, &frame.frame)?;
                 drawable_frames += 1;
@@ -232,7 +268,7 @@ fn run(approval_delay_ms: u64) -> Result<(), String> {
     Ok(())
 }
 fn main() {
-    let result = approval_delay_from_args().and_then(run);
+    let result = fixture_options().and_then(run);
     if let Err(error) = result {
         eprintln!("runtime_fixture_failed:{error}");
         std::process::exit(1);

@@ -86,7 +86,8 @@ impl View {
                         "event": "stream_metrics", "generation": generation, "role": format!("{role:?}"),
                         "captured": metrics.captured, "encoded": metrics.encoded, "sent": metrics.sent,
                         "received": metrics.received, "decoded": metrics.decoded,
-                        "render_calls": metrics.render_calls, "bytes_written": metrics.bytes_written,
+                        "superseded": metrics.superseded, "render_calls": metrics.render_calls,
+                        "bytes_written": metrics.bytes_written,
                         "capture_us": metrics.last_capture_us, "encode_us": metrics.last_encode_us,
                         "decode_us": metrics.last_decode_us, "write_us": metrics.last_write_us,
                         "rtt_us": metrics.last_rtt_us, "writer": "serialized_write_through"

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -165,8 +166,20 @@ class MobileCoreAbiEvidenceIoTests(unittest.TestCase):
             ))
         self.assertEqual(["prepared", "checked", "published", "closed"], calls)
 
-        with tempfile.TemporaryDirectory(dir=ROOT / ".build") as directory:
+    def test_native_publication_obeys_host_and_no_replace_contracts(self) -> None:
+        document = evidence()
+        build_dir = ROOT / ".build"
+        build_dir.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build_dir) as directory:
             output = Path(directory) / "evidence.json"
+            if os.name != "nt" and sys.platform != "darwin":
+                # Unsupported POSIX hosts must reject before staging or final checks.
+                self.assert_code(
+                    "platform-host", publish_evidence, document, output,
+                    before_publish=lambda: self.fail("unexpected publication callback"),
+                )
+                self.assertEqual([], list(output.parent.iterdir()))
+                return
             with self.assertRaisesRegex(RuntimeError, "final check"):
                 publish_evidence(
                     document, output,

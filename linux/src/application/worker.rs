@@ -3,7 +3,7 @@ mod session;
 use std::{
     net::SocketAddr,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, SyncSender, TrySendError},
         Arc, Mutex,
     },
@@ -11,10 +11,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::types::{DecodedFrame, Generation, OperationId, RuntimeEvent};
+use super::types::{DecodedFrame, Generation, OperationId, RuntimeEvent, StreamMetrics};
 use crate::{
     credentials::{Credentials, Identity},
-    session::AdmissionPool,
+    session::{AdmissionPool, Role},
 };
 use superconnect_transport::{
     AddressPolicy, CancelToken, ConnectOptions, ListenerOptions, StreamOptions, TcpListener,
@@ -32,12 +32,50 @@ pub(super) struct WorkerServices {
     pub credentials: Arc<Credentials>,
     pub admission: AdmissionPool,
     pub events: SyncSender<RuntimeEvent>,
-    pub frames: SyncSender<DecodedFrame>,
+    pub latest_frame: Arc<Mutex<Option<DecodedFrame>>>,
+    pub source_sample_pending: Arc<AtomicBool>,
+    pub receiver_sample_pending: Arc<AtomicBool>,
     pub epoch: Arc<Instant>,
     pub next_generation: Arc<AtomicU64>,
 }
 
 impl WorkerServices {
+    fn sample_pending(&self, role: Role) -> &AtomicBool {
+        match role {
+            Role::Source => &self.source_sample_pending,
+            Role::Receiver => &self.receiver_sample_pending,
+        }
+    }
+
+    /// Sampled counters are cumulative. Leave room for pairing and terminal events
+    /// by queueing at most one unobserved sample per role, even if the UI stalls.
+    pub(super) fn sample_metrics(
+        &self,
+        generation: Generation,
+        role: Role,
+        metrics: &StreamMetrics,
+    ) {
+        let pending = self.sample_pending(role);
+        if pending.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        if self
+            .events
+            .try_send(RuntimeEvent::Progress {
+                generation,
+                role,
+                metrics: metrics.clone(),
+            })
+            .is_err()
+        {
+            pending.store(false, Ordering::Release);
+        }
+    }
+
+    pub(super) fn sample_taken(&self, role: Role) {
+        self.sample_pending(role).store(false, Ordering::Release);
+    }
+
     pub(super) fn allocate_generation(&self) -> Result<Generation, String> {
         const MAX_EXACT: u64 = 9_007_199_254_740_991;
         self.next_generation
@@ -88,6 +126,9 @@ impl WorkerControl {
     }
 
     pub(super) fn active_generation(&self) -> Generation {
+        if self.cancel.is_cancelled() {
+            return 0;
+        }
         self.active_generation.load(Ordering::Acquire)
     }
 

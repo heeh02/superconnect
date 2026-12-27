@@ -200,10 +200,59 @@ def declared_function_symbols(
     return sorted(symbols)
 
 
+def _visibility_value(
+    function: dict[str, Any], attribute: dict[str, Any], include_dir: Path
+) -> str:
+    name = function["name"]
+    if "visibility" in attribute:
+        value = attribute["visibility"]
+        if isinstance(value, str) and value.lower() in {"default", "hidden", "protected"}:
+            return value.lower()
+        fail(f"unsupported Clang visibility for {name}: {value!r}")
+
+    # Clang 14/15 emit VisibilityAttr with byte offsets but no visibility value.
+    # Their JSON also elides repeated source file names. Bind the attribute to a
+    # unique public header using its function token at the exact reported offset.
+    span = attribute.get("range", {})
+    begin, end = span.get("begin", {}), span.get("end", {})
+    start, stop = begin.get("offset"), end.get("offset")
+    location = function.get("loc", {})
+    offset = location.get("offset")
+    token = name.encode("ascii")
+    if (
+        any(type(n) is not int or n < 0 for n in (start, stop, offset))
+        or start >= stop
+        or end.get("tokLen") != 1
+        or location.get("tokLen") != len(token)
+    ):
+        fail(f"missing direct visibility source range for {name}")
+    matches = []
+    symbol_token = re.compile(rb"\b" + re.escape(token) + rb"\b")
+    try:
+        for path in include_dir.glob("*.h"):
+            source = path.read_bytes()
+            if symbol_token.match(source, offset):
+                if stop >= len(source):
+                    fail(f"out-of-bounds visibility source range for {name}")
+                matches.append(source[start : stop + 1])
+    except OSError as error:
+        fail(f"cannot inspect visibility for {name}: {error}")
+    if len(matches) != 1:
+        fail(f"cannot identify a unique visibility source for {name}")
+    literal = re.fullmatch(
+        rb'(?:visibility|__visibility__)\s*\(\s*"(default|hidden|protected)"\s*\)',
+        matches[0],
+    )
+    if literal is None:
+        fail(f"unsupported visibility spelling for {name}")
+    return literal.group(1).decode("ascii")
+
+
 def _symbol_manifest(
     ast: dict[str, Any],
     selected_symbols: list[str],
     full_symbols: list[str],
+    include_dir: Path,
 ) -> list[dict[str, Any]]:
     declarations: dict[str, dict[str, Any]] = {}
     for node in _walk(ast):
@@ -243,7 +292,7 @@ def _symbol_manifest(
         for attribute in node.get("inner", []):
             kind = attribute.get("kind")
             if kind == "VisibilityAttr":
-                visibility = attribute.get("visibility", "unknown")
+                visibility = _visibility_value(node, attribute, include_dir)
             elif kind == "DLLExportAttr":
                 visibility = "dllexport"
             elif kind == "DLLImportAttr":
@@ -389,7 +438,7 @@ def generate_manifest(
         "enums": _enum_manifest(ast),
         "schemaVersion": 1,
         "structs": _struct_manifest(ast, layouts),
-        "symbols": _symbol_manifest(ast, selected_symbols, full_symbols),
+        "symbols": _symbol_manifest(ast, selected_symbols, full_symbols, Path(include_dir)),
         "target": target,
         "typedefs": _typedef_manifest(ast),
         "variant": variant,

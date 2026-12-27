@@ -130,3 +130,34 @@ fn shutdown_cancels_accepted_in_flight_pre_io_and_queued_tokens_once() {
     assert!(writer.poll_completion(Some(Duration::ZERO)).is_none());
     assert_eq!(writer.snapshot().outstanding_items, 0);
 }
+
+#[test]
+fn unfilled_submission_releases_capacity_and_reuses_token() {
+    let (stream, _peer) = connected_pair();
+    let writer = BoundedWriter::new(
+        stream,
+        QueueLimits {
+            max_items: 1,
+            max_bytes: 4,
+        },
+    )
+    .unwrap();
+    // Model allocation failure after admission but before the C buffer is copied.
+    drop(writer.admit(43, 4).unwrap());
+    assert_eq!(writer.snapshot().outstanding_items, 0);
+    assert_eq!(writer.snapshot().outstanding_bytes, 0);
+    writer.admit(43, 4).unwrap().enqueue(vec![0x51; 4]);
+    assert!(matches!(
+        writer.admit(43, 1),
+        Err(SubmitError::DuplicateToken)
+    ));
+    assert!(matches!(writer.admit(44, 1), Err(SubmitError::QueueFull)));
+    let completion = writer
+        .poll_completion(Some(Duration::from_secs(2)))
+        .unwrap();
+    assert_eq!(completion.token, 43);
+    assert_eq!(completion.status, CompletionStatus::Written);
+    assert_eq!(writer.snapshot().outstanding_items, 0);
+    writer.shutdown();
+    assert!(matches!(writer.admit(43, 4), Err(SubmitError::Closed)));
+}

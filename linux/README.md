@@ -61,12 +61,17 @@ The sibling `transport/` crate owns real TCP effects and default TCP_NODELAY.
 Rust application workers own capture/encode, read/write, timers and bounded delivery; the UI
 only projects events, issues intent and acknowledges an actual native render call.
 Native C++ owns X11 and FFmpeg effects. Closing wakes socket I/O and joins owned workers.
+The receiver decodes every accepted H.264 access unit in order. It retains one unclaimed
+pixel buffer for the UI. A newer decoded frame replaces that buffer when rendering falls
+behind. The local `superseded` count tracks these replacements separately from render calls.
 
 Operation metrics distinguish capture, encode, local write completion, decode and render calls.
 Ping/Pong is local-clock RTT. Each window composes its frame in an offscreen pixmap, then copies
 it to the visible window in one X11 operation. Render duration measures submission to X11. Physical
 scan-out and one-way latency need separate measurement. The executable writes JSON to standard output:
-sampled stage metrics every 250 ms and a record for each successful native render call.
+stage metrics sampled every 250 ms and a record for each successful native render call.
+At most one sample per role waits for the UI. While it is pending, workers continue processing
+TCP traffic and updating cumulative counters without filling the event queue.
 The decoded-output-to-render interval includes the local UI queue and render call; it is not
 capture-to-display latency. Keep these logs with the exact binary/configuration outside Git.
 
@@ -78,12 +83,16 @@ cargo run --locked --manifest-path linux/Cargo.toml --example native_smoke
 xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" cargo run --release --locked --manifest-path linux/Cargo.toml --example native_smoke -- --present-stress
 cargo run --locked --manifest-path linux/Cargo.toml --example runtime_smoke
 cargo run --locked --manifest-path linux/Cargo.toml --example runtime_smoke -- --approval-delay-ms 12000
+xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" cargo run --locked --manifest-path linux/Cargo.toml --example runtime_smoke -- --stall-render
 ```
 
 The native smoke captures actual X11 content and checks codec/display effects locally.
 The runtime fixture creates two test-owned peers/windows, explicitly approves its fixture pairing,
 and exercises three authenticated capture-to-render rounds with Stop, reconnect and receiver
-drawable readback. Its automated fixture approval is not human-consent evidence.
+drawable readback. With `--stall-render` the first round deliberately waits for at least
+80 decoded frames before taking any output. It checks that every replaced output is counted,
+that unpainted frames receive zero render credits and that rendering resumes on fresh pixels.
+Its automated fixture approval is not human-consent evidence.
 It cannot establish Windows↔WSL casting. That acceptance additionally requires both frozen
 endpoints, normal consent, changing visible received pixels, Stop, two reconnects and transport
 interruption. Machine-specific recipes, raw logs and artifacts stay in the private host evidence

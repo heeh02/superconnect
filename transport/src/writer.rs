@@ -2,7 +2,7 @@ use crate::socket::{lock, TcpStream};
 use std::{
     collections::{HashSet, VecDeque},
     io,
-    sync::{Arc, Condvar, Mutex},
+    sync::{Arc, Condvar, Mutex, MutexGuard},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -96,6 +96,30 @@ struct Shared {
     completion_ready: Condvar,
 }
 
+/// Holds admission through the caller's copy and enqueue. Dropping an unfilled slot
+/// (for example on allocation failure) releases the lock without charging any credits.
+pub(crate) struct Submission<'a> {
+    state: MutexGuard<'a, State>,
+    work_ready: &'a Condvar,
+    token: u64,
+    length: usize,
+}
+
+impl Submission<'_> {
+    pub(crate) fn enqueue(mut self, bytes: Vec<u8>) {
+        assert_eq!(bytes.len(), self.length);
+        self.state.outstanding_bytes += self.length;
+        self.state.tokens.insert(self.token);
+        self.state.queued_bytes += self.length;
+        self.state.queue.push_back(Pending {
+            token: self.token,
+            bytes,
+            queued_at: Instant::now(),
+        });
+        self.work_ready.notify_one();
+    }
+}
+
 /// A single FIFO writer with bounded accepted item count, aggregate payload bytes, and
 /// completion records. Credits remain in use until the caller polls the matching completion.
 pub struct BoundedWriter {
@@ -142,32 +166,36 @@ impl BoundedWriter {
 
     /// Transfers ownership on success. A rejected payload is returned unchanged to the caller.
     pub fn try_submit(&self, token: u64, bytes: Vec<u8>) -> Result<(), (SubmitError, Vec<u8>)> {
-        let length = bytes.len();
-        let mut state = lock(&self.shared.state);
+        let slot = match self.admit(token, bytes.len()) {
+            Ok(slot) => slot,
+            Err(error) => return Err((error, bytes)),
+        };
+        slot.enqueue(bytes);
+        Ok(())
+    }
+
+    pub(crate) fn admit(&self, token: u64, length: usize) -> Result<Submission<'_>, SubmitError> {
+        let state = lock(&self.shared.state);
         if state.stop_reason.is_some() {
-            return Err((SubmitError::Closed, bytes));
+            return Err(SubmitError::Closed);
         }
         if length > self.shared.limits.max_bytes {
-            return Err((SubmitError::TooLarge, bytes));
+            return Err(SubmitError::TooLarge);
         }
         if state.tokens.contains(&token) {
-            return Err((SubmitError::DuplicateToken, bytes));
+            return Err(SubmitError::DuplicateToken);
         }
         if state.tokens.len() >= self.shared.limits.max_items
             || state.outstanding_bytes > self.shared.limits.max_bytes - length
         {
-            return Err((SubmitError::QueueFull, bytes));
+            return Err(SubmitError::QueueFull);
         }
-        state.outstanding_bytes += length;
-        state.tokens.insert(token);
-        state.queued_bytes += length;
-        state.queue.push_back(Pending {
+        Ok(Submission {
+            state,
+            work_ready: &self.shared.work_ready,
             token,
-            bytes,
-            queued_at: Instant::now(),
-        });
-        self.shared.work_ready.notify_one();
-        Ok(())
+            length,
+        })
     }
 
     /// Polls one completion. A zero timeout is nonblocking; None waits until completion or close.

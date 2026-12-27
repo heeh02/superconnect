@@ -38,6 +38,8 @@ pub struct StreamMetrics {
     pub sent: u64,
     pub received: u64,
     pub decoded: u64,
+    /// Decoded output replaced before the UI took it, with no render acknowledgement.
+    pub superseded: u64,
     pub render_calls: u64,
     pub bytes_written: u64,
     pub last_capture_us: u64,

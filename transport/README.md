@@ -68,8 +68,9 @@ unchanged. Give each output exclusive storage disjoint from all other arguments.
 
 Each nonempty buffer must contain the specified number of initialized bytes in one allocation.
 A zero byte count permits a null buffer. Lengths above `isize::MAX` are rejected before accessing
-the buffer. Reads fill caller-owned memory. Writer submissions copy bytes into bounded Rust
-ownership and retain no caller pointers or callbacks. Poll the writer for completion records.
+the buffer. Reads fill caller-owned memory. The writer checks capacity, duplicate tokens and
+terminal state before copying a submission. Accepted bytes enter bounded Rust ownership. The
+writer retains no caller pointers or callbacks. Poll the writer for completion records.
 
 Use only live opaque handles returned by this ABI. Release each at most once, after all calls
 using it have returned. A cancel handle may be shared with one in-flight connect or accept.

@@ -1,8 +1,9 @@
 use std::time::Instant;
 
 use superconnect_core::receiver_progress::{
-    ReceiverProgressConfig, ReceiverProgressEvent, ReceiverProgressPhase, ReceiverProgressWireV1,
-    ScReceiverProgress, SessionGeneration, SourceFrameId, RECEIVER_PROGRESS_WIRE_STAGE_COUNT_V1,
+    ReceiverProgressConfig, ReceiverProgressEffect, ReceiverProgressEvent, ReceiverProgressPhase,
+    ReceiverProgressWireV1, ScReceiverProgress, SessionGeneration, SourceFrameId,
+    RECEIVER_PROGRESS_WIRE_STAGE_COUNT_V1,
 };
 use superconnect_core::wire::VideoFrameMeta;
 
@@ -73,20 +74,32 @@ impl ReceiverProgress {
         });
     }
 
+    pub(super) fn discard_decoded(&mut self, frame_id: u32, observed_at_us: u64) {
+        self.reducer.discard_decoded(
+            self.generation,
+            SourceFrameId::new(u64::from(frame_id)),
+            observed_at_us.max(1),
+        );
+    }
+
     /// Called only after the UI's native paint call succeeds. XPutImage has no scan-out callback.
-    pub(super) fn render_ack(&mut self, frame_id: u32, observed_at_us: u64) {
+    pub(super) fn render_ack(&mut self, frame_id: u32, observed_at_us: u64) -> bool {
         let observed_at_us = observed_at_us.max(1);
         let source_frame_id = SourceFrameId::new(u64::from(frame_id));
-        self.reducer.apply(ReceiverProgressEvent::RenderCalled {
+        let effect = self.reducer.apply(ReceiverProgressEvent::RenderCalled {
             generation: self.generation,
             source_frame_id,
             observed_at_us,
         });
+        if !matches!(effect, ReceiverProgressEffect::StageRecorded { .. }) {
+            return false;
+        }
         self.reducer.apply(ReceiverProgressEvent::ObservationEnded {
             generation: self.generation,
             source_frame_id,
             observed_at_us,
         });
+        true
     }
 
     pub(super) fn start_recovery(&mut self, observed_at_us: u64) {
@@ -134,5 +147,37 @@ impl ReceiverProgress {
             latest_source_frame_ids: ids,
             awaiting_keyframe: awaiting,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn discarded_stale_and_duplicate_acks_do_not_increment_render_counts() {
+        let mut progress = ReceiverProgress::new(7, 1).unwrap();
+        for frame_id in 1..=2 {
+            let meta = VideoFrameMeta {
+                is_synthetic: false,
+                is_keyframe: frame_id == 1,
+                source_frame_id: frame_id,
+                capture_time_ms: 1,
+                access_unit_seq: frame_id,
+                stream_epoch: 1,
+            };
+            let at = 10 * u64::from(frame_id);
+            progress.receiver_complete(meta, at);
+            progress.decoder_submit(frame_id, at + 1);
+            progress.decoder_output(frame_id, at + 2);
+        }
+        progress.discard_decoded(1, 23);
+        assert!(!progress.render_ack(1, 24));
+        assert!(!progress.render_ack(2, 21));
+        assert!(progress.render_ack(2, 25));
+        assert!(!progress.render_ack(2, 26));
+        let wire = progress.wire_if_due(WIRE_INTERVAL_US + 1).unwrap();
+        assert_eq!(wire.stage_counts, [2, 2, 2, 1]);
+        assert_eq!(wire.latest_source_frame_ids, [2, 2, 2, 2]);
     }
 }

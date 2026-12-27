@@ -21,7 +21,8 @@ from core_abi_manifest import (  # noqa: E402
     identity_hex,
     materialize_manifest,
 )
-from core_abi_extract import declared_function_symbols  # noqa: E402
+from core_abi_extract import _visibility_value, declared_function_symbols  # noqa: E402
+from core_abi_model import CoreAbiManifestError  # noqa: E402
 
 
 TARGET = "x86_64-unknown-linux-gnu"
@@ -37,6 +38,52 @@ def find_enum(document: dict, constant: str) -> dict:
 
 def find_struct(document: dict, name: str) -> dict:
     return next(value for value in document["structs"] if value["name"] == name)
+
+
+class VisibilityAttributeTests(unittest.TestCase):
+    def test_legacy_clang_requires_a_unique_literal_at_the_reported_offsets(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            header = root / "superconnect_core.h"
+            name = "sc_example"
+            for spelling, expected in (
+                ('visibility("hidden")', "hidden"),
+                ('__visibility__( "protected" )', "protected"),
+                ('visibility("default")', "default"),
+                ("visibility(MODE)", None),
+                ('visibility("unrecognized")', None),
+            ):
+                with self.subTest(spelling=spelling):
+                    source = f"/* Ω */ __attribute__(({spelling})) int {name}(void);".encode()
+                    header.write_bytes(source)
+                    start = source.index(spelling.encode())
+                    function = {
+                        "name": name,
+                        "loc": {"offset": source.index(name.encode()), "tokLen": len(name)},
+                    }
+                    attribute = {
+                        "range": {
+                            "begin": {"offset": start},
+                            "end": {"offset": start + len(spelling) - 1, "tokLen": 1},
+                        }
+                    }
+                    if expected is None:
+                        with self.assertRaises(CoreAbiManifestError):
+                            _visibility_value(function, attribute, root)
+                    else:
+                        self.assertEqual(expected, _visibility_value(function, attribute, root))
+                        copy = root / "duplicate.h"
+                        copy.write_bytes(source)
+                        with self.assertRaisesRegex(CoreAbiManifestError, "unique"):
+                            _visibility_value(function, attribute, root)
+                        copy.unlink()
+
+    def test_missing_ranges_and_unknown_clang_values_fail_closed(self) -> None:
+        function = {"name": "sc_example"}
+        for attribute in ({}, {"range": {"begin": {"offset": -1}}}, {"visibility": "unknown"}):
+            with self.assertRaises(CoreAbiManifestError):
+                _visibility_value(function, attribute, ROOT)
+        self.assertEqual("hidden", _visibility_value(function, {"visibility": "hidden"}, ROOT))
 
 
 @unittest.skipUnless(shutil.which("clang"), "clang is required")

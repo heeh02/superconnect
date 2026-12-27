@@ -1,7 +1,6 @@
 use super::*;
 use crate::{BoundedWriter, QueueLimits, SubmitError};
 use std::{ptr, time::Duration};
-use zeroize::Zeroize;
 
 pub struct ScTransportWriterHandleV1 {
     writer: BoundedWriter,
@@ -65,18 +64,19 @@ pub unsafe extern "C" fn sc_transport_writer_submit_v1(
             Ok(value) => value,
             Err(status) => return status,
         };
+        // Admit and charge a single FIFO operation under one lock. Full, duplicate and
+        // closed submissions need no temporary allocation or payload copy.
+        let slot = match handle.writer.admit(token, length) {
+            Ok(slot) => slot,
+            Err(error) => return submit_status(error),
+        };
         let mut owned = Vec::new();
         if owned.try_reserve_exact(length).is_err() {
             return STATUS_IO_ERROR;
         }
         owned.extend_from_slice(source);
-        match handle.writer.try_submit(token, owned) {
-            Ok(()) => STATUS_OK,
-            Err((error, mut rejected)) => {
-                rejected.zeroize();
-                submit_status(error)
-            }
-        }
+        slot.enqueue(owned);
+        STATUS_OK
     })
 }
 

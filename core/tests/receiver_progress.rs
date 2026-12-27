@@ -648,3 +648,52 @@ fn randomized_events_preserve_bounds_counts_and_generation_isolation() {
         previous = current;
     }
 }
+
+#[test]
+fn superseded_output_retires_only_matching_decodes_without_render_credit() {
+    let mut progress = progress(2);
+    for id in 1..=128 {
+        let at = 100 + 10 * id;
+        progress.apply(receiver_complete(1, id, at, id == 1));
+        progress.apply(ReceiverProgressEvent::DecoderSubmit {
+            generation: generation(1),
+            source_frame_id: frame(id),
+            observed_at_us: at + 1,
+        });
+        assert!(!progress.discard_decoded(generation(1), frame(id), at + 1));
+        progress.apply(ReceiverProgressEvent::DecoderOutput {
+            generation: generation(1),
+            source_frame_id: frame(id),
+            observed_at_us: at + 2,
+        });
+        if id > 1 {
+            let before = progress.snapshot(at + 3);
+            assert!(!progress.discard_decoded(generation(2), frame(id - 1), at + 3));
+            assert!(!progress.discard_decoded(generation(1), frame(id), at + 1));
+            assert_eq!(progress.snapshot(at + 3), before);
+            assert!(progress.discard_decoded(generation(1), frame(id - 1), at + 3));
+            assert!(!progress.discard_decoded(generation(1), frame(id - 1), at + 3));
+        }
+        let snapshot = progress.snapshot(at + 4);
+        assert_eq!(snapshot.tracked_frames, 1);
+        assert_eq!(snapshot.in_flight_frames, 1);
+        assert_eq!(snapshot.stage_counts, [id, id, id, 0, 0]);
+        assert_eq!(snapshot.bottleneck.source_frame_id, Some(frame(id)));
+    }
+    progress.apply(ReceiverProgressEvent::RenderCalled {
+        generation: generation(1),
+        source_frame_id: frame(128),
+        observed_at_us: 1400,
+    });
+    assert!(!progress.discard_decoded(generation(1), frame(128), 1401));
+    progress.apply(ReceiverProgressEvent::ObservationEnded {
+        generation: generation(1),
+        source_frame_id: frame(128),
+        observed_at_us: 1402,
+    });
+    let snapshot = progress.snapshot(1403);
+    assert_eq!(snapshot.tracked_frames, 0);
+    assert_eq!(snapshot.stage_counts, [128, 128, 128, 1, 0]);
+    assert_eq!(snapshot.phase, ReceiverProgressPhase::Active);
+    assert!(progress.invariants_hold());
+}
