@@ -69,6 +69,7 @@ windows/tests/windows_hardware_h264_lab.cpp
 windows/tests/windows_linux_development_internal_composition_tests.cpp
 windows/tests/windows_linux_development_internal_product_fixture.cmake
 windows/tests/windows_mirror_geometry_tests.cpp
+windows/tests/windows_name_lookup_tests.cpp
 windows/tests/windows_phone_control_tests.cpp
 windows/tests/windows_product_admission_tests.cpp
 windows/tests/windows_product_mirror_pipeline_tests.cpp

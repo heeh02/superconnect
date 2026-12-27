@@ -155,15 +155,15 @@ struct WindowsSourceTransport::Impl {
             cancel = connectCancel;
         }
 
+        const auto deadline = std::chrono::steady_clock::now()
+            + std::chrono::milliseconds(kConnectTimeoutMs);
         const auto endpoints = windows_resolve_transport_endpoints(
-            requested.host, requested.port);
+            requested.host, requested.port, token, deadline);
         if (endpoints.empty()) {
             if (is_running()) close_once();
             return;
         }
 
-        const auto deadline = std::chrono::steady_clock::now()
-            + std::chrono::milliseconds(kConnectTimeoutMs);
         ScTransportStreamHandleV1* connectedStream = nullptr;
         for (const auto& numeric : endpoints) {
             if (!is_running() || token.stop_requested()) break;

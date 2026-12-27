@@ -62,6 +62,11 @@ only the supported capability bits. The Rust
 reducer validates typed offer/selection/commit ordering and never reads an edition name. CMake
 verifies the C/Rust layouts at compile time.
 
+The Source adapter uses asynchronous Winsock name resolution. The host lookup and all
+numeric TCP attempts share one ten-second connector deadline. Stop cancels a pending lookup
+and discards late results. Windows can continue work inside a legacy name provider after
+cancellation. The completion callback retains its request storage independently of the session.
+
 The real Windows GUI product and portable tests require the Rust archive; configure fails closed
 if Rust is unavailable. The former enable option has been removed; explicitly passing its old `OFF`
 value is only a negative fail-closed probe and cannot configure a product or test graph. The former

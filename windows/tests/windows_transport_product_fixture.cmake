@@ -10,6 +10,7 @@ set(source_transport "${source_dir}/src/win/windows_source_transport.cpp")
 set(source_transport_header "${source_dir}/src/win/windows_source_transport.hpp")
 set(source_transport_tests "${source_dir}/tests/windows_source_transport_tests.cpp")
 set(transport_endpoint "${source_dir}/src/win/windows_transport_endpoint.cpp")
+set(name_lookup "${source_dir}/src/win/windows_name_lookup.hpp")
 set(transport_endpoint_header "${source_dir}/src/win/windows_transport_endpoint.hpp")
 set(receiver_server_header "${source_dir}/src/win/windows_receiver_server.hpp")
 set(receiver_server "${source_dir}/src/win/windows_receiver_server.cpp")
@@ -110,7 +111,20 @@ require_text("${cmake_contents}"
     "add_test(NAME superconnect_windows_source_transport_tests"
     "windows_source_transport_loopback_test_not_registered")
 file(READ "${transport_endpoint}" endpoint_adapter_contents)
-foreach(required IN ITEMS "getaddrinfo(" "numeric_endpoint(" "AF_INET" "AF_INET6")
+file(READ "${name_lookup}" lookup_contents)
+foreach(required IN ITEMS "GetAddrInfoExW" "GetAddrInfoExCancel" "FreeAddrInfoExW")
+    require_text("${lookup_contents}" "${required}" "windows_source_async_name_lookup_missing")
+endforeach()
+require_text("${cmake_contents}" "tests/windows_name_lookup_tests.cpp"
+    "windows_source_name_lookup_tests_not_registered")
+require_text("${source_transport_test_contents}" "run_windows_name_lookup_tests();"
+    "windows_source_name_lookup_tests_not_invoked")
+require_text("${source_contents}" "requested.host, requested.port, token, deadline"
+    "windows_source_lookup_missing_connector_deadline")
+forbid_text("${endpoint_adapter_contents}" "getaddrinfo("
+    "windows_source_retains_blocking_dns")
+foreach(required IN ITEMS "numeric_endpoint(" "AF_INET" "AF_INET6"
+        "api.begin(" "api.cancel(" ".wait_until(lock, stop, deadline")
     require_text("${endpoint_adapter_contents}" "${required}"
         "windows_source_numeric_endpoint_resolution_missing")
 endforeach()

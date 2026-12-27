@@ -1044,10 +1044,14 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
 
     add_executable(superconnect_windows_source_transport_tests
         tests/windows_source_transport_tests.cpp
+        tests/windows_name_lookup_tests.cpp
     )
     target_link_libraries(superconnect_windows_source_transport_tests PRIVATE
         superconnect_windows_source_native)
     target_compile_features(superconnect_windows_source_transport_tests PRIVATE cxx_std_20)
+    target_compile_definitions(superconnect_windows_source_transport_tests PRIVATE
+        UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
+        WINVER=0x0A00 _WIN32_WINNT=0x0A00)
     if(MSVC)
         target_compile_options(superconnect_windows_source_transport_tests PRIVATE
             /W4 /permissive- /utf-8)
