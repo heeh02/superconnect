@@ -159,6 +159,21 @@ static int run_roundtrip() {
         || sc_transport_writer_submit_v1(handles.writer, 0xabc002u, second.data(), second.size()) != SC_TRANSPORT_OK)
         return fail("bounded writer submit");
 
+    // Local completion alone cannot free a credit. The test never depends on how
+    // quickly the kernel accepts the writes or when the worker runs.
+    if (sc_transport_writer_submit_v1(handles.writer, 0xabc001u, first.data(), first.size())
+            != SC_TRANSPORT_DUPLICATE_TOKEN
+        || sc_transport_writer_submit_v1(handles.writer, 0xabc003u, client_bytes.data(), 32768)
+            != SC_TRANSPORT_QUEUE_FULL
+        || sc_transport_writer_submit_v1(handles.writer, 0xabc004u, client_bytes.data(), client_bytes.size())
+            != SC_TRANSPORT_TOO_LARGE)
+        return fail("bounded writer rejection");
+    ScTransportQueueSnapshotV1 snapshot = SC_TRANSPORT_QUEUE_SNAPSHOT_V1_INIT;
+    if (sc_transport_writer_snapshot_v1(handles.writer, &snapshot) != SC_TRANSPORT_OK
+        || snapshot.outstanding_items != 2
+        || snapshot.outstanding_bytes != first.size() + second.size())
+        return fail("rejection changed queue credits");
+
     ScTransportCompletionV1 completion = SC_TRANSPORT_COMPLETION_V1_INIT;
     if (sc_transport_writer_poll_v1(handles.writer, 2000, &completion) != SC_TRANSPORT_OK
         || completion.token != 0xabc001u
@@ -212,6 +227,10 @@ static int run_roundtrip() {
         && blocked_read->status != SC_TRANSPORT_CLOSED)
         return fail("blocked read terminal status");
 
+    if (sc_transport_writer_shutdown_v1(handles.writer) != SC_TRANSPORT_OK
+        || sc_transport_writer_submit_v1(handles.writer, 0xabc005u, first.data(), first.size())
+            != SC_TRANSPORT_CLOSED)
+        return fail("terminal writer admission");
     if (!handles.cleanup()) return fail("handle cleanup");
     std::puts("C++ transport ABI roundtrip passed");
     return 0;

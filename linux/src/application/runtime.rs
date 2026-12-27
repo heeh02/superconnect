@@ -2,15 +2,15 @@ use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{
         atomic::AtomicU64,
-        mpsc::{self, Receiver, TryRecvError},
-        Arc,
+        mpsc::{self, Receiver},
+        Arc, Mutex,
     },
     time::Instant,
 };
 
 use crate::{
     credentials::{Credentials, Identity},
-    session::AdmissionPool,
+    session::{AdmissionPool, Role},
 };
 use superconnect_transport::TcpListener;
 
@@ -23,13 +23,12 @@ use super::{
 };
 
 const EVENT_CAPACITY: usize = 128;
-const DECODED_FRAME_CAPACITY: usize = 1;
 
 /// UI-owned coordinator. All socket, capture, codec, and session work runs on owned workers.
 pub struct ApplicationRuntime {
     services: WorkerServices,
     event_rx: Receiver<RuntimeEvent>,
-    frame_rx: Receiver<DecodedFrame>,
+    pending_source_terminal: Option<(Generation, RuntimeEvent)>,
     source: Option<WorkerControl>,
     receiver: Option<WorkerControl>,
     shutdown: bool,
@@ -42,20 +41,21 @@ impl ApplicationRuntime {
         admission: AdmissionPool,
     ) -> Self {
         let (events, event_rx) = mpsc::sync_channel(EVENT_CAPACITY);
-        let (frames, frame_rx) = mpsc::sync_channel(DECODED_FRAME_CAPACITY);
         let services = WorkerServices {
             identity,
             credentials,
             admission,
             events,
-            frames,
+            latest_frame: Arc::new(Mutex::new(None)),
+            source_sample_pending: Arc::default(),
+            receiver_sample_pending: Arc::default(),
             epoch: Arc::new(Instant::now()),
             next_generation: Arc::new(AtomicU64::new(1)),
         };
         Self {
             services,
             event_rx,
-            frame_rx,
+            pending_source_terminal: None,
             source: None,
             receiver: None,
             shutdown: false,
@@ -160,25 +160,54 @@ impl ApplicationRuntime {
 
     pub fn poll_event(&mut self) -> Option<RuntimeEvent> {
         self.reap();
-        self.event_rx.try_recv().ok()
+        let source_generation = self
+            .source
+            .as_ref()
+            .and_then(WorkerControl::source_generation);
+        self.next_event(source_generation)
     }
 
-    pub fn poll_decoded_frame(&mut self) -> Option<DecodedFrame> {
-        self.reap();
+    fn next_event(&mut self, source_generation: Option<Generation>) -> Option<RuntimeEvent> {
+        // The source reports its terminal result before dropping X11 and codec handles.
+        // Publish it only after reap has retired that worker, so the UI can restart
+        // immediately. Keep draining unrelated receiver events while teardown runs.
+        if self
+            .pending_source_terminal
+            .as_ref()
+            .is_some_and(|(generation, _)| source_generation != Some(*generation))
+        {
+            return self.pending_source_terminal.take().map(|(_, event)| event);
+        }
         loop {
-            match self.frame_rx.try_recv() {
-                Ok(frame)
-                    if self
-                        .receiver
-                        .as_ref()
-                        .is_some_and(|worker| worker.active_generation() == frame.generation) =>
-                {
-                    return Some(frame);
+            let event = self.event_rx.try_recv().ok()?;
+            match event {
+                RuntimeEvent::Stopped {
+                    generation,
+                    role: Role::Source,
                 }
-                Ok(_) => continue,
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return None,
+                | RuntimeEvent::Failed {
+                    generation,
+                    role: Role::Source,
+                    ..
+                } if source_generation == Some(generation) => {
+                    self.pending_source_terminal = Some((generation, event));
+                }
+                RuntimeEvent::Progress { role, .. } => {
+                    self.services.sample_taken(role);
+                    return Some(event);
+                }
+                _ => return Some(event),
             }
         }
+    }
+
+    /// Take the newest decoded output once. The worker never waits for the UI to
+    /// present a frame. An older session's output cannot enter a new receiver.
+    pub fn poll_decoded_frame(&mut self) -> Option<DecodedFrame> {
+        self.reap();
+        let frame = self.services.latest_frame.lock().ok()?.take()?;
+        let active = self.receiver.as_ref()?.active_generation();
+        (active == frame.generation).then_some(frame)
     }
 
     /// Call only after the UI's native paint call succeeds for this decoded frame.
@@ -240,6 +269,104 @@ fn reap_worker(worker: &mut Option<WorkerControl>) {
     if worker.as_ref().is_some_and(WorkerControl::is_finished) {
         if let Some(mut finished) = worker.take() {
             finished.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use superconnect_core::admission::ScAdmission;
+
+    fn runtime() -> ApplicationRuntime {
+        ApplicationRuntime::new(
+            Arc::new(Identity::generate().unwrap()),
+            Arc::new(Credentials::default()),
+            Arc::new(Mutex::new(ScAdmission::new(4).unwrap())),
+        )
+    }
+
+    #[test]
+    fn stalled_metrics_cannot_fill_the_event_queue_or_hide_terminal_events() {
+        let mut runtime = runtime();
+        for _ in 0..EVENT_CAPACITY * 2 {
+            runtime
+                .services
+                .sample_metrics(7, Role::Source, &Default::default());
+            runtime
+                .services
+                .sample_metrics(9, Role::Receiver, &Default::default());
+        }
+        runtime
+            .services
+            .events
+            .try_send(RuntimeEvent::Stopped {
+                generation: 7,
+                role: Role::Source,
+            })
+            .unwrap();
+        for role in [Role::Source, Role::Receiver] {
+            assert!(
+                matches!(runtime.poll_event(), Some(RuntimeEvent::Progress { role: actual, .. }) if actual == role)
+            );
+        }
+        assert!(matches!(
+            runtime.poll_event(),
+            Some(RuntimeEvent::Stopped { generation: 7, .. })
+        ));
+        assert!(runtime.poll_event().is_none());
+        runtime
+            .services
+            .sample_metrics(9, Role::Receiver, &Default::default());
+        assert!(matches!(
+            runtime.poll_event(),
+            Some(RuntimeEvent::Progress { generation: 9, .. })
+        ));
+    }
+
+    #[test]
+    fn source_terminal_waits_for_retirement_without_holding_receiver_events() {
+        let mut runtime = runtime();
+        for terminal in [
+            RuntimeEvent::Stopped {
+                generation: 7,
+                role: Role::Source,
+            },
+            RuntimeEvent::Failed {
+                generation: 7,
+                role: Role::Source,
+                reason: "closed".into(),
+            },
+        ] {
+            runtime.services.events.try_send(terminal).unwrap();
+            runtime
+                .services
+                .events
+                .try_send(RuntimeEvent::Stopped {
+                    generation: 9,
+                    role: Role::Receiver,
+                })
+                .unwrap();
+            assert!(matches!(
+                runtime.next_event(Some(7)),
+                Some(RuntimeEvent::Stopped {
+                    generation: 9,
+                    role: Role::Receiver
+                })
+            ));
+            assert!(runtime.next_event(Some(7)).is_none());
+            assert!(matches!(
+                runtime.next_event(None),
+                Some(RuntimeEvent::Stopped {
+                    generation: 7,
+                    role: Role::Source
+                }) | Some(RuntimeEvent::Failed {
+                    generation: 7,
+                    role: Role::Source,
+                    ..
+                })
+            ));
+            assert!(runtime.next_event(None).is_none());
         }
     }
 }

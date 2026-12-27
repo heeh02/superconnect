@@ -1,11 +1,7 @@
 use super::super::super::media::DecodedVideo;
 use super::*;
 use crate::session::UiEvent;
-use std::{
-    sync::mpsc::TrySendError,
-    thread,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 use superconnect_core::media_recovery::KeyframeRequestReasonV1;
 
 impl<'a> SessionLoop<'a> {
@@ -166,7 +162,7 @@ impl<'a> SessionLoop<'a> {
             .progress
             .as_ref()
             .map_or(self.generation, ReceiverProgress::decoder_generation);
-        let mut frame = DecodedFrame {
+        let frame = DecodedFrame {
             generation: self.generation,
             decoder_generation,
             frame_id: decoded.frame_id,
@@ -174,23 +170,30 @@ impl<'a> SessionLoop<'a> {
             pts: decoded.pts,
             decoded_at_us: observed,
         };
-        loop {
-            if self.cancel.is_cancelled() {
+        if self.cancel.is_cancelled() {
+            return;
+        }
+        // Every encoded access unit has already gone through the decoder. Only
+        // replace unclaimed pixel buffers, never a frame the UI is painting.
+        let previous = match self.services.latest_frame.lock() {
+            Ok(mut slot) => slot.replace(frame),
+            Err(_) => {
+                self.failure
+                    .get_or_insert_with(|| "Linux decoded frame storage is unavailable".into());
+                self.close_transport = true;
                 return;
             }
-            match self.services.frames.try_send(frame) {
-                Ok(()) => break,
-                Err(TrySendError::Disconnected(_)) => {
-                    self.failure
-                        .get_or_insert_with(|| "Linux UI stopped receiving decoded frames".into());
-                    self.close_transport = true;
-                    return;
+        };
+        if let Some(previous) = previous {
+            if previous.generation == self.generation
+                && previous.decoder_generation == decoder_generation
+            {
+                if let Some(progress) = self.progress.as_mut() {
+                    progress.discard_decoded(previous.frame_id, observed);
                 }
-                Err(TrySendError::Full(pending)) => {
-                    frame = pending;
-                    thread::sleep(Duration::from_millis(1));
-                }
+                self.metrics.superseded = self.metrics.superseded.saturating_add(1);
             }
+            // Dropping the native frame wipes its pixel storage outside the lock.
         }
     }
 
@@ -304,11 +307,8 @@ impl<'a> SessionLoop<'a> {
             return;
         }
         self.next_metrics = Instant::now() + METRICS_INTERVAL;
-        self.emit(RuntimeEvent::Progress {
-            generation: self.generation,
-            role: self.role,
-            metrics: self.metrics.clone(),
-        });
+        self.services
+            .sample_metrics(self.generation, self.role, &self.metrics);
     }
 
     fn arm_timer(&mut self, kind: TimerKind, timeout_ms: u64) {

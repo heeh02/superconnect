@@ -1,6 +1,8 @@
 linux/examples/native_smoke.rs
 linux/examples/runtime_smoke.rs
 linux/native/smoke_test.cpp
+linux/src/application/progress.rs
+linux/src/application/runtime.rs
 linux/src/capabilities.rs
 linux/src/credentials.rs
 linux/src/session/tests/interop_flow.rs

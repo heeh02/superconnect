@@ -55,8 +55,12 @@ fn main() {
                 "-Wno-deprecated-declarations",
                 "-Inative",
             ])
-            .arg(format!("-I{}", include.display()))
-            .arg(format!("-I{}", include.join("x86_64-linux-gnu").display()))
+            // Treat SDK headers from a separately extracted root like /usr/include.
+            // Keep strict diagnostics for our native sources and headers.
+            .arg("-isystem")
+            .arg(&include)
+            .arg("-isystem")
+            .arg(include.join("x86_64-linux-gnu"))
             .arg("-c")
             .arg(&file)
             .arg("-o")

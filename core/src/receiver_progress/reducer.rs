@@ -148,6 +148,35 @@ impl ScReceiverProgress {
         effect
     }
 
+    /// Retire an owned decoded frame superseded before the UI took it. This frees
+    /// tracking capacity without reporting a render call or physical presentation.
+    /// A stale generation, missing frame, wrong stage or regressing timestamp is inert.
+    pub fn discard_decoded(
+        &mut self,
+        generation: SessionGeneration,
+        source_frame_id: SourceFrameId,
+        observed_at_us: u64,
+    ) -> bool {
+        if generation != self.generation {
+            return false;
+        }
+        let Some(index) = self.frame_index(source_frame_id) else {
+            return false;
+        };
+        let Some(frame) = self.frames[index] else {
+            return false;
+        };
+        if frame.stage != ReceiverStage::DecoderOutput
+            || observed_at_us < frame.timestamps[ReceiverStage::DecoderOutput.index()]
+        {
+            return false;
+        }
+        self.frames[index] = None;
+        self.latest_event_at_us = self.latest_event_at_us.max(observed_at_us);
+        debug_assert!(self.invariants_hold());
+        true
+    }
+
     fn record_receiver_complete(
         &mut self,
         generation: SessionGeneration,

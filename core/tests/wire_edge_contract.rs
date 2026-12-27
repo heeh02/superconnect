@@ -882,3 +882,46 @@ fn safe_header_encoder_rejects_oversize_without_narrowing() {
     assert_eq!(encode_frame(9, 10, &[0xcc], &mut full), Ok(7));
     assert_eq!(&full[..6], &header);
 }
+
+#[test]
+fn decoder_rejects_impossible_declaration_at_the_configured_limit() {
+    let config = ScFrameDecoderConfigV1 {
+        max_buffered_bytes: 7,
+        ..config()
+    };
+    let mut decoder = ptr::null_mut();
+    assert_eq!(
+        unsafe { sc_frame_decoder_new_v1(&config, &mut decoder) },
+        SC_OK
+    );
+    let oversized_header = [1, 0, 2, 0, 0, 0];
+    assert_eq!(
+        unsafe { sc_frame_decoder_push_v1(decoder, oversized_header.as_ptr(), 6) },
+        SC_OK
+    );
+    assert_eq!(
+        unsafe { sc_frame_decoder_next_v1(decoder, &mut view()) },
+        SC_FRAME_TOO_LARGE
+    );
+    assert_eq!(
+        unsafe { sc_frame_decoder_next_v1(decoder, &mut view()) },
+        SC_DECODER_POISONED
+    );
+    assert_eq!(unsafe { sc_frame_decoder_reset_v1(decoder) }, SC_OK);
+    let at_limit = [1, 0, 1, 0, 0, 0, 0x7a];
+    assert_eq!(
+        unsafe { sc_frame_decoder_push_v1(decoder, at_limit.as_ptr(), 7) },
+        SC_OK
+    );
+    let mut next = view();
+    assert_eq!(
+        unsafe { sc_frame_decoder_next_v1(decoder, &mut next) },
+        SC_OK
+    );
+    assert_eq!(next.payload_length, 1);
+    assert_eq!(
+        unsafe { sc_frame_decoder_consume_v1(decoder, next.generation) },
+        SC_OK
+    );
+    assert_eq!(unsafe { sc_frame_decoder_free_v1(decoder) }, SC_OK);
+}

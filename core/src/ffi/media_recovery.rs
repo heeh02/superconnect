@@ -14,12 +14,12 @@ use super::{
     SC_INVALID_ARGUMENT, SC_OK,
 };
 
+mod receiver;
 mod types;
 mod wire_api;
-mod receiver;
+pub use receiver::*;
 pub use types::*;
 pub use wire_api::*;
-pub use receiver::*;
 
 fn handle_range(handle: *const ScMediaRecoveryV1) -> Option<(usize, usize)> {
     checked_byte_range(handle.cast::<u8>(), size_of::<ScMediaRecoveryV1>())

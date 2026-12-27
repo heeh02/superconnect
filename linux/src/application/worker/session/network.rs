@@ -42,8 +42,19 @@ impl WorkerContext {
                 );
             }
         }
-        clear_stream(&self.stream);
         self.active_generation.store(0, Ordering::Release);
+        clear_stream(&self.stream);
+        if role == Role::Receiver {
+            // This listener serves one generation at a time. Release its last frame
+            // before accepting another peer, even when the UI stopped polling.
+            let pending = self
+                .services
+                .latest_frame
+                .lock()
+                .ok()
+                .and_then(|mut slot| slot.take());
+            drop(pending);
+        }
     }
 }
 

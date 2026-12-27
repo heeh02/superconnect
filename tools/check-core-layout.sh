@@ -38,15 +38,24 @@ require "core target gate is executable" test -x "$CORE_TARGET_GATE"
 # Match actual platform/runtime references, not ordinary domain words in comments
 # such as "sockets" or "credential". Dependency crates are checked separately by
 # check-core-targets.sh, while this guard catches direct API/path leakage.
-forbidden='std::net::|tokio::|async_std::|mio::|smol::|socket2::|windows::|WinSock|MediaFoundation|Network\.framework|NWConnection|VideoToolbox|OH_AVCodec|Keychain|DPAPI|[[:<:]]HDC[[:>:]]|[[:<:]]ADB[[:>:]]|superconnect[_-]private'
+forbidden='std::net::|tokio::|async_std::|mio::|smol::|socket2::|windows::|WinSock|MediaFoundation|Network\.framework|NWConnection|VideoToolbox|OH_AVCodec|Keychain|DPAPI|\b(HDC|ADB)\b|superconnect[_-]private'
 if [[ ! -d "$ROOT/core/src" || ! -d "$ROOT/core/include" ]]; then
   print -u2 -- "core_layout: core source/include directories are missing"
   fail=1
-elif rg -n -i -e "$forbidden" "$ROOT/core/src" "$ROOT/core/include"; then
+elif ! command -v rg >/dev/null 2>&1; then
+  print -u2 -- "core_layout: ripgrep is required to check the platform boundary"
+  fail=1
+elif rg --no-config -n -i -e "$forbidden" "$ROOT/core/src" "$ROOT/core/include"; then
   print -u2 -- "core_layout: base core contains a platform API or private UDP source"
   fail=1
 else
-  print -- "ok: base core has no platform API or private UDP source"
+  scan_exit=$?
+  if (( scan_exit == 1 )); then
+    print -- "ok: base core has no platform API or private UDP source"
+  else
+    print -u2 -- "core_layout: ripgrep scan failed with status $scan_exit"
+    fail=1
+  fi
 fi
 
 if [[ -x "$CORE_TARGET_GATE" ]]; then

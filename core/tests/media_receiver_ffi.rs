@@ -120,39 +120,40 @@ fn fixed_layout_and_pending_bound_ack_roundtrip() {
 fn invalid_records_and_short_output_do_not_advance_state_or_touch_output() {
     let r = Owner::new();
     let good = input(SC_MEDIA_RECEIVER_EVENT_MARKER);
-    let mut cases = Vec::new();
-    cases.push(ScMediaReceiverEventV1 {
-        reserved: 1,
-        ..good
-    });
-    cases.push(ScMediaReceiverEventV1 {
-        decoder_generation: 0,
-        ..good
-    });
-    cases.push(ScMediaReceiverEventV1 {
-        keyframe: 1,
-        ..good
-    });
-    cases.push(ScMediaReceiverEventV1 {
-        event_type: 99,
-        ..good
-    });
-    cases.push(ScMediaReceiverEventV1 {
-        recovery_id: 1,
-        ..frame()
-    });
-    cases.push(ScMediaReceiverEventV1 {
-        keyframe: 2,
-        ..frame()
-    });
-    cases.push(ScMediaReceiverEventV1 {
-        event_type: SC_MEDIA_RECEIVER_EVENT_DECODER_RESET,
-        ..good
-    });
-    cases.push(ScMediaReceiverEventV1 {
-        struct_size: 8,
-        ..good
-    });
+    let cases = [
+        ScMediaReceiverEventV1 {
+            reserved: 1,
+            ..good
+        },
+        ScMediaReceiverEventV1 {
+            decoder_generation: 0,
+            ..good
+        },
+        ScMediaReceiverEventV1 {
+            keyframe: 1,
+            ..good
+        },
+        ScMediaReceiverEventV1 {
+            event_type: 99,
+            ..good
+        },
+        ScMediaReceiverEventV1 {
+            recovery_id: 1,
+            ..frame()
+        },
+        ScMediaReceiverEventV1 {
+            keyframe: 2,
+            ..frame()
+        },
+        ScMediaReceiverEventV1 {
+            event_type: SC_MEDIA_RECEIVER_EVENT_DECODER_RESET,
+            ..good
+        },
+        ScMediaReceiverEventV1 {
+            struct_size: 8,
+            ..good
+        },
+    ];
     for bad in cases {
         let mut out = slot();
         let before = out;
