@@ -41,6 +41,9 @@ void WindowsReceiverServer::writer_loop(std::stop_token token) {
             && report.status == SC_TRANSPORT_OK
             && report.bytes_accepted == item.bytes.size()
             && report.bytes_written == item.bytes.size();
+        // The listener can free the stream as soon as writingStream_ is
+        // cleared. Finish the failure shutdown while the writer still owns it.
+        if (!written) shutdown_stream(item.stream);
         complete_outbound(item, written);
         const auto byteCount = item.bytes.size();
         std::fill(item.bytes.begin(), item.bytes.end(), std::uint8_t{0});
@@ -53,7 +56,6 @@ void WindowsReceiverServer::writer_loop(std::stop_token token) {
         if (!written) {
             log("Rust TCP write failed with transport status " + std::to_string(status)
                 + " and OS error " + std::to_string(report.os_error));
-            shutdown_stream(item.stream);
         }
     }
 }
@@ -133,7 +135,10 @@ bool WindowsReceiverServer::enqueue(
                 - std::min(outstandingBytes_, kHardQueueByteLimit);
         if (exceedsHardItems || exceedsHardBytes) {
             reliableOverflow = classification == OutboundClass::reliable;
-            if (!reliableOverflow) std::fill(bytes.begin(), bytes.end(), std::uint8_t{0});
+            // accept_ready_client retires the handle under this lock. Complete
+            // shutdown before it can release the current client's stream.
+            if (reliableOverflow) shutdown_stream(stream);
+            else std::fill(bytes.begin(), bytes.end(), std::uint8_t{0});
         } else {
             outstandingBytes_ += bytes.size();
             queue_.push_back({stream, std::move(bytes), classification, std::move(completion)});
@@ -144,7 +149,6 @@ bool WindowsReceiverServer::enqueue(
         // Never silently lose a click/key edge or input_reset. Closing the session
         // makes the Mac's teardown release every held input state deterministically.
         log("reliable output queue overflow; closing session");
-        shutdown_stream(stream);
         std::fill(bytes.begin(), bytes.end(), std::uint8_t{0});
         return false;
     }

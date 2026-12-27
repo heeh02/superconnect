@@ -4,6 +4,7 @@
 #include "win/windows_source_runtime.hpp"
 #include <windows.h>
 #include <array>
+#include <string>
 
 namespace superconnect {
 enum class WindowsHomePage { devices, send, receive, help };
@@ -11,6 +12,8 @@ class WindowsDeviceHome final {
 public:
     static constexpr int devicesCommand = 6100, sendCommand = 6101, receiveCommand = 6102;
     static constexpr int helpCommand = 6103, mirrorCommand = 6104;
+    static constexpr int quickSendCommand = 6105, quickReceiveCommand = 6106;
+    static constexpr int refreshCommand = 6107, addressControl = 6108, summaryControl = 6109;
     bool create(HWND window);
     void destroy();
     void layout();
@@ -21,14 +24,24 @@ public:
     const wchar_t* summary_text() const noexcept;
     HWND send_panel() const noexcept { return sendPanel_; }
     WindowsHomePage page() const noexcept { return page_; }
-    bool control_color(UINT message, HDC dc, LRESULT& result) const;
+    bool control_color(UINT message, HDC dc, HWND control, LRESULT& result) const;
+    bool draw_button(const DRAWITEMSTRUCT& item) const;
+    void theme_changed();
 private:
     static LRESULT CALLBACK panel_proc(HWND, UINT, WPARAM, LPARAM);
+    void update_fonts();
+    void update_summary();
+    void refresh_addresses();
+    struct Palette {
+        COLORREF canvas, sidebar, surface, text, secondary, accent, onAccent, outline, selected;
+    } colors_{};
     HWND window_ = nullptr;
-    std::array<HWND, 5> buttons_{};
+    std::array<HWND, 8> buttons_{};
     HWND sendPanel_ = nullptr;
-    HFONT body_ = nullptr, title_ = nullptr;
-    HBRUSH canvas_ = nullptr;
+    HWND addresses_ = nullptr, summary_ = nullptr;
+    HFONT body_ = nullptr, title_ = nullptr, heading_ = nullptr, icon_ = nullptr;
+    HBRUSH canvas_ = nullptr, surface_ = nullptr;
+    unsigned dpi_ = 0;
     WindowsHomePage page_ = WindowsHomePage::devices;
     ReceiverPresentationSnapshot receiver_;
     WindowsSourceRuntimeState source_ = WindowsSourceRuntimeState::idle;

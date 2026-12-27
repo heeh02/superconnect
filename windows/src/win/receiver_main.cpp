@@ -22,6 +22,7 @@
 #include <wtsapi32.h>
 #include <windows.h>
 #include <windowsx.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <deque>
@@ -170,7 +171,8 @@ void reconcile_roles() {
 
 LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     LRESULT colorResult = 0;
-    if (gHome.control_color(message, reinterpret_cast<HDC>(wParam), colorResult)) return colorResult;
+    if (gHome.control_color(message, reinterpret_cast<HDC>(wParam),
+                            reinterpret_cast<HWND>(lParam), colorResult)) return colorResult;
     switch (message) {
     case WM_CREATE: {
         gWindow.store(window);
@@ -210,6 +212,14 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
         return 0;
     }
+    case WM_DRAWITEM:
+        if (lParam && gHome.draw_button(*reinterpret_cast<DRAWITEMSTRUCT*>(lParam))) return TRUE;
+        break;
+    case WM_THEMECHANGED:
+    case WM_SETTINGCHANGE:
+    case WM_SYSCOLORCHANGE:
+        gHome.theme_changed();
+        break;
     case WM_COMMAND:
         if (LOWORD(wParam) == superconnect::WindowsDeviceHome::mirrorCommand) { gMirror.show(); return 0; }
         if (gHome.command(LOWORD(wParam))) {
@@ -230,6 +240,12 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         RECT bounds{0,0,MulDiv(720,GetDpiForWindow(window),96),MulDiv(520,GetDpiForWindow(window),96)};
         AdjustWindowRectExForDpi(&bounds,WS_OVERLAPPEDWINDOW,FALSE,0,GetDpiForWindow(window));
         size->ptMinTrackSize={bounds.right-bounds.left,bounds.bottom-bounds.top};
+        MONITORINFO monitor{sizeof(MONITORINFO)};
+        if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) {
+            const auto& work = monitor.rcWork;
+            size->ptMinTrackSize.x = std::min(size->ptMinTrackSize.x, work.right - work.left);
+            size->ptMinTrackSize.y = std::min(size->ptMinTrackSize.y, work.bottom - work.top);
+        }
         return 0;
     }
     case WM_DPICHANGED: {
@@ -266,6 +282,9 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         reconcile_roles();
         return 0;
     case WM_ERASEBKGND: return 1;
+    case WM_PRINTCLIENT:
+        if (wParam) gHome.paint(reinterpret_cast<HDC>(wParam));
+        return 0;
     case WM_PAINT: {
         PAINTSTRUCT paint{}; auto dc=BeginPaint(window,&paint);
         gHome.paint(dc); EndPaint(window,&paint); return 0;

@@ -72,7 +72,7 @@ Options parse(int argc, wchar_t** argv) {
         } else if (key == L"--soak-seconds" && out.soakSeconds == 0) {
             if (value.size() > 4 || value.find_first_not_of(L"0123456789") != value.npos) return {};
             const auto duration = std::stoul(std::wstring(value));
-            if (duration < 15 || duration > 3600) return {};
+            if (duration < 15 || duration > 7200) return {};
             out.soakSeconds = duration;
         } else return {};
     }
@@ -434,7 +434,7 @@ int run(HWND window, const Options& options) {
 int wmain(int argc, wchar_t** argv) {
     if (argc == 1) {
         std::cerr << "SKIP: requires --run --port PORT (--expect-name NAME | --expect-id ID) "
-                     "--approve-file NEW_ABSOLUTE_PATH [--soak-seconds 15..3600]\n";
+                     "--approve-file NEW_ABSOLUTE_PATH [--soak-seconds 15..7200]\n";
         return 77;
     }
     try {

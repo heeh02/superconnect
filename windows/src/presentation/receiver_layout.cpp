@@ -126,28 +126,35 @@ ReceiverWindowCommand ReceiverWindowModel::activate_exit_affordance() noexcept {
     return ReceiverWindowCommand::leaveFullscreen;
 }
 
-void ReceiverWindowModel::update_exit_affordance(int x, int y, int width, int height) noexcept {
+ReceiverUiRect receiver_exit_rect(int width, int height, unsigned dpi) noexcept {
+    if (width <= 0 || height <= 0) return {};
+    const int buttonWidth = std::min(width, scaled(220, dpi));
+    return {width - buttonWidth, 0, buttonWidth, std::min(height, scaled(56, dpi))};
+}
+
+void ReceiverWindowModel::update_exit_affordance(
+    int x, int y, int width, int height, unsigned dpi
+) noexcept {
     if (mode_ != ReceiverWindowMode::fullscreen || closing_ || width <= 0 || height <= 0) {
         exitAffordanceVisible_ = false;
         return;
     }
-    constexpr int kIntentionalEdgeApproach = 28;
-    exitAffordanceVisible_ = x < kIntentionalEdgeApproach
-        || y < kIntentionalEdgeApproach
-        || x >= width - kIntentionalEdgeApproach
-        || y >= height - kIntentionalEdgeApproach;
+    const int edge = scaled(28, dpi);
+    // Keep the target visible as the pointer leaves the edge to click it.
+    exitAffordanceVisible_ = x >= 0 && y >= 0 && x < width && y < height
+        && (x < edge || y < edge || x >= width - edge || y >= height - edge
+            || hit_exit_affordance(x, y, width, height, dpi));
 }
 
 bool ReceiverWindowModel::hit_exit_affordance(
     int x,
     int y,
     int width,
-    int height
+    int height,
+    unsigned dpi
 ) const noexcept {
-    if (!exitAffordanceVisible_ || mode_ != ReceiverWindowMode::fullscreen
-        || width <= 0 || height <= 0) return false;
-    const int left = std::max(0, width - 220);
-    return x >= left && x < width && y >= 0 && y < 64;
+    return exitAffordanceVisible_ && mode_ == ReceiverWindowMode::fullscreen
+        && receiver_exit_rect(width, height, dpi).contains(x, y);
 }
 
 ReceiverWindowCommand ReceiverWindowModel::request_close() noexcept {

@@ -30,7 +30,7 @@ bool WindowsMirrorWindow::create(Runtime runtime, std::function<void()> stop) {
 void WindowsMirrorWindow::destroy() {
     publishedWindow_.store(nullptr);
     if (window_) DestroyWindow(window_);
-    window_=nullptr; menu_=nullptr;
+    window_=nullptr; menu_=nullptr; title_.clear();
 }
 bool WindowsMirrorWindow::active() const {
     if (!runtime_) return false;
@@ -71,7 +71,9 @@ void WindowsMirrorWindow::refresh() {
     }
     if (snapshot.videoWidth && snapshot.videoHeight) {
         controller_.media_configured(window_,snapshot.videoWidth,snapshot.videoHeight);
-        if (!suppressShow_ && snapshot.shows_video()) ShowWindow(window_, SW_SHOWNOACTIVATE);
+        // A progress update must not restore a minimized or maximized window.
+        if (!suppressShow_ && snapshot.shows_video() && !IsWindowVisible(window_))
+            ShowWindow(window_, SW_SHOWNOACTIVATE);
     }
     const bool windowed=controller_.model().mode()==ReceiverWindowMode::windowed;
     const auto facts=windows_phone_control_facts(window_,r,windowed);
@@ -82,7 +84,11 @@ void WindowsMirrorWindow::refresh() {
         : !facts.focused ? L"仅查看 · 点击镜像后可开启控制"
         : phone_.opted_in() ? windows_product_copy(receiver_display::copyKeyActive) : windows_product_copy(receiver_display::copyKeyAvailable);
     std::wstring title = snapshot.shows_video() ? L"镜像 · 正在投屏 · " : L"镜像 · ";
-    title += reason; SetWindowTextW(window_,title.c_str());
+    title += reason;
+    if (title != title_) {
+        title_ = std::move(title);
+        SetWindowTextW(window_,title_.c_str());
+    }
     EnableMenuItem(menu_,kControl,MF_BYCOMMAND | (facts.peer.phone_authorized() && facts.geometryRevision
         && windowed && facts.focused ? MF_ENABLED : MF_GRAYED));
     CheckMenuItem(menu_,kControl,MF_BYCOMMAND | (phone_.opted_in()?MF_CHECKED:MF_UNCHECKED));
@@ -123,7 +129,7 @@ LRESULT WindowsMirrorWindow::message(UINT msg,WPARAM wp,LPARAM lp) {
         break;
     case WM_LBUTTONDOWN: {
         RECT client{}; GetClientRect(window_,&client);
-        if(controller_.model().hit_exit_affordance(GET_X_LPARAM(lp),GET_Y_LPARAM(lp),client.right,client.bottom)) {
+        if(controller_.model().hit_exit_affordance(GET_X_LPARAM(lp),GET_Y_LPARAM(lp),client.right,client.bottom,GetDpiForWindow(window_))) {
             fullscreen(true); return 0;
         }
         if(r.server && r.inputHost && r.presentation && r.video && r.server->legacy_input_allowed()) {
@@ -135,7 +141,7 @@ LRESULT WindowsMirrorWindow::message(UINT msg,WPARAM wp,LPARAM lp) {
     case WM_MOUSEMOVE: {
         RECT client{}; GetClientRect(window_,&client);
         const bool old=controller_.model().exit_affordance_visible();
-        controller_.model().update_exit_affordance(GET_X_LPARAM(lp),GET_Y_LPARAM(lp),client.right,client.bottom);
+        controller_.model().update_exit_affordance(GET_X_LPARAM(lp),GET_Y_LPARAM(lp),client.right,client.bottom,GetDpiForWindow(window_));
         if(old!=controller_.model().exit_affordance_visible()) InvalidateRect(window_,nullptr,FALSE);
         return 0;
     }

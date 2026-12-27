@@ -64,8 +64,11 @@ void start_windows_receiver_if_ready(
     const std::string peerId = windows_stable_peer_id(
         runtime.peerSettingsRegistryPath, runtime.peerSettingsValueName);
     if (peerId.empty()) return;
-    auto* server = &context.server;
-    auto* video = &context.video;
+    // Role changes move the unique_ptrs off the GUI thread. Worker callbacks
+    // must never read those owner slots while they are being moved or reset.
+    // Publish the stable server address once, before opening the listener.
+    // All teardown paths join both workers before releasing either object.
+    const auto server = std::make_shared<std::atomic<WindowsReceiverServer*>>(nullptr);
     auto* renderWindowValue = &context.renderWindow;
     auto post = context.postPresentation;
     auto* inspectorMailbox = &context.inspectorMailbox;
@@ -74,10 +77,12 @@ void start_windows_receiver_if_ready(
         context.inputHost = std::make_unique<WindowsInputOwnershipHost>(
             renderWindow,
             [server](const InputEvent& event) {
-                return *server && (*server)->send_input(event);
+                auto* target = server->load();
+                return target && target->send_input(event);
             },
             [server](std::string reason) {
-                return *server && (*server)->send_input_reset(std::move(reason));
+                auto* target = server->load();
+                return target && target->send_input_reset(std::move(reason));
             },
             // The host maps its capture lease to the connection owner before this callback.
             [post](std::uint64_t sessionGeneration, InputOwnershipState state) {
@@ -87,12 +92,13 @@ void start_windows_receiver_if_ready(
                 if (post) post({ReceiverPresentationFact::inputFailed, generation});
             },
             [server](std::uint64_t generation, const InputEvent& event) {
-                return *server && (*server)->send_phone_input(generation, event);
+                auto* target = server->load();
+                return target && target->send_phone_input(generation, event);
             },
             [server](std::uint64_t generation, std::uint64_t resetId, std::string reason,
                      std::function<void(bool)> completion) {
-                if (*server) {
-                    (*server)->send_phone_reset(
+                if (auto* target = server->load()) {
+                    target->send_phone_reset(
                         generation, resetId, std::move(reason), std::move(completion));
                 } else {
                     completion(false);
@@ -107,7 +113,7 @@ void start_windows_receiver_if_ready(
     context.video = std::make_unique<WindowsVideoPipeline>(
         renderWindow,
         [server] {
-            if (*server) (*server)->request_keyframe();
+            if (auto* target = server->load()) target->request_keyframe();
         },
         [post](std::uint64_t generation, const ReceiverProgressProjection& progress) {
             if (post) {
@@ -129,8 +135,8 @@ void start_windows_receiver_if_ready(
                  std::uint64_t decoderGeneration,
                  const ScReceiverProgressSnapshotV1& snapshot,
                  bool awaitingKeyframe) {
-            if (*server) {
-                (*server)->publish_receiver_progress(
+            if (auto* target = server->load()) {
+                target->publish_receiver_progress(
                     sessionGeneration, decoderGeneration, snapshot, awaitingKeyframe
                 );
             }
@@ -138,8 +144,8 @@ void start_windows_receiver_if_ready(
         [server](std::uint64_t sessionGeneration,
                  const ReceiverMediaRecoveryIdentity& identity,
                  ReceiverMediaRecoveryStage stage) {
-            if (*server) {
-                static_cast<void>((*server)->complete_media_recovery(
+            if (auto* target = server->load()) {
+                static_cast<void>(target->complete_media_recovery(
                     sessionGeneration, identity, stage
                 ));
             }
@@ -159,6 +165,7 @@ void start_windows_receiver_if_ready(
             }
         }
     );
+    auto* const video = context.video.get();
     auto pairingWindow = std::make_shared<WindowsPairingWindow>();
     WindowsReceiverCallbacks callbacks{
         .onPresentation = [post](ReceiverPresentationEvent event) {
@@ -169,27 +176,20 @@ void start_windows_receiver_if_ready(
             OutputDebugStringW(line.c_str());
         },
         .onVideoConfig = [video](std::uint64_t generation, const VideoConfig& config) {
-            if (*video) (*video)->configure(generation, config);
+            video->configure(generation, config);
         },
         .onVideoFrame = [video](std::uint64_t generation,
                                 std::vector<std::uint8_t> frame,
                                 bool keyframe,
                                 std::uint64_t sourceFrameId,
                                 std::uint64_t streamEpoch) {
-            if (*video) {
-                (*video)->submit(
-                    generation, std::move(frame), keyframe,
-                    sourceFrameId, streamEpoch
-                );
-            }
+            video->submit(generation, std::move(frame), keyframe, sourceFrameId, streamEpoch);
         },
         .onRecoveryAnchor = [video](
             std::uint64_t generation,
             const ReceiverMediaRecoveryIdentity& identity
         ) {
-            return *video
-                ? (*video)->begin_media_recovery(generation, identity)
-                : ReceiverMediaRecoveryArmResult::rejected;
+            return video->begin_media_recovery(generation, identity);
         },
         .onDisconnected = [renderWindowValue](std::uint64_t generation) {
             if (const HWND current = renderWindowValue->load(); current != nullptr) {
@@ -215,12 +215,9 @@ void start_windows_receiver_if_ready(
         std::move(callbacks), std::move(authenticator),
         windows_product_profile_valid
     );
+    server->store(context.server.get());
     if (!context.server->start(runtime.receiverPort, runtime.receiverLoopbackOnly)) {
-        context.server.reset();
-        if (context.video) context.video->stop();
-        context.video.reset();
-        if (context.inputHost) context.inputHost->shutdown();
-        context.inputHost.reset();
+        stop_windows_receiver(renderWindow, context);
     }
 }
 
@@ -231,8 +228,8 @@ void stop_windows_receiver(
     if (context.inputHost) context.inputHost->shutdown();
     context.inputHost.reset();
     if (context.server) context.server->stop();
-    context.server.reset();
     if (context.video) context.video->stop();
+    context.server.reset();
     context.video.reset();
     static_cast<void>(window);
 }

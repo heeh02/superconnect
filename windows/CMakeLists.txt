@@ -835,6 +835,8 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         gdi32
         user32
         wtsapi32
+        iphlpapi
+        dwmapi
         d3d11
         dxgi
         mf
@@ -861,6 +863,7 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         src/win/mf_h264_source_encoder.cpp
         src/win/source_bgra_to_nv12.cpp
         src/win/windows_source_capture.cpp
+        src/win/windows_source_capture_device.cpp
         src/win/windows_source_controller.cpp
         src/win/windows_source_endpoint_text.cpp
         src/win/windows_source_frame_copy.cpp

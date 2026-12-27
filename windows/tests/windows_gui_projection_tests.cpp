@@ -77,7 +77,7 @@ void keeps_fullscreen_chrome_and_wireless_states_explicit() {
         {WindowsWirelessSetupState::pairing, L"Pairing"},
         {WindowsWirelessSetupState::listening, L"Listening"},
     }};
-    for (const auto [state, copy] : wirelessStates) {
+    for (const auto& [state, copy] : wirelessStates) {
         require(std::wstring_view(windows_wireless_setup_copy(state)).find(copy)
                     != std::wstring_view::npos,
                 "wireless state has explicit copy");
@@ -116,6 +116,24 @@ void edge_exit_is_hidden_until_intentional_and_keyboard_reachable() {
     require(model.exit_affordance_visible(), "edge approach reveals exit affordance");
     require(model.hit_exit_affordance(900, 20, 1000, 800),
             "revealed edge affordance is clickable");
+    model.update_exit_affordance(900, 42, 1000, 800);
+    require(model.hit_exit_affordance(900, 42, 1000, 800),
+            "leaving the activation edge for the visible button must not hide it");
+    for (unsigned dpi : {96U, 120U, 144U, 192U, 240U}) {
+        const auto button = receiver_exit_rect(1280, 720, dpi);
+        require(button.width == static_cast<int>(220 * dpi / 96)
+                    && button.height == static_cast<int>(56 * dpi / 96),
+                "fullscreen exit uses logical pixels");
+        model.update_exit_affordance(1190, 0, 1280, 720, dpi);
+        model.update_exit_affordance(button.x, button.height - 1, 1280, 720, dpi);
+        require(model.hit_exit_affordance(button.x, button.height - 1, 1280, 720, dpi)
+                    && !model.hit_exit_affordance(button.x - 1, 1, 1280, 720, dpi)
+                    && !model.hit_exit_affordance(1279, button.height, 1280, 720, dpi),
+                "the visible rectangle and hit target agree at every DPI");
+        model.update_exit_affordance(600, 300, 1280, 720, dpi);
+        require(!model.exit_affordance_visible(), "leaving the hit target hides it");
+    }
+    model.update_exit_affordance(999, 400, 1000, 800);
     require(model.activate_exit_affordance() == ReceiverWindowCommand::leaveFullscreen,
             "edge affordance leaves fullscreen");
     require(model.press_f11(ReceiverInputState::local)

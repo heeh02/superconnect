@@ -13,7 +13,7 @@
 
 namespace superconnect {
 
-/// One selected-monitor frame owned by the callback until the callback returns. The D3D11
+/// One selected-source frame owned by the callback until the callback returns. The D3D11
 /// texture is a fresh adapter-owned copy made before Direct3D11CaptureFrame is released, so a
 /// downstream encoder never retains a frame-pool surface. systemRelativeTime100ns is the
 /// compositor's WinRT TimeSpan/QPC value; it is not sampled from wall clock time by this adapter.
@@ -49,6 +49,16 @@ public:
         TerminalCallback terminal = {},
         std::uint32_t maximumRate = 0
     );
+    /// Capture only a visible top-level window created by this process. This narrow
+    /// entry point lets the opt-in lab exercise native WGC without reading the desktop.
+    /// It never falls back to a monitor or accepts another process's window.
+    bool start_owned_window(
+        HWND window,
+        std::uint64_t generation,
+        FrameCallback callback,
+        TerminalCallback terminal = {},
+        std::uint32_t maximumRate = 0
+    );
     /// Must be called by the owner thread, never from FrameCallback or TerminalCallback. Those
     /// callbacks count as in-flight until they return, so calling stop here would self-deadlock.
     bool stop_and_drain() noexcept;
@@ -56,7 +66,7 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> impl_;
+    std::shared_ptr<Impl> impl_;
 };
 
 }  // namespace superconnect
