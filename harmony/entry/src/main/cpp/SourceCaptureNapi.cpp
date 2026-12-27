@@ -1,5 +1,6 @@
 #include "SourceCaptureNapi.h"
 #include "SourceCaptureBufferCopy.h"
+#include "SourceCaptureCalls.h"
 #include "SourceCaptureNapiEvents.h"
 #include "SourceVideoEncoder.h"
 #include <multimedia/player_framework/native_avbuffer.h>
@@ -13,7 +14,6 @@
 #include <mutex>
 #include <new>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 namespace {
@@ -57,6 +57,7 @@ bool IsTerminalState(OH_AVScreenCaptureStateCode state) {
 }
 class SourceCaptureOwner final {
 public:
+    ~SourceCaptureOwner() { stopWorker_.shutdown(); }
     int32_t start(napi_env env, napi_value callback, int32_t width, int32_t height,
                   uint64_t generation) {
         if (width < 176 || width > 4096 || height < 144 || height > 4096) {
@@ -72,11 +73,11 @@ public:
             return kSourceCaptureCallbackUnavailable;
         }
         if (!ensureThreadsafeCallback(env, callback)) return kSourceCaptureCallbackUnavailable;
-        if (!encoder_.start(width, height, generation, &OnEncoded, this)) {
-            return AV_SCREEN_CAPTURE_ERR_OPERATE_NOT_PERMIT;
-        }
+        // Provision the only worker before publishing a native capture. No SDK callback
+        // allocates a thread, including callbacks while PresentPicker is still running.
+        if (!stopWorker_.start(&StopScheduledCapture, this)) return AV_SCREEN_CAPTURE_ERR_NO_MEMORY;
         OH_AVScreenCapture* capture = OH_AVScreenCapture_Create();
-        if (capture == nullptr) { encoder_.stop(); return AV_SCREEN_CAPTURE_ERR_NO_MEMORY; }
+        if (capture == nullptr) return AV_SCREEN_CAPTURE_ERR_NO_MEMORY;
         OH_AVScreenCaptureConfig config{};
         config.captureMode = OH_CAPTURE_HOME_SCREEN;
         config.dataType = OH_ORIGINAL_STREAM;
@@ -100,8 +101,11 @@ public:
             OH_AVScreenCapture_SetPickerMode(capture, OH_CAPTURE_PICKER_MODE_SCREEN_ONLY) !=
                 AV_SCREEN_CAPTURE_ERR_OK) {
             OH_AVScreenCapture_Release(capture);
-            encoder_.stop();
             return AV_SCREEN_CAPTURE_ERR_OPERATE_NOT_PERMIT;
+        }
+        if (!calls_.open(generation)) {
+            OH_AVScreenCapture_Release(capture);
+            return kSourceCaptureBusy;
         }
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -109,32 +113,24 @@ public:
             width_ = width;
             height_ = height;
             generation_ = generation;
-            started_ = false;
+            phase_ = {};
             stopScheduled_ = false;
             g_activeOwner.store(this);
         }
-        QueueState("awaiting_picker", 0, 0);
+        QueueState("awaiting_picker", 0, 0, false, generation);
         OH_AVSCREEN_CAPTURE_ErrCode picker;
         {
-            std::lock_guard<std::mutex> captureApiLock(captureApiMutex_);
+            auto call = calls_.enter(generation);
+            if (!call || CallbackGeneration(capture) != generation) return kSourceCaptureBusy;
             picker = OH_AVScreenCapture_PresentPicker(capture);
         }
         if (picker != AV_SCREEN_CAPTURE_ERR_OK) {
-            StopCapture(capture, false);
-            QueueState("error", picker, picker, true);
+            QueueState("error", picker, picker, true, generation);
+            StopCapture(generation, false);
         }
         return picker;
     }
-    int32_t stop() {
-        OH_AVScreenCapture* capture = nullptr;
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            capture = capture_;
-        }
-        if (capture == nullptr) return AV_SCREEN_CAPTURE_ERR_OK;
-        const int32_t result = StopCapture(capture, true);
-        return result;
-    }
+    int32_t stop() { return StopCapture(0, true); }
     bool requestKeyframe() { return encoder_.requestKeyframe(); }
     void shutdown() {
         OH_AVScreenCapture* capture = nullptr;
@@ -146,7 +142,7 @@ public:
             shuttingDown_ = true;
             capture = capture_;
             capture_ = nullptr;
-            started_ = false;
+            phase_ = {};
             stopScheduled_ = false;
             wakeQueued_ = false;
             events_.clear();
@@ -158,8 +154,9 @@ public:
             callbackEnv = callbackEnv_;
             callbackEnv_ = nullptr;
         }
+        stopWorker_.shutdown();
+        calls_.drain();
         if (capture != nullptr) {
-            std::lock_guard<std::mutex> captureApiLock(captureApiMutex_);
             static_cast<void>(OH_AVScreenCapture_StopScreenCapture(capture));
             static_cast<void>(OH_AVScreenCapture_Release(capture));
         }
@@ -172,6 +169,9 @@ public:
         }
     }
 private:
+    static void StopScheduledCapture(void* context, uint64_t generation) {
+        static_cast<SourceCaptureOwner*>(context)->StopCapture(generation, true);
+    }
     bool ensureThreadsafeCallback(napi_env env, napi_value callback) {
         // One native module owns one callback/TSFN for the environment. A stop/restart reuses the
         // callback only when it is the identical JS function; replacing it would race queued native
@@ -180,7 +180,7 @@ private:
         if (threadsafeCallback_ != nullptr) {
             napi_value registered = nullptr;
             bool same = false;
-            if (callbackRef_ == nullptr ||
+            if (callbackRef_ == nullptr || callbackEnv_ != env ||
                 napi_get_reference_value(env, callbackRef_, &registered) != napi_ok ||
                 napi_strict_equals(env, registered, callback, &same) != napi_ok) {
                 return false;
@@ -206,8 +206,10 @@ private:
         threadsafeCallback_ = next;
         return true;
     }
-    void QueueState(const char* state, int32_t stateCode, int32_t errorCode, bool terminal = false) {
+    void QueueState(const char* state, int32_t stateCode, int32_t errorCode, bool terminal = false,
+                    uint64_t generation = 0) {
         Event event;
+        event.generation = generation;
         event.kind = EventKind::State;
         event.terminal = terminal;
         event.stateCode = stateCode;
@@ -219,6 +221,8 @@ private:
         std::lock_guard<std::mutex> lock(mutex_);
         if (threadsafeCallback_ == nullptr || shuttingDown_) return;
         if (event.generation == 0) event.generation = generation_;
+        if (event.generation != generation_ ||
+            (event.kind == EventKind::Video && (!phase_.started() || tearingDown_))) return;
         if (!PushEventLocked(std::move(event))) return;
         if (wakeQueued_) return;
         wakeQueued_ = napi_call_threadsafe_function(
@@ -240,20 +244,22 @@ private:
         events_.push_back(std::move(event));
         return true;
     }
-    int32_t StopCapture(OH_AVScreenCapture* expected, bool notify) {
+    int32_t StopCapture(uint64_t expectedGeneration, bool notify) {
         OH_AVScreenCapture* capture = nullptr;
         bool wasStarted = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (capture_ == nullptr || (expected != nullptr && capture_ != expected)) return 0;
+            if (!capture_ || (expectedGeneration && generation_ != expectedGeneration)) return 0;
             capture = capture_;
-            wasStarted = started_;
+            wasStarted = phase_.started();
             capture_ = nullptr;
-            started_ = false;
+            phase_ = {};
             tearingDown_ = true;
         }
+        // New callbacks are rejected above. Outstanding SDK calls can finish, including
+        // reentrant picker/selection/video callbacks, before the object is released.
+        calls_.drain();
         int32_t result = AV_SCREEN_CAPTURE_ERR_OK;
-        std::lock_guard<std::mutex> captureApiLock(captureApiMutex_);
         if (wasStarted) result = OH_AVScreenCapture_StopScreenCapture(capture);
         const int32_t release = OH_AVScreenCapture_Release(capture);
         g_activeOwner.store(nullptr);
@@ -267,33 +273,33 @@ private:
         }
         return result;
     }
-    void ScheduleStop(OH_AVScreenCapture* capture) {
-        bool launch = false;
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            if (capture != nullptr && capture_ == capture && !stopScheduled_ && !tearingDown_) {
-                stopScheduled_ = true;
-                tearingDown_ = true;
-                launch = true;
-            }
-        }
-        if (launch) {
-            // Keep terminal SDK teardown out of the callback stack; the owner is process lifetime,
-            // so this worker cannot outlive the object it references.
-            std::thread([this, capture]() { static_cast<void>(StopCapture(capture, true)); }).detach();
-        }
+    void ScheduleStop(OH_AVScreenCapture* capture, uint64_t generation) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (capture == nullptr || capture_ != capture || generation_ != generation ||
+            stopScheduled_ || tearingDown_ || shuttingDown_) return;
+        stopScheduled_ = true;
+        tearingDown_ = true;
+        stopWorker_.request(generation);
     }
     void HandleSelection(OH_AVScreenCapture* capture, OH_AVScreenCapture_UserSelectionInfo*, void*) {
-        bool shouldStart = false;
+        const uint64_t generation = CallbackGeneration(capture);
+        auto call = calls_.enter(generation);
+        if (!call) return;
+        int32_t width, height;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (capture_ == capture && !started_ && !shuttingDown_) {
-                started_ = true;
-                shouldStart = true;
-            }
+            if (capture_ != capture || generation_ != generation || tearingDown_ || shuttingDown_ || !phase_.select()) return;
+            width = width_; height = height_;
         }
-        if (!shouldStart) return;
-        std::lock_guard<std::mutex> captureApiLock(captureApiMutex_);
+        if (!encoder_.start(width, height, generation, &OnEncoded, this)) {
+            HandleEncoded(nullptr, 0, 0, false, generation, AV_SCREEN_CAPTURE_ERR_OPERATE_NOT_PERMIT);
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (capture_ != capture || generation_ != generation || tearingDown_ || shuttingDown_) return;
+            phase_.startingCapture();
+        }
         OH_AVSCREEN_CAPTURE_ErrCode result = OH_AVScreenCapture_StartScreenCapture(capture);
         const bool captureStarted = result == AV_SCREEN_CAPTURE_ERR_OK;
         if (result == AV_SCREEN_CAPTURE_ERR_OK) {
@@ -302,57 +308,50 @@ private:
             result = OH_AVScreenCapture_SetCanvasRotation(capture, true);
         }
         if (result != AV_SCREEN_CAPTURE_ERR_OK) {
-            // When canvas rotation fails the capture itself is already running. Preserve started_
-            // so StopCapture performs StopScreenCapture before Release; only a failed start may
-            // clear it and skip the stop call.
+            // Rotation can fail after a successful start. Only a failed start skips StopScreenCapture.
             if (!captureStarted) {
                 std::lock_guard<std::mutex> lock(mutex_);
-                if (capture_ == capture) started_ = false;
+                if (capture_ == capture) phase_.failedStart();
             }
-            QueueState("error", result, result, true);
-            ScheduleStop(capture);
+            QueueState("error", result, result, true, generation);
+            ScheduleStop(capture, generation);
         }
+    }
+    uint64_t CallbackGeneration(OH_AVScreenCapture* capture) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return capture && capture == capture_ && !tearingDown_ && !shuttingDown_ ? generation_ : 0;
     }
     void HandleState(OH_AVScreenCapture* capture, OH_AVScreenCaptureStateCode state, void*) {
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            if (capture_ != capture || shuttingDown_) return;
-        }
-        QueueState(StateName(state), static_cast<int32_t>(state), 0, IsTerminalState(state));
-        if (IsTerminalState(state)) ScheduleStop(capture);
+        const uint64_t generation = CallbackGeneration(capture);
+        if (generation == 0) return;
+        QueueState(StateName(state), static_cast<int32_t>(state), 0, IsTerminalState(state), generation);
+        if (IsTerminalState(state)) ScheduleStop(capture, generation);
     }
     void HandleError(OH_AVScreenCapture* capture, int32_t errorCode, void*) {
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            if (capture_ != capture || shuttingDown_) return;
-        }
-        QueueState("error", 0, errorCode, true);
-        ScheduleStop(capture);
+        const uint64_t generation = CallbackGeneration(capture);
+        if (generation == 0) return;
+        QueueState("error", 0, errorCode, true, generation);
+        ScheduleStop(capture, generation);
     }
     void HandleVideoAvailable(OH_AVScreenCapture* capture, bool ready) {
         if (!ready) return;
-        std::lock_guard<std::mutex> captureApiLock(captureApiMutex_);
+        const uint64_t generation = CallbackGeneration(capture);
+        auto call = calls_.enter(generation, true);
+        if (!call) return;
+        int32_t width = 0, height = 0;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (capture != capture_ || !started_ || shuttingDown_) return;
+            if (capture != capture_ || generation_ != generation || !phase_.started() || tearingDown_ || shuttingDown_) return;
+            width = width_; height = height_;
         }
-        superconnect::SourceCaptureBufferCopyResult copy;
         int64_t ptsUs = 0;
-        uint64_t generation = 0;
         int32_t fence = -1;
         OH_Rect region{};
         OH_NativeBuffer* native = OH_AVScreenCapture_AcquireVideoBuffer(
             capture, &fence, &ptsUs, &region);
         if (native == nullptr) return;
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            if (capture != capture_ || !started_ || shuttingDown_) {
-                OH_AVScreenCapture_ReleaseVideoBuffer(capture); return;
-            }
-            generation = generation_;
-            copy = superconnect::CopySourceCaptureRgba(
-                native, fence, width_, height_, kMaxRawSampleBytes, kSourceCaptureInvalid);
-        }
+        auto copy = superconnect::CopySourceCaptureRgba(
+            native, fence, width, height, kMaxRawSampleBytes, kSourceCaptureInvalid);
         OH_AVScreenCapture_ReleaseVideoBuffer(capture);
         if (copy.errorCode != 0) {
             HandleEncoded(nullptr, 0, ptsUs, false, generation, copy.errorCode);
@@ -362,18 +361,22 @@ private:
     }
     void HandleEncoded(const uint8_t* bytes, std::size_t size, int64_t ptsUs,
                        bool keyframe, uint64_t generation, int32_t errorCode = 0) {
+        const bool failure = errorCode != 0 || bytes == nullptr || size == 0 || size > kMaxEncodedSampleBytes;
         Event event;
-        event.generation = generation;
-        if (bytes == nullptr || size == 0) {
-            event.state = "error"; event.errorCode = errorCode; event.terminal = true;
-            Queue(std::move(event));
-            OH_AVScreenCapture* capture = nullptr;
-            { std::lock_guard<std::mutex> lock(mutex_); capture = capture_; }
-            if (capture != nullptr) ScheduleStop(capture);
+        OH_AVScreenCapture* capture = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (generation != generation_ || tearingDown_ || shuttingDown_ || !capture_ || !phase_.accepts(failure)) return;
+            capture = capture_;
+            event.width = width_; event.height = height_; event.generation = generation;
+        }
+        if (failure) {
+            QueueState("error", 0, errorCode != 0 ? errorCode : kSourceCaptureInvalid, true, generation);
+            ScheduleStop(capture, generation);
             return;
         }
         event.kind = EventKind::Video; event.bytes.assign(bytes, bytes + size);
-        event.ptsUs = ptsUs; event.keyframe = keyframe; event.width = width_; event.height = height_;
+        event.ptsUs = ptsUs; event.keyframe = keyframe;
         Queue(std::move(event));
     }
     static void OnSelection(OH_AVScreenCapture* capture, OH_AVScreenCapture_UserSelectionInfo* selection,
@@ -416,7 +419,8 @@ private:
         }
     }
     std::mutex mutex_;
-    std::mutex captureApiMutex_;
+    superconnect::SourceCaptureCalls calls_;
+    superconnect::SourceCaptureStopWorker stopWorker_;
     OH_AVScreenCapture* capture_ = nullptr;
     napi_threadsafe_function threadsafeCallback_ = nullptr;
     napi_env callbackEnv_ = nullptr;
@@ -425,7 +429,7 @@ private:
     int32_t width_ = 0;
     int32_t height_ = 0;
     uint64_t generation_ = 0;
-    bool started_ = false;
+    superconnect::SourceCapturePhase phase_;
     bool stopScheduled_ = false;
     bool tearingDown_ = false;
     bool wakeQueued_ = false;

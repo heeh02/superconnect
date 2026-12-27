@@ -38,18 +38,31 @@ export struct ProductHome {
           this.page === 'settings' ? experienceText(Copy.settings) : 'Superconnect')
           .fontSize(26).fontWeight(FontWeight.Bold).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).layoutWeight(1)
       }.width('100%').padding(16)
+      if (!sourceStateIsInactive(this.sourceState) || this.receiving || this.listening) {
+        Row({ space: Theme.gap }) {
+          Text(!sourceStateIsInactive(this.sourceState)
+            ? (this.sourceState === 'started' ? '正在共享本机屏幕' : '正在准备共享')
+            : (this.receiving ? '正在接收画面' : '已开启接收'))
+            .fontSize(Theme.bodyMobile).fontWeight(FontWeight.Bold).layoutWeight(1)
+            .fontColor(this.dark ? Theme.primaryTextDark : Theme.primaryText)
+          Button(experienceText(Copy.stop)).height(Theme.controlMinHeight)
+            .accessibilityText(!sourceStateIsInactive(this.sourceState) ? '停止共享并断开连接' : '停止接收并断开连接')
+            .backgroundColor(Theme.accent).onClick(() => { this.onStop(); })
+        }.width('100%').padding({ left: Theme.pad, right: Theme.pad, top: 8, bottom: 8 })
+          .backgroundColor($r('app.color.px_surface'))
+      }
       Scroll() {
         Column({ space: Theme.sectionGap }) {
           if (this.page === 'devices') {
-            if (!sourceStateIsInactive(this.sourceState) || this.receiving) { this.activeSession(); }
+            if (!sourceStateIsInactive(this.sourceState) || this.receiving || this.listening) { this.activeSession(); }
             Text('选择你要做的事').fontSize(20).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
             Button(experienceText(Copy.sendThisDevice)).width('100%').height(Theme.controlMinHeight).backgroundColor(Theme.accent)
               .onClick(() => { this.onTask('source'); })
             Button(experienceText(Copy.receiveScreen)).width('100%').height(Theme.controlMinHeight)
               .fontColor(this.dark ? Theme.accentDark : Theme.accent).backgroundColor($r('app.color.px_surface'))
               .onClick(() => { this.onTask('receiver'); })
-            Text('附近设备').fontSize(20).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
-            Text('可在本机准备接收，或输入接收端的地址投出本机。').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.secondaryTextDark : Theme.secondaryText)).width('100%')
+            Text('如何连接').fontSize(20).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
+            Text('让两台设备连接同一网络，在接收设备上开启接收，再输入它显示的地址。').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.secondaryTextDark : Theme.secondaryText)).width('100%')
             Button('连接帮助').height(Theme.controlMinHeight).onClick(() => { this.onNavigate('help'); })
           } else if (this.page === 'source') {
             if (this.environment !== null) {
@@ -64,10 +77,9 @@ export struct ProductHome {
               .fontSize(18).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
             if (this.receiving) {
               Button('查看画面').height(Theme.controlMinHeight).width('100%').onClick(() => { this.onNavigate('preview'); })
-              Button(experienceText(Copy.stop)).height(Theme.controlMinHeight).onClick(() => { this.onStop(); })
-            } else {
-              Button(this.listening ? '停止接收' : '开始接收').height(Theme.controlMinHeight).width('100%')
-                .onClick(() => { if (this.listening) { this.onStop(); } else { this.onReceive(); } })
+            } else if (!this.listening) {
+              Button('开始接收').height(Theme.controlMinHeight).width('100%').backgroundColor(Theme.accent)
+                .onClick(() => { this.onReceive(); })
             }
             Row() {
               Text('允许同网设备连接').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).layoutWeight(1)
@@ -76,7 +88,7 @@ export struct ProductHome {
             }.width('100%').height(Theme.controlMinHeight)
             Text(this.wirelessOn && this.port > 0 ? '接收地址：' + this.address + ' : ' + this.port :
               '无线接收尚未就绪').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.secondaryTextDark : Theme.secondaryText)).width('100%')
-            Text('USB 接收仅供已配置 HDC 转发的内部测试；普通插线不代表路由就绪。')
+            Text('建议使用同一无线网络。仅连接 USB 线无法开始投屏。')
               .fontSize(Theme.small).fontColor(this.dark ? Theme.supportTextDark : Theme.supportText).width('100%')
             Button('连接与输入设置').height(Theme.controlMinHeight).onClick(() => { this.onControls(); })
           } else if (this.page === 'settings') {
@@ -103,14 +115,14 @@ export struct ProductHome {
   @Builder
   private activeSession() {
     Column({ space: 12 }) {
-      Text(this.receiving ? '当前会话 · 其他设备 → 本机' : '当前会话 · 本机 → 接收设备')
+      Text(this.listening ? '其他设备 → 本机' : '本机 → 接收设备')
         .fontSize(20).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
-      Text(this.receiving ? this.headline : '屏幕共享会话 · ' + experienceText(Copy.viewOnly))
+      Text(this.listening ? (this.receiving ? this.headline : '正在等待对方连接') : this.sourceDetail)
         .fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.secondaryTextDark : Theme.secondaryText)).width('100%')
       Row({ space: 12 }) {
-        Button('返回投屏').height(Theme.controlMinHeight).layoutWeight(1)
-          .onClick(() => { this.onNavigate(this.receiving ? 'preview' : 'source'); })
-        Button(experienceText(Copy.stop)).height(Theme.controlMinHeight).onClick(() => { this.onStop(); })
+        Button(this.listening && !this.receiving ? '查看接收地址' : '返回投屏')
+          .height(Theme.controlMinHeight).layoutWeight(1)
+          .onClick(() => { this.onNavigate(this.receiving ? 'preview' : this.listening ? 'receiver' : 'source'); })
       }.width('100%')
     }.padding(16).width('100%').backgroundColor($r('app.color.px_surface')).borderRadius(16)
   }

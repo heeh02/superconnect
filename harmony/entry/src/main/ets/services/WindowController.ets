@@ -21,10 +21,9 @@ export class WindowController {
     this.onLog = onLog;
   }
 
-  /** App launch: windowed layout + register the fullscreen-exit notification capability. */
+  /** Start in a window. Ask for notification permission only after the user enters fullscreen. */
   start(): void {
     WindowMode.apply(this.ctx, DisplayMode.Windowed, this.onLog);
-    FullscreenNotification.enable(this.ctx, this.onLog);
   }
 
   /** Enter immersive fullscreen + post the "exit fullscreen" notification. */

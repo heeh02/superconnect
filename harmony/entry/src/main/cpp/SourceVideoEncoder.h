@@ -1,5 +1,8 @@
 #pragma once
 
+#include "SourceAvcAccessUnit.h"
+#include "SourceCaptureCalls.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -25,15 +28,13 @@ public:
 
     void onNeedInputBuffer(OH_AVCodec* codec, uint32_t index, OH_AVBuffer* buffer);
     void onNewOutputBuffer(OH_AVCodec* codec, uint32_t index, OH_AVBuffer* buffer);
-    void onError(OH_AVCodec* codec, int32_t errorCode);
+    void onError(OH_AVCodec* codec, int32_t errorCode, uint64_t expectedGeneration = 0);
 
 private:
     struct InputSlot { uint32_t index; OH_AVBuffer* buffer; };
     struct RawFrame { std::vector<uint8_t> bytes; int64_t ptsUs; };
 
     bool feed();
-    void clearPendingLocked();
-    static bool annexB(const std::vector<uint8_t>& input, std::vector<uint8_t>* output);
 
     OH_AVCodec* codec_ = nullptr;
     int32_t width_ = 0;
@@ -43,11 +44,11 @@ private:
     void* context_ = nullptr;
     bool started_ = false;
     bool feedInProgress_ = false;
-    std::vector<uint8_t> codecData_;
+    SourceAvcAccessUnit accessUnit_;
     std::deque<InputSlot> freeInputs_;
     std::deque<RawFrame> pending_;
     std::mutex mutex_;
-    std::mutex codecApiMutex_;
+    SourceCaptureCalls calls_;
 };
 
 } // namespace superconnect

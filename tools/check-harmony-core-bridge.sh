@@ -421,9 +421,15 @@ node --experimental-transform-types --no-warnings \
 node --experimental-transform-types --no-warnings \
   "$ROOT/harmony/entry/src/test/SessionTeardownFixture.mjs"
 node --experimental-transform-types --no-warnings \
+  "$ROOT/harmony/entry/src/test/FullscreenNotificationFixture.mjs"
+node --experimental-transform-types --no-warnings \
   "$ROOT/harmony/entry/src/test/TcpPeerAuthenticationFixture.mjs"
 node --experimental-transform-types --no-warnings \
   "$ROOT/harmony/entry/src/test/UdpVideoWorkerOutboundFixture.mjs"
+"$CXX_BIN" -std=c++17 -Wall -Wextra -Werror -pthread \
+  -I"$BRIDGE_DIR" "$FIXTURE_DIR/SourceCapturePipelineTest.cpp" \
+  -o "$BUILD_DIR/source-capture-pipeline-test"
+"$BUILD_DIR/source-capture-pipeline-test"
 node --experimental-transform-types --no-warnings \
   "$ROOT/harmony/entry/src/test/SourceCaptureNapiFixture.mjs"
 node --experimental-transform-types --no-warnings \

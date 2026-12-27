@@ -5,6 +5,7 @@ harmony/entry/src/test/ControlEnvelopeRuntimeFixture.mjs
 harmony/entry/src/test/CoreReceiverPresentationRuntimeFixture.mjs
 harmony/entry/src/test/ExperienceCopyFixture.mjs
 harmony/entry/src/test/FinalAckWriteCompletionFixture.mjs
+harmony/entry/src/test/FullscreenNotificationFixture.mjs
 harmony/entry/src/test/HarmonyPairingTransactionFixture.mjs
 harmony/entry/src/test/HarmonySecretLifecycleFixture.mjs
 harmony/entry/src/test/HarmonyUiApi18Fixture.mjs
@@ -44,6 +45,7 @@ harmony/entry/src/test/cpp/CoreWireActiveBridgeTest.cpp
 harmony/entry/src/test/cpp/DecoderEventGenerationTest.cpp
 harmony/entry/src/test/cpp/DecoderFatalLifecycleTest.cpp
 harmony/entry/src/test/cpp/DecoderProgressTest.cpp
+harmony/entry/src/test/cpp/SourceCapturePipelineTest.cpp
 harmony/entry/src/test/cpp/SourceSessionEffectTraceTest.cpp
 harmony/entry/src/test/cpp/VideoSubmissionAdmissionTest.cpp
 tools/check-harmony-appgallery-update.sh

@@ -50,12 +50,13 @@ export class SourceVideoWorkQueue {
     if (this.running || this.closed || this.items.length === 0) { return; }
     const item: SourceVideoWorkItem = this.items.shift() as SourceVideoWorkItem;
     this.running = true;
-    Promise.resolve().then((): Promise<void> => this.ready(item)).then((): void => {
-      if (this.closed) { item.bytes.fill(0); return; }
-    }).catch((error: Object): void => {
-      item.bytes.fill(0);
-      this.failed('source media task failed ' + JSON.stringify(error));
+    Promise.resolve().then((): Promise<void> => {
+      if (this.closed) { return Promise.resolve(); }
+      return this.ready(item);
+    }).catch((_error: Object): void => {
+      if (!this.closed) { this.failed('source media task failed'); }
     }).finally((): void => {
+      item.bytes.fill(0);
       this.running = false; this.pump();
     });
   }

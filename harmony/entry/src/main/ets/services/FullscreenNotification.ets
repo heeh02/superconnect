@@ -7,12 +7,24 @@ const NOTIFICATION_ID: number = 4201;
 // EntryAbility with scAction=exitFullscreen (handled in EntryAbility.onNewWant), giving the user a way
 // out of immersive mode from the notification shade. Keeps notification/WantAgent logic out of the page.
 export class FullscreenNotification {
-  // Ask once for notification permission (modal prompt attached to the ability).
-  static enable(context: common.UIAbilityContext, onLog?: (msg: string) => void): void {
-    notificationManager.requestEnableNotification(context).catch((e: Object): void => { onLog?.('notifyEnable ' + JSON.stringify(e)); });
-  }
+  private static latest: number = 0;
+  private static asked: boolean = false;
+  private static pending: Promise<void> = Promise.resolve();
 
   static show(context: common.UIAbilityContext, onLog?: (msg: string) => void): void {
+    const ticket: number = ++FullscreenNotification.latest;
+    FullscreenNotification.pending = FullscreenNotification.pending.then(async (): Promise<void> => {
+      if (ticket !== FullscreenNotification.latest) { return; }
+      if (!FullscreenNotification.asked) {
+        FullscreenNotification.asked = true;
+        await notificationManager.requestEnableNotification(context);
+      }
+      if (ticket !== FullscreenNotification.latest) { return; }
+      await FullscreenNotification.publish(context, ticket);
+    }).catch((_error: Object): void => { onLog?.('fullscreen notification unavailable'); });
+  }
+
+  private static async publish(context: common.UIAbilityContext, ticket: number): Promise<void> {
     const target: Want = {
       bundleName: context.abilityInfo.bundleName,
       abilityName: 'EntryAbility',
@@ -24,20 +36,25 @@ export class FullscreenNotification {
       requestCode: 0,
       wantAgentFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG],
     };
-    wantAgent.getWantAgent(info).then((agent: WantAgent): void => {
-      const request: notificationManager.NotificationRequest = {
-        id: NOTIFICATION_ID,
-        content: {
-          notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
-          normal: { title: 'Superconnect 投屏中', text: '点此退出全屏，返回小窗' },
-        },
-        wantAgent: agent,
-      };
-      notificationManager.publish(request).catch((e: Object): void => { onLog?.('notifyPublish ' + JSON.stringify(e)); });
-    }).catch((e: Object): void => { onLog?.('wantAgent ' + JSON.stringify(e)); });
+    const agent: WantAgent = await wantAgent.getWantAgent(info);
+    if (ticket !== FullscreenNotification.latest) { return; }
+    const request: notificationManager.NotificationRequest = {
+      id: NOTIFICATION_ID,
+      content: {
+        notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
+        normal: { title: 'Superconnect 投屏中', text: '点此退出全屏，返回小窗' },
+      },
+      wantAgent: agent,
+    };
+    await notificationManager.publish(request);
   }
 
   static cancel(onLog?: (msg: string) => void): void {
-    notificationManager.cancel(NOTIFICATION_ID).catch((e: Object): void => { onLog?.('notifyCancel ' + JSON.stringify(e)); });
+    FullscreenNotification.latest++;
+    // A previously submitted publish can still complete after exit. Queue cancellation
+    // behind it and before any subsequent fullscreen request.
+    FullscreenNotification.pending = FullscreenNotification.pending.then(async (): Promise<void> => {
+      await notificationManager.cancel(NOTIFICATION_ID);
+    }).catch((_error: Object): void => { onLog?.('fullscreen notification already closed'); });
   }
 }

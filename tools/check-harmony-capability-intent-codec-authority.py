@@ -67,7 +67,7 @@ RECORD = {
     # Recovery changed the source transport contract to await real OrderedSocketWriter completion.
     "source_transport": ("harmony/entry/src/main/ets/transport/SourceTcpSocketOwner.ets", "254b59d802e04e6edc788c478567e1bab480757c412aacd793c504ba5ce206f2"),
     # The current Source owner checks Ready before capture and owns completion.
-    "source_owner": ("harmony/entry/src/main/ets/services/connection/role/SourceConnectionOwner.ets", "7c310af3549d3a6a8cde302f82bcac447c40b57e36b9442f7b3643552e5e555e"),
+    "source_owner": ("harmony/entry/src/main/ets/services/connection/role/SourceConnectionOwner.ets", "1736c034c47f49c12a565316c6d7d7c6cb084003aadc044fdf104ed071f27454"),
 }
 RECORD_SEALS = {**RECORD, "session": (None, RAW["session"]), "handshake": (None, RAW["handshake"])}
 SECURE_NAPI = ("coreSecureConnectionAbiVersion", "coreSecureConnectionNew",

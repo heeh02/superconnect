@@ -70,6 +70,7 @@ export class ConnectionManager {
   }
 
   sender(): InputSender { return this.senderImpl; }
+  currentPresentation(): ReceiverPresentationSnapshot { return this.presentation.snapshot(); }
   canReturnInput(): boolean { return this.engine.canReturnInput(); }
 
   start(): void {
