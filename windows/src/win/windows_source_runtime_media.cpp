@@ -18,6 +18,8 @@ void WindowsSourceRuntime::handle_session_ready() {
         static_cast<int>(config_.videoConfig.refreshRate),
         1,
         8'000'000,
+        config_.preferHardwareEncoder,
+        config_.callbacks.onEncoderPath,
     };
     if (!effects_.startEncoder) {
         begin_stop(StopMode::terminal);

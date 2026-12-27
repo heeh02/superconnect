@@ -861,6 +861,8 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         src/win/cng_source_authenticator.cpp
         src/win/h264_annex_b.cpp
         src/win/mf_h264_source_encoder.cpp
+        src/win/mf_h264_hardware.cpp
+        src/win/d3d11_source_nv12.cpp
         src/win/source_bgra_to_nv12.cpp
         src/win/windows_source_capture.cpp
         src/win/windows_source_capture_device.cpp
@@ -1052,6 +1054,7 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         tests/windows_android_lab_test.cpp
         tests/windows_android_lab_support.cpp
         tests/windows_android_wgc_capture.cpp
+        tests/windows_hardware_h264_lab.cpp
     )
     target_link_libraries(superconnect_windows_android_lab_tests PRIVATE
         superconnect_windows_source_native

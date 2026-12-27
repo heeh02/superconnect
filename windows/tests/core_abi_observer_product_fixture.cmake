@@ -106,6 +106,9 @@ endforeach()
 file(READ "${product_gate}" gate_contents)
 foreach(required IN ITEMS
         "--superconnect-core-abi-observe-v1" "WaitForExit" "MainWindowHandle"
+        "$mainWindow = $process.MainWindowHandle" "if ($null -eq $mainWindow)"
+        "if ($process.WaitForExit(0)) { break }" "if ($mainWindow -ne [IntPtr]::Zero)"
+        "live process window state is unavailable" "created a GUI window"
         "Get-FileHash" "verify-probe" "--platform" "windows"
         "--architecture" "x86_64" "superconnect.exe"
         "physical Standard product output")

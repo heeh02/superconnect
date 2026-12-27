@@ -152,6 +152,7 @@ struct WindowsSourceRuntimeCallbacks final {
     std::function<void(WindowsSourceRuntimeState)> onState;
     std::function<void()> onIdle;
     std::function<void(std::string)> onLog;
+    std::function<void(const MfH264EncoderReport&)> onEncoderPath;
 };
 
 struct WindowsSourceRuntimeConfig final {
@@ -164,6 +165,7 @@ struct WindowsSourceRuntimeConfig final {
     std::uint64_t firstLifecycleGeneration = 1;
     std::uint64_t firstRecoveryRequestId = 1;
     std::uint64_t recoveryWindowMs = 120'000;
+    bool preferHardwareEncoder = true;
 };
 
 /// Single-owner Source product runtime. Only its worker calls SourceSession, lifecycle/recovery,

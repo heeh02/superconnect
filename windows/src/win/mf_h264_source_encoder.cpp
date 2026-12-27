@@ -1,6 +1,8 @@
 #include "win/mf_h264_source_encoder.hpp"
 #include "win/h264_annex_b.hpp"
 #include "win/mf_h264_source_queue.hpp"
+#include "win/mf_h264_hardware.hpp"
+#include "win/mf_h264_software_types.hpp"
 #include "win/source_bgra_to_nv12.hpp"
 
 #ifdef _WIN32
@@ -26,35 +28,6 @@ namespace superconnect {
 namespace {
 
 using Microsoft::WRL::ComPtr;
-
-HRESULT set_video_type(
-    IMFMediaType* type,
-    REFGUID subtype,
-    const MfH264SourceEncoderConfig& config
-) {
-    if (FAILED(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video))
-        || FAILED(type->SetGUID(MF_MT_SUBTYPE, subtype))
-        || FAILED(MFSetAttributeSize(type, MF_MT_FRAME_SIZE, config.width, config.height))
-        || FAILED(MFSetAttributeRatio(
-            type, MF_MT_FRAME_RATE, config.frameRateNumerator, config.frameRateDenominator))
-        || FAILED(MFSetAttributeRatio(type, MF_MT_PIXEL_ASPECT_RATIO, 1, 1))
-        || FAILED(type->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive))) {
-        return E_FAIL;
-    }
-    return S_OK;
-}
-
-std::optional<DWORD> output_buffer_size(
-    DWORD nativeSize,
-    const MfH264SourceEncoderConfig& config
-) {
-    const std::size_t pixels = static_cast<std::size_t>(config.width)
-        * static_cast<std::size_t>(config.height);
-    if (pixels > (std::numeric_limits<std::size_t>::max() / 3) * 2) return std::nullopt;
-    const std::size_t minimum = pixels * 3 / 2;
-    if (minimum > std::numeric_limits<DWORD>::max()) return std::nullopt;
-    return std::max(nativeSize, static_cast<DWORD>(minimum));
-}
 
 bool valid_rotation(DXGI_MODE_ROTATION rotation) {
     return rotation == DXGI_MODE_ROTATION_IDENTITY
@@ -83,8 +56,11 @@ struct MfH264SourceEncoder::Impl {
     SourceBgraToNv12 converter;
     std::optional<std::int64_t> timestampOrigin;
     std::optional<std::int64_t> lastTimestamp;
-    std::map<std::int64_t, std::uint64_t> pendingMetadata;
+    struct Pending { std::uint64_t sourceFrameId; bool requiresIdr; };
+    std::map<std::int64_t, Pending> pendingMetadata;
     bool mfStarted = false;
+    MfH264HardwareEncoder hardware;
+    std::stop_source hardwareStop;
 
     ~Impl() { stop_and_drain(); }
 
@@ -122,7 +98,7 @@ struct MfH264SourceEncoder::Impl {
 
         ComPtr<IMFMediaType> outputType;
         if (FAILED(MFCreateMediaType(&outputType))
-            || FAILED(set_video_type(outputType.Get(), MFVideoFormat_H264, config))
+            || FAILED(software_h264::set_video_type(outputType.Get(), MFVideoFormat_H264, config))
             || FAILED(outputType->SetUINT32(MF_MT_AVG_BITRATE, config.bitrate))
             || FAILED(encoder->SetOutputType(0, outputType.Get(), 0))) {
             return fail("Microsoft H.264 encoder rejected the output media type");
@@ -152,7 +128,7 @@ struct MfH264SourceEncoder::Impl {
 
         ComPtr<IMFMediaType> inputType;
         if (FAILED(MFCreateMediaType(&inputType))
-            || FAILED(set_video_type(inputType.Get(), MFVideoFormat_NV12, config))
+            || FAILED(software_h264::set_video_type(inputType.Get(), MFVideoFormat_NV12, config))
             || FAILED(inputType->SetUINT32(MF_MT_FIXED_SIZE_SAMPLES, TRUE))
             || FAILED(inputType->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE))
             || FAILED(encoder->SetInputType(0, inputType.Get(), 0))) {
@@ -204,17 +180,20 @@ struct MfH264SourceEncoder::Impl {
         buffer->Unlock();
         const auto annexB = h264::to_annex_b(payload, false);
         if (!annexB) return fail("H.264 output is not Annex-B or four-byte NALU length format");
-        UINT32 cleanPoint = 0;
-        static_cast<void>(sample->GetUINT32(MFSampleExtension_CleanPoint, &cleanPoint));
-        const bool keyframe = cleanPoint != 0
-            || h264::contains_nal_type(*annexB, 5);
+        // A sample attribute cannot establish a new decoder reference chain.
+        // In particular, never forward a predicted frame on an adapter switch.
+        const bool keyframe = h264::contains_nal_type(*annexB, 5);
+        if (!keyframe && (found->second.requiresIdr || !h264::contains_nal_type(*annexB, 1)))
+            return fail("Microsoft H.264 encoder did not produce the required picture type");
         std::vector<std::uint8_t> bytes;
         if (keyframe && !h264::has_parameter_sets_before_idr(*annexB)) {
             bytes.insert(bytes.end(), sequenceHeader.begin(), sequenceHeader.end());
         }
         bytes.insert(bytes.end(), annexB->begin(), annexB->end());
+        if (keyframe && !h264::has_parameter_sets_before_idr(bytes))
+            return fail("Microsoft H.264 IDR is missing parameter sets");
         MfH264EncodedFrame frame{
-            generation, found->second, timestamp, keyframe, std::move(bytes)
+            generation, found->second.sourceFrameId, timestamp, keyframe, std::move(bytes)
         };
         pendingMetadata.erase(found);
         try {
@@ -232,7 +211,7 @@ struct MfH264SourceEncoder::Impl {
             ComPtr<IMFSample> owned;
             if ((info.dwFlags & MFT_OUTPUT_STREAM_PROVIDES_SAMPLES) == 0) {
                 ComPtr<IMFMediaBuffer> buffer;
-                const auto bytes = output_buffer_size(info.cbSize, config);
+                const auto bytes = software_h264::output_buffer_size(info.cbSize, config);
                 if (!bytes) return fail("H.264 output buffer size is out of range");
                 if (FAILED(MFCreateMemoryBuffer(*bytes, &buffer))
                     || FAILED(MFCreateSample(&owned))
@@ -262,6 +241,19 @@ struct MfH264SourceEncoder::Impl {
         const auto timestamp = frame.compositorTime - *timestampOrigin;
         if (lastTimestamp && timestamp < *lastTimestamp) return fail("capture timestamps are not monotonic");
         lastTimestamp = timestamp;
+        if (config.preferHardware) {
+            MfH264EncodedFrame encoded{generation, frame.sourceFrameId, timestamp, false, {}};
+            const bool wasActive = hardware.was_active();
+            const auto result = hardware.try_encode(
+                frame.texture.Get(), forceKeyframe, hardwareStop.get_token(), encoded);
+            if (result == MfH264HardwareEncoder::Result::encoded) {
+                output(std::move(encoded));
+                return true;
+            }
+            // Replay this exact raw frame once through the already configured
+            // software transform. Never continue the hardware prediction chain.
+            forceKeyframe = forceKeyframe || wasActive;
+        }
         if (forceKeyframe) {
             VARIANT force{};
             VariantInit(&force);
@@ -279,18 +271,20 @@ struct MfH264SourceEncoder::Impl {
             result = encoder->ProcessInput(0, sample.Get(), 0);
         }
         if (FAILED(result)) return fail("Microsoft H.264 encoder rejected an NV12 sample");
-        if (!pendingMetadata.emplace(timestamp, frame.sourceFrameId).second) {
+        if (!pendingMetadata.emplace(timestamp, Pending{frame.sourceFrameId, forceKeyframe}).second) {
             return fail("duplicate H.264 sample timestamp");
         }
         return drain_output();
     }
 
     void release_media_foundation() {
+        if (!hardware.stop()) fail("Hardware H.264 encoder drain failed");
         if (encoder) {
             // Never deliver a delayed access unit after announcing a broken generation.
             if (!failed) {
-                encoder->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
-                if (!drain_output()) fail("Microsoft H.264 encoder drain failed");
+                if (FAILED(encoder->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0))
+                    || !drain_output() || !pendingMetadata.empty())
+                    fail("Microsoft H.264 encoder drain failed");
             }
             encoder->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
             encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
@@ -355,7 +349,7 @@ struct MfH264SourceEncoder::Impl {
             CoUninitialize();
             return;
         }
-        if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) {
+        if (FAILED(MFStartup(MF_VERSION, config.preferHardware ? MFSTARTUP_FULL : MFSTARTUP_LITE))) {
             fail("Media Foundation startup failed");
             readyPromise.set_value(false);
             CoUninitialize();
@@ -374,6 +368,7 @@ struct MfH264SourceEncoder::Impl {
         }
         readyPromise.set_value(true);
         try {
+            hardware.reset(config);
             if (!encode_frames()) report_terminal();
         } catch (...) {
             report_terminal();
@@ -401,6 +396,7 @@ struct MfH264SourceEncoder::Impl {
         {
             std::scoped_lock lock(mutex);
             config = requestedConfig;
+            hardwareStop = std::stop_source{};
             generation = requestedGeneration;
             output = std::move(callback);
             terminal = std::move(onTerminal);
@@ -447,6 +443,7 @@ struct MfH264SourceEncoder::Impl {
             std::scoped_lock lock(mutex);
             if (!worker.joinable()) return !failed;
             queue.stop();
+            hardwareStop.request_stop();
             workerToJoin = std::move(worker);
         }
         if (workerToJoin.joinable()) workerToJoin.join();

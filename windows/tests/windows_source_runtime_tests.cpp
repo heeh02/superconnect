@@ -795,6 +795,32 @@ void run_pacing_tests() {
     pacing.admitted(now + 1s);
     require(pacing.next() > now + 1s, "no catch-up burst after a quiet desktop");
 
+    Pacing jitter;
+    jitter.reset(60);
+    jitter.admitted(now);
+    const auto period = jitter.next() - now;
+    for (int i = 1; i <= 120; ++i) {
+        const auto deadline = jitter.next();
+        require(deadline == now + i * period, "small wake delays must not compound");
+        const auto wake = deadline + (i % 2 == 0 ? 2ms : 1ms);
+        jitter.admitted(wake);
+        require(jitter.next() >= wake + period - 2ms,
+                "timer correction cannot create a catch-up burst");
+    }
+    const auto late = jitter.next() + 12ms;
+    jitter.admitted(late);
+    require(jitter.next() == late + period - 2ms, "long wake correction stays bounded");
+    const auto paused = jitter.next() + 10s;
+    jitter.admitted(paused);
+    require(jitter.next() == paused + period, "a quiet desktop earns no credit");
+    jitter.reset(120);
+    jitter.admitted(now);
+    const auto fastPeriod = jitter.next() - now;
+    const auto fastWake = jitter.next() + 2ms;
+    jitter.admitted(fastWake);
+    require(jitter.next() >= fastWake + fastPeriod - fastPeriod / 8,
+            "a faster source gets proportionately less correction");
+
     ScReceiverProgressWireV1 progress{};
     progress.session_generation = 1;
     progress.decoder_generation = 1;

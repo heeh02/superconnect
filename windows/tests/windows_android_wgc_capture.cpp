@@ -41,7 +41,7 @@ LRESULT CALLBACK test_window_proc(HWND window, UINT message, WPARAM wp, LPARAM l
     GetWindowTextW(window, label, static_cast<int>(std::size(label)));
     DrawTextW(dc, label, -1, &area, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     const auto tick = static_cast<LONG>(GetWindowLongPtrW(window, GWLP_USERDATA));
-    const auto x = 16 + tick * 7 % (RealWgcMarkerWindow::testWidth - 96);
+    const auto x = 16 + tick * 7 % std::max(1L, area.right - 96);
     RECT bar{x, area.bottom - 80, x + 64, area.bottom - 56};
     SetDCBrushColor(dc, RGB(82, 218, 174));
     FillRect(dc, &bar, brush);
@@ -110,7 +110,7 @@ RealWgcMonitor select_real_wgc_monitor(std::uint32_t index) {
     return monitors[index];
 }
 
-RealWgcMarkerWindow::RealWgcMarkerWindow(const RealWgcMonitor* selected) {
+RealWgcMarkerWindow::RealWgcMarkerWindow(const RealWgcMonitor* selected, bool fullHd) {
     if (!selected) {
         windowOnly_ = true;
         WNDCLASSW wc{};
@@ -120,10 +120,16 @@ RealWgcMarkerWindow::RealWgcMarkerWindow(const RealWgcMonitor* selected) {
         wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
         require(RegisterClassW(&wc) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS,
                 "test window class registration failed");
+        const auto width = fullHd ? hdWidth : testWidth;
+        const auto height = fullHd ? hdHeight : testHeight;
+        RECT work{};
+        require(SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)
+                && work.right - work.left >= width + 32 && work.bottom - work.top >= height + 32,
+                "requested test window does not fit the work area");
         window_ = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName,
             L"Superconnect  /  WGC test window only  /  Click to stop",
-            WS_POPUP | WS_VISIBLE, 48, 48, testWidth, testHeight,
+            WS_POPUP | WS_VISIBLE, work.right - width - 16, work.bottom - height - 16, width, height,
             nullptr, nullptr, wc.hInstance, nullptr);
         require(window_ != nullptr, "test window creation failed");
         UpdateWindow(window_);

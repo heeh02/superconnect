@@ -64,6 +64,7 @@ windows/tests/windows_android_wgc_capture.cpp
 windows/tests/windows_android_wgc_capture.hpp
 windows/tests/windows_device_home_tests.cpp
 windows/tests/windows_gui_projection_tests.cpp
+windows/tests/windows_hardware_h264_lab.cpp
 windows/tests/windows_linux_development_internal_composition_tests.cpp
 windows/tests/windows_linux_development_internal_product_fixture.cmake
 windows/tests/windows_mirror_geometry_tests.cpp
