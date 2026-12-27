@@ -877,6 +877,7 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         src/win/windows_source_runtime_media.cpp
         src/win/windows_source_transport.cpp
         src/win/windows_source_monitor.cpp
+        src/win/windows_source_picker.cpp
         src/win/windows_source_view.cpp
     )
     target_include_directories(superconnect_windows_source_native PUBLIC
@@ -994,7 +995,8 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
     # These fixtures exercise the same Standard receiver and source policy.
     # The pipeline replay takes an external sample directory and runs separately.
     add_executable(superconnect_windows_android_receiver_lab_tests tests/windows_android_receiver_lab.cpp)
-    add_executable(superconnect_windows_device_home_tests tests/windows_device_home_tests.cpp)
+    add_executable(superconnect_windows_device_home_tests
+        tests/windows_device_home_tests.cpp tests/windows_source_picker_lab.cpp)
     add_executable(superconnect_windows_product_mirror_pipeline_tests
         tests/windows_product_mirror_pipeline_tests.cpp)
     add_executable(superconnect_windows_receiver_eof_tests tests/windows_receiver_eof_tests.cpp)

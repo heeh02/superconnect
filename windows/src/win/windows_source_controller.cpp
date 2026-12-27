@@ -58,6 +58,7 @@ bool WindowsSourceController::handle_command(WPARAM wParam) {
 }
 
 void WindowsSourceController::request_stop() {
+    view_.cancel_picker();
     pendingShare_.reset();
     static_cast<void>(runtime_.stop());
     update_controls();
@@ -75,7 +76,8 @@ void WindowsSourceController::receiver_stopped() {
     if (!pendingShare_) return;
     const auto intent = std::move(*pendingShare_);
     pendingShare_.reset();
-    if (view_.refresh_monitors() && WindowsSourceView::monitor_available(intent.monitor)) {
+    if (view_.refresh_monitors() && intent.target_valid()
+        && (intent.picked || WindowsSourceView::monitor_available(intent.monitor))) {
         static_cast<void>(runtime_.share(intent, true));
     }
     update_controls();
@@ -88,7 +90,11 @@ bool WindowsSourceController::source_active() const noexcept {
         || snapshot.state != WindowsSourceRuntimeState::idle;
 }
 
-void WindowsSourceController::shutdown() noexcept { runtime_.shutdown(); }
+void WindowsSourceController::shutdown() noexcept {
+    view_.cancel_picker();
+    pendingShare_.reset();
+    runtime_.shutdown();
+}
 
 WindowsSourceRuntimeSnapshot WindowsSourceController::snapshot() const noexcept {
     return runtime_.snapshot();

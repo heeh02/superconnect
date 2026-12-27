@@ -137,6 +137,10 @@ void WindowsSourceRuntime::begin_attempt(const RustConnectionRecoveryEffect& eff
         return;
     }
     if (effect.attempt == 0 || !intent_ || session_ || activeAttempt_ != 0) return;
+    if (!intent_->target_valid()) {
+        begin_stop(StopMode::terminal);
+        return;
+    }
     clear_media_backpressure();
     activeAttempt_ = effect.attempt;
     if (recovery_) {
@@ -346,7 +350,7 @@ bool WindowsSourceRuntime::active_transport(
 bool WindowsSourceRuntime::valid_intent(
     const WindowsSourceShareIntent& intent
 ) const noexcept {
-    return intent.endpoint.valid() && intent.monitor.supported();
+    return intent.endpoint.valid() && intent.target_valid();
 }
 
 std::uint64_t WindowsSourceRuntime::endpoint_id(

@@ -13,6 +13,8 @@
 
 namespace superconnect {
 
+class WindowsSourcePicker;
+
 /// One selected-source frame owned by the callback until the callback returns. The D3D11
 /// texture is a fresh adapter-owned copy made before Direct3D11CaptureFrame is released, so a
 /// downstream encoder never retains a frame-pool surface. systemRelativeTime100ns is the
@@ -28,7 +30,7 @@ struct WindowsSourceFrame {
     UINT subresourceIndex = 0;
 };
 
-/// Windows Graphics Capture adapter for exactly one explicitly selected monitor. CreateFreeThreaded
+/// Windows Graphics Capture adapter for exactly one explicitly selected target. CreateFreeThreaded
 /// keeps FrameArrived off a UI dispatcher; the adapter never sends network bytes or makes product
 /// authorization decisions. The caller must provide a COM-initialized worker context.
 class WindowsSourceCapture {
@@ -44,6 +46,14 @@ public:
 
     bool start(
         HMONITOR monitor,
+        std::uint64_t generation,
+        FrameCallback callback,
+        TerminalCallback terminal = {},
+        std::uint32_t maximumRate = 0
+    );
+    /// Shares only the item granted by the system picker. Refuses a stale or resized target.
+    bool start_picked(
+        const std::shared_ptr<WindowsSourcePicker>& picked,
         std::uint64_t generation,
         FrameCallback callback,
         TerminalCallback terminal = {},

@@ -9,6 +9,10 @@ namespace superconnect {
 
 void WindowsSourceRuntime::handle_session_ready() {
     if (stopInFlight_ || !session_ || activeGeneration_ == 0 || !intent_) return;
+    if (!intent_->target_valid()) {
+        begin_stop(StopMode::terminal);
+        return;
+    }
     clear_media_backpressure();
     pacing_.reset(config_.videoConfig.refreshRate);
     const auto config = MfH264SourceEncoderConfig{

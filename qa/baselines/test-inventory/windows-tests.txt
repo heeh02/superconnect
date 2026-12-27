@@ -76,6 +76,7 @@ windows/tests/windows_receiver_eof_tests.cpp
 windows/tests/windows_receiver_stop_tests.cpp
 windows/tests/windows_source_capture_encoder_tests.cpp
 windows/tests/windows_source_endpoint_text_tests.cpp
+windows/tests/windows_source_picker_lab.cpp
 windows/tests/windows_source_runtime_tests.cpp
 windows/tests/windows_source_transport_tests.cpp
 windows/tests/windows_transport_product_fixture.cmake

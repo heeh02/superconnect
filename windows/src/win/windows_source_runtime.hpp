@@ -11,6 +11,7 @@
 #include "win/windows_source_capture.hpp"
 #include "win/windows_source_handshake_deadline.hpp"
 #include "win/windows_source_pacing.hpp"
+#include "win/windows_source_picker.hpp"
 #include "win/windows_source_transport.hpp"
 
 #include <windows.h>
@@ -67,6 +68,17 @@ struct WindowsSourceMonitorSelection final {
 struct WindowsSourceShareIntent final {
     WindowsSourceEndpoint endpoint;
     WindowsSourceMonitorSelection monitor;
+    // Picker targets have no monitor handle. Keep their exact item and the
+    // agreed encoder geometry together through the receiver-stop barrier.
+    std::shared_ptr<WindowsSourcePicker> picked;
+    [[nodiscard]] bool target_valid() const noexcept {
+        if (!picked) return monitor.supported();
+        if (monitor.monitor || !monitor.deviceName.empty()
+            || monitor.rotation != DXGI_MODE_ROTATION_IDENTITY || !picked->available()) return false;
+        const auto size = picked->size();
+        return size.valid() && monitor.width == size.encoded_width()
+            && monitor.height == size.encoded_height();
+    }
 };
 
 struct WindowsSourceRuntimeSnapshot final {

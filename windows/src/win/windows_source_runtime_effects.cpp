@@ -94,8 +94,14 @@ void WindowsSourceRuntime::install_default_effects() {
             WindowsSourceCapture::FrameCallback callback,
             WindowsSourceCapture::TerminalCallback terminal
         ) {
-            if (!intent_ || monitor != intent_->monitor.monitor
-                || !WindowsSourceView::monitor_available(intent_->monitor)) return false;
+            if (!intent_ || monitor != intent_->monitor.monitor) return false;
+            if (intent_->picked) {
+                if (!intent_->target_valid()) return false;
+                return capture_->start_picked(
+                    intent_->picked, generation, std::move(callback), std::move(terminal),
+                    config_.videoConfig.refreshRate);
+            }
+            if (!monitor || !WindowsSourceView::monitor_available(intent_->monitor)) return false;
             return capture_->start(
                 monitor, generation, std::move(callback), std::move(terminal), config_.videoConfig.refreshRate);
         };
