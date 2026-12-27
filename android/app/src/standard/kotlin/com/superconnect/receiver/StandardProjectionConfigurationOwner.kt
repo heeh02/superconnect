@@ -16,6 +16,14 @@ internal class StandardProjectionConfigurationOwner {
     /** Production Service.onConfigurationChanged callback: retain the active projection owner. */
     fun onConfigurationChanged(): Boolean = generation != null && configuration != null
 
+    /** Drop duplicate calls from display + Service callbacks, including before a swap finishes.
+     * Store the latest request so a rapid portrait → landscape → portrait is never lost. */
+    fun observe(generation: ULong, next: StandardSourceVideoConfiguration): Boolean {
+        if (this.generation != generation || configuration == next) return false
+        configuration = next
+        return true
+    }
+
     fun clear() {
         generation = null
         configuration = null

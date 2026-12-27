@@ -126,7 +126,19 @@ fun main() {
     check(!configurationOwner.onConfigurationChanged())
     configurationOwner.begin(1uL, initialConfiguration)
     check(configurationOwner.onConfigurationChanged())
+    val portrait = checkNotNull(standardSourceCaptureConfiguration(1440, 2560))
+    check(portrait == StandardSourceVideoConfiguration(1080, 1920, 30))
+    check(standardSourceCaptureConfiguration(0, 2560) == null)
+    check(standardSourceCaptureConfiguration(1921, 1081)?.let {
+        it.width <= 1920 && it.height % 2 == 0 && it.width % 2 == 0 } == true)
+    check(!configurationOwner.observe(2uL, portrait)) { "stale callback resized current session" }
+    check(configurationOwner.observe(1uL, portrait))
+    check(!configurationOwner.observe(1uL, portrait)) { "duplicate resize scheduled a second encoder" }
+    check(configurationOwner.observe(1uL, initialConfiguration)) {
+        "reverse rotation lost while the previous resize was still in flight"
+    }
     configurationOwner.clear()
+    check(!configurationOwner.observe(1uL, portrait)) { "resize accepted after drain" }
     check(!configurationOwner.onConfigurationChanged())
 
     check(standardSourceEndpointFromInput(" receiver.local ", 7474)?.host == "receiver.local")
@@ -163,7 +175,9 @@ fun main() {
         "cancelled consent result could be spliced into a replacement owner"
     }
     StandardSourceRecoveryDrain.discard(replacement)
-    val discarded = StandardProjectionPermissionHandoff.consumeResult(cancelled.id)
+    val cancelledResultId = checkNotNull(StandardProjectionPermissionHandoff.currentId())
+    check(cancelledResultId == cancelled.id && StandardProjectionPermissionHandoff.current() == null)
+    val discarded = StandardProjectionPermissionHandoff.consumeResult(cancelledResultId)
     check(discarded.first && discarded.second == null)
     awaitReleased(cancelledOwner); awaitReleased(replacement)
     val freshOwner = testOwner(HandoffPlatform())

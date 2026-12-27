@@ -22,7 +22,9 @@ internal class OwnedDecoderFrame(
 internal enum class VideoFrameAdmission { Accepted, Rejected, Backpressured }
 
 /** Host-testable ownership core for VideoDecoder's bounded dependency-aware input queue. */
-internal class VideoFrameOwnershipQueue {
+internal class VideoFrameOwnershipQueue(private val byteLimit: Int = 16 * 1024 * 1024) {
+    init { require(byteLimit > 0) }
+    private var queuedBytes = 0
     private val frames = ArrayDeque<OwnedDecoderFrame>()
     @Volatile private var awaitingKeyframe = false
 
@@ -42,19 +44,22 @@ internal class VideoFrameOwnershipQueue {
             awaitingKeyframe = false
         }
         if (awaitingKeyframe) return VideoFrameAdmission.Rejected
-        if (frames.size >= capacity) {
+        if (frames.size >= capacity || data.size > byteLimit - queuedBytes) {
             releaseAll()
             awaitingKeyframe = true
             return VideoFrameAdmission.Backpressured
         }
         frames.addLast(OwnedDecoderFrame(data, isKeyframe, sourceFrameId, recoveryBinding))
+        queuedBytes += data.size
         return VideoFrameAdmission.Accepted
     }
 
-    fun take(): OwnedDecoderFrame? = if (frames.isEmpty()) null else frames.removeFirst()
+    fun take(): OwnedDecoderFrame? =
+        frames.removeFirstOrNull()?.also { queuedBytes -= it.data.size }
 
     fun releaseAll() {
         while (frames.isNotEmpty()) frames.removeFirst().release()
+        queuedBytes = 0
     }
 }
 

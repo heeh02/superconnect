@@ -165,7 +165,8 @@ view = android_view.read_text(encoding="utf-8")
 for needle in ("StandardInteractionPolicy", "StandardInteractionPolicy.ViewOnly"):
     require(state, needle, "android_standard_view_only_state_missing")
 for needle in (
-    "固定镜像、窗口观看与可靠直连合同",
+    "ReceiverExperienceCopyKeys.viewOnly",
+    "需要系统屏幕共享确认",
     "当前仅支持查看，不会请求或启用远程控制。",
 ):
     require(view, needle, "android_standard_view_only_copy_missing")

@@ -7,7 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Surface
-import kotlin.concurrent.thread
 
 internal data class DecoderFrameFact(
     val generation: Long,
@@ -53,13 +52,13 @@ internal class VideoDecoder(
     @Volatile var onPresented: ((DecoderFrameFact) -> Unit)? = null
     private var lastKeyframeReqMs = 0L   // throttle request_keyframe so a sustained backlog can't fire one per frame
 
-    private var codec: MediaCodec? = null
     private val frames = VideoFrameOwnershipQueue()
     private val lock = Object()
     private val presentationLock = Any()
     private val presentationFacts = LinkedHashMap<Long, DecoderFrameFact>()
     @Volatile private var running = false
-    private var worker: Thread? = null
+    internal val isRunning: Boolean get() = running
+    private var worker: DecoderWorker? = null
     private var heldInput = -1
     private var ptsUs = 0L
 
@@ -75,12 +74,21 @@ internal class VideoDecoder(
             val description = policy.describeAttempt(sdkInt, attempt)
             try {
                 val c = configureCodec(sdkInt, attempt)
-                codec = c
+                val owner = DecoderWorker(
+                    decode = { loop(c) },
+                    release = {
+                        runCatching { c.stop() }
+                        runCatching { c.release() }
+                        synchronized(presentationLock) { presentationFacts.clear() }
+                    },
+                )
+                worker = owner
                 running = true
-                worker = thread(name = "sc-decoder", isDaemon = true) { loop(c) }
+                owner.start()
                 log("decoder started $mime ${width}x$height policy=$description")
                 return
             } catch (error: Exception) {
+                running = false
                 lastError = error
                 log("decoder configure failed policy=$description: $error")
             }
@@ -100,7 +108,7 @@ internal class VideoDecoder(
                 val fact = synchronized(presentationLock) {
                     presentationFacts.remove(presentationTimeUs)
                 }
-                if (fact != null) onPresented?.invoke(fact)
+                if (running && fact != null) onPresented?.invoke(fact)
             }, Handler(Looper.getMainLooper()))
             c.start()
             return c
@@ -149,8 +157,10 @@ internal class VideoDecoder(
 
     private fun nextFrame(timeoutMs: Long): OwnedDecoderFrame? {
         synchronized(lock) {
-            if (frames.isEmpty) { try { lock.wait(timeoutMs) } catch (_: InterruptedException) {} }
-            return frames.take()
+            if (running && frames.isEmpty) {
+                try { lock.wait(timeoutMs) } catch (_: InterruptedException) {}
+            }
+            return if (running) frames.take() else null
         }
     }
 
@@ -172,7 +182,10 @@ internal class VideoDecoder(
                         val frame = queued.data
                         try {
                             val ib = c.getInputBuffer(heldInput)
-                            if (ib != null) {
+                            if (ib == null) {
+                                fatalReason = "decoder input slot unavailable"
+                                break
+                            } else {
                                 if (ib.capacity() < frame.size) {
                                     // Silently dropping an IDR leaves the sync gate open while MediaCodec never
                                     // received the reference frame. Escalate so MainActivity rebuilds the codec
@@ -199,7 +212,7 @@ internal class VideoDecoder(
                                         synchronized(presentationLock) { presentationFacts.remove(acceptedPtsUs) }
                                         throw error
                                     }
-                                    onDecoderSubmit?.invoke(fact)
+                                    if (running) onDecoderSubmit?.invoke(fact)
                                     ptsUs += 16_666   // ~60 fps spacing; PTS only needs to be monotonic for display
                                     if (++fed <= 2) log("fed input #$fed (${frame.size}B)")
                                 }
@@ -210,9 +223,10 @@ internal class VideoDecoder(
                         heldInput = -1
                     }
                 }
+                if (!running) break
                 var outIdx = c.dequeueOutputBuffer(info, 0)
                 if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) log("output format: ${c.outputFormat}")
-                while (outIdx >= 0) {
+                while (running && outIdx >= 0) {
                     val fact = synchronized(presentationLock) {
                         presentationFacts[info.presentationTimeUs]
                     }
@@ -222,8 +236,10 @@ internal class VideoDecoder(
                     // synchronous render observation so an async onPresented callback cannot report
                     // before the matching onRenderCalled fact reaches Rust.
                     synchronized(presentationLock) {
-                        c.releaseOutputBuffer(outIdx, true)   // render to the Surface
-                        if (fact != null) onRenderCalled?.invoke(fact)
+                        if (running) {
+                            c.releaseOutputBuffer(outIdx, true)   // render to the Surface
+                            if (fact != null) onRenderCalled?.invoke(fact)
+                        }
                     }
                     if (++rendered == 1) log("FIRST FRAME RENDERED ✓")
                     outIdx = c.dequeueOutputBuffer(info, 0)
@@ -244,30 +260,32 @@ internal class VideoDecoder(
                 }
             }
         } finally {
-            synchronized(lock) { releaseQueuedFramesLocked() }
-        }
-        if (fatalReason != null) {
-            running = false
-            onFatalError?.invoke(DecoderFatalFact(progressGeneration, fatalReason))
+            val notify = synchronized(lock) {
+                val live = running
+                running = false
+                releaseQueuedFramesLocked()
+                live
+            }
+            if (notify && fatalReason != null) {
+                onFatalError?.invoke(DecoderFatalFact(progressGeneration, fatalReason))
+            }
         }
     }
 
-    fun stop() {
-        running = false
-        // Join the worker BEFORE releasing the codec. The worker loop calls dequeue/queue/release on the
-        // same MediaCodec instance; stopping/releasing it from another thread while the worker is mid-call is
-        // concurrent single-codec use — it can throw IllegalStateException or abort in native code (SIGABRT),
-        // which the worker's `catch (Exception)` cannot intercept. running=false makes the loop exit within one
-        // iteration (≤5 ms blocked in dequeueInputBuffer); join bounds the wait so teardown never hangs.
-        val w = worker
-        worker = null
-        w?.interrupt()
-        try { w?.join(500) } catch (_: InterruptedException) {}
-        try { codec?.stop() } catch (_: Exception) {}
-        try { codec?.release() } catch (_: Exception) {}
-        codec = null
-        synchronized(lock) { releaseQueuedFramesLocked() }
-        synchronized(presentationLock) { presentationFacts.clear() }
+    fun stop() = stop(if (Looper.myLooper() == Looper.getMainLooper()) 0L else 500L)
+
+    /** Lifecycle replacement must never wait for a worker under the Activity lock. */
+    internal fun retire() = stop(0L)
+
+    private fun stop(waitMs: Long) {
+        synchronized(lock) {
+            running = false
+            releaseQueuedFramesLocked()
+            lock.notifyAll()
+        }
+        if (worker?.stop(waitMs) == false && waitMs > 0) {
+            log("decoder draining on its worker after stop")
+        }
     }
 
     private fun releaseQueuedFramesLocked() {

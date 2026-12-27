@@ -62,6 +62,7 @@ internal class StandardWorkspaceChrome(private val context: Context,
         StandardProjectionPermissionHandoff.current()?.let { pending ->
             permissionRequestId = pending.id
             sourceOwner = null
+            observeSource(pending.recoveryOwner)
             val recovery = pending.recoveryOwner.snapshot()
             state = state.connecting(pending.target).select(StandardWorkspace.Source).copy(
                 connection = recovery.toWorkspaceConnectionState(),
@@ -166,9 +167,14 @@ internal class StandardWorkspaceChrome(private val context: Context,
             return
         }
         sourceOwner = owner
+        observeSource(owner)
+        owner.start()
+    }
+
+    private fun observeSource(owner: StandardSourceConnectionRecoveryOwner) {
         owner.onSnapshot = { snapshot -> ui.post {
             val permissionOwner = StandardProjectionPermissionHandoff.current()?.recoveryOwner
-            if (sourceOwner === owner || permissionOwner === owner) {
+            if (attached && (sourceOwner === owner || permissionOwner === owner)) {
                 val connection = snapshot.toWorkspaceConnectionState()
                 state = state.copy(
                     connection = connection,
@@ -180,15 +186,15 @@ internal class StandardWorkspaceChrome(private val context: Context,
                 )
                 if (snapshot.phase == StandardSourceRecoveryPhase.Terminal &&
                     permissionOwner === owner && permissionRequestId != 0L) {
-                    StandardProjectionPermissionHandoff.cancel(permissionRequestId)
-                    permissionRequestId = 0L
+                    // Android still owes this Activity one untagged consent result. Keep its ID
+                    // until onActivityResult consumes the cancellation, including after rotation.
+                    StandardProjectionPermissionHandoff.cancel(permissionRequestId)?.let(
+                        StandardSourceRecoveryDrain::submit)
                     sourceOwner = null
-                    StandardSourceRecoveryDrain.submit(owner)
                 }
                 render()
             }
         } }
-        owner.start()
     }
 
     private fun disconnectSource(resetControlConsent: Boolean = true) {

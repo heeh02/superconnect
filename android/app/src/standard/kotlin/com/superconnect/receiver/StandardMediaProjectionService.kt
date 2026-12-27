@@ -1,7 +1,6 @@
 package com.superconnect.receiver
 import android.app.*
 import android.content.*
-import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -15,17 +14,20 @@ import java.security.MessageDigest
 /** Standard foreground service. Rust lifecycle generation fences every projection/codec/session callback. */
 internal class StandardMediaProjectionService : Service(), StandardSourceLifecyclePlatformDriver,
     StandardProjectionStopOwner {
-    private val main = Handler(Looper.getMainLooper())
+    // All projection, display and transition callbacks share a serial looper off the UI thread.
+    private val captureThread = HandlerThread("sc-standard-projection").apply { start() }
+    private val capture = Handler(captureThread.looper)
+    private val captureDisplay by lazy { StandardCaptureDisplay(this) }
     private val resourcesOwner = StandardProjectionResourceStack()
     private val drainCompletions = StandardProjectionDrainCompletionOwner()
     private val drainExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "sc-standard-source-projection-drain").apply { isDaemon = true }
     }
     private val encoderCoordinator by lazy { StandardProjectionEncoderCoordinator(
-        main, drainExecutor, ::accepts, { drainStarted || finished }, ::fail,
+        capture, drainExecutor, ::accepts, { drainStarted || finished }, ::fail,
     ) }
-    private var owned: StandardProjectionOwnedRequest? = null
-    private var lifecycle: StandardSourceLifecycleRuntime? = null
+    @Volatile private var owned: StandardProjectionOwnedRequest? = null
+    @Volatile private var lifecycle: StandardSourceLifecycleRuntime? = null
     private var recoveryOwner: StandardSourceConnectionRecoveryOwner? = null
     private var generation: ULong? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -34,7 +36,7 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
     private var pendingCaptureConfiguration: StandardSourceVideoConfiguration? = null
     private val projectionConfiguration = StandardProjectionConfigurationOwner()
     private val terminal = StandardProjectionTerminal()
-    private var finished = false
+    @Volatile private var finished = false
     private var drainStarted = false
     private var lifecycleDrained = false
     private var resourcesDrained = false
@@ -42,6 +44,12 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val handoffId = intent?.getLongExtra(EXTRA_HANDOFF, 0) ?: 0
+        if (intent?.action == StandardProjectionNotification.STOP) {
+            val active = owned
+            if (active == null && !finished) finishWithoutOwner()
+            else if (active?.id == handoffId) requestStop("notification stop")
+            return START_NOT_STICKY
+        }
         if (owned != null || finished) {
             if (handoffId != 0L) StandardProjectionHandoff.failPending(
                 handoffId, "投屏服务正在完成上一会话，请重试",
@@ -49,12 +57,11 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
             return START_NOT_STICKY
         }
         try {
-            startForegroundBeforeProjection()
+            StandardProjectionNotification.start(this, handoffId)
         } catch (error: Throwable) {
             val reason = "前台投屏服务启动失败：${error.message ?: error.javaClass.simpleName}"
             if (handoffId != 0L) StandardProjectionHandoff.failPending(handoffId, reason)
-            finished = true
-            stopSelf()
+            finishWithoutOwner()
             return START_NOT_STICKY
         }
         val accepted = StandardProjectionHandoff.consume(handoffId, this)
@@ -67,22 +74,25 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
         evidenceSourceToken = AndroidDeviceEvidenceRuntime.registerSource(
             ::deviceEvidenceSourceFacts,
         )
+        capture.post { startLifecycle() }
+        return START_NOT_STICKY
+    }
+    private fun startLifecycle() {
         val runtime = try { StandardSourceLifecycleRuntime(this) } catch (error: Throwable) {
             fail("源生命周期初始化失败：${error.message ?: error.javaClass.simpleName}")
-            return START_NOT_STICKY
+            return
         }
         lifecycle = runtime
         runCatching { runtime.start() }.onFailure {
             fail("源生命周期启动失败：${it.message ?: it.javaClass.simpleName}")
         }
-        return START_NOT_STICKY
     }
     override fun startDrivers(generation: ULong) {
-        check(Looper.myLooper() == Looper.getMainLooper())
+        check(Looper.myLooper() == capture.looper)
         check(this.generation == null && generation != 0uL)
         this.generation = generation
         val request = checkNotNull(owned).request
-        main.post {
+        capture.post {
             if (!accepts(generation)) return@post
             runCatching { startProjection(request, generation) }.onFailure { error ->
                 fail("投屏启动失败：${error.message ?: error.javaClass.simpleName}")
@@ -101,20 +111,16 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
                 if (accepts(generation)) requestStop("system projection revoked")
             }
             override fun onCapturedContentResize(width: Int, height: Int) {
-                if (!accepts(generation)) return
-                val next = sourceConfiguration(width, height) ?: return
-                if (next == captureConfiguration && pendingCaptureConfiguration == null) return
-                pendingCaptureConfiguration = next
-                Log.i(TAG, "captured content resized ${next.width}x${next.height}; replacing encoder")
-                recovery.reconfigureMedia(next)
+                captureResized(generation, width, height)
             }
         }
-        projection.registerCallback(callback, main)
+        projection.registerCallback(callback, capture)
         check(resourcesOwner.own { projection.unregisterCallback(callback) })
-        val configuration = sourceConfiguration()
-        // Ordinary launcher/IME configuration changes keep this projection alive. Android 14+
-        // reports actual captured-content geometry separately; that callback replaces only the
-        // encoder/video_config inside this authenticated session.
+        captureDisplay.observeLegacy(capture, resourcesOwner) { width, height ->
+            captureResized(generation, width, height)
+        }
+        val bounds = captureDisplay.size()
+        val configuration = checkNotNull(sourceConfiguration(bounds.x, bounds.y))
         projectionConfiguration.begin(generation, configuration)
         captureConfiguration = configuration
         check(resourcesOwner.own {
@@ -122,7 +128,7 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
                 "encoder generations did not drain"
             }
         })
-        recovery.onSnapshot = { snapshot -> main.post {
+        recovery.onSnapshot = { snapshot -> capture.post {
             if (!accepts(generation)) return@post
             when (snapshot.phase) {
                 StandardSourceRecoveryPhase.Recovering -> owned?.let {
@@ -150,12 +156,12 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
             prepareEncoder = { gate, complete ->
                 val requestedAtNanos = System.nanoTime()
                 StandardProjectionDiagnostics.prepare(gate.token, requestedAtNanos, "queued", null)
-                main.post { encoderCoordinator.prepare(StandardProjectionEncoderPrepareRequest(
+                capture.post { encoderCoordinator.prepare(StandardProjectionEncoderPrepareRequest(
                     gate, recovery, generation, mediaAttachment.configuration,
                     StandardProjectionEncoderCompletion(complete), requestedAtNanos,
                 )) }
             },
-            activateEncoder = { gate, complete -> main.post {
+            activateEncoder = { gate, complete -> capture.post {
                 val result = StandardProjectionEncoderCompletion { success ->
                     complete(success)
                     if (success) queuePendingCaptureResize(recovery)
@@ -166,14 +172,14 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
                     )
                 }
             } },
-            requestKeyframe = { gate -> main.post {
+            requestKeyframe = { gate -> capture.post {
                 encoderCoordinator.requestKeyframe(gate, generation)
             } },
-            cancelEncoder = { gate -> main.post { encoderCoordinator.cancel(gate) } },
+            cancelEncoder = { gate -> capture.post { encoderCoordinator.cancel(gate) } },
             reconfigureEncoder = { gate, next, complete ->
                 val requestedAtNanos = System.nanoTime()
                 StandardProjectionDiagnostics.prepare(gate.token, requestedAtNanos, "queued", null)
-                main.post {
+                capture.post {
                     if (!accepts(generation) || !gate.isCurrent()) {
                         complete(false)
                         return@post
@@ -199,7 +205,7 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
                     ))
                 }
             },
-            fatal = { reason -> main.post {
+            fatal = { reason -> capture.post {
                 if (accepts(generation)) fail(reason)
             } },
         )
@@ -222,7 +228,7 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 surface,
                 null,
-                main,
+                capture,
             )) { "VirtualDisplay creation failed" }
             check(resourcesOwner.own { created.release() })
             virtualDisplay = created
@@ -243,7 +249,7 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
         }
     }
     override fun stopped(generation: ULong?) {
-        main.post {
+        capture.post {
             if (generation == null || generation == this.generation) {
                 lifecycleDrained = true
                 tryFinishStopped()
@@ -251,8 +257,8 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
         }
     }
     override fun requestStop(reason: String) {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            main.post { requestStop(reason) }
+        if (Looper.myLooper() != capture.looper) {
+            capture.post { requestStop(reason) }
             return
         }
         if (finished) return
@@ -274,7 +280,7 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
         val freeFailure = runCatching { runtime.close() }.exceptionOrNull()
         if (freeFailure != null) {
             terminal.fail("source lifecycle free status failed")
-            main.postDelayed(::finishStopped, RESOURCE_RETRY_MS)
+            capture.postDelayed(::finishStopped, RESOURCE_RETRY_MS)
             return
         }
         lifecycle = null
@@ -289,16 +295,17 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
                 terminal.take(),
             )
         }
+        finished = true
         owned = null
         recoveryOwner?.let(StandardSourceRecoveryDrain::releaseLease)
         recoveryOwner = null
-        finished = true
         generation = null
         captureConfiguration = null
         pendingCaptureConfiguration = null
         projectionConfiguration.clear()
         removeForeground()
         drainExecutor.shutdown()
+        captureThread.quitSafely()
         stopSelf()
     }
     private fun drainWithoutRuntime() {
@@ -321,11 +328,11 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
         drainExecutor.execute {
             val drained = resourcesOwner.closeAndReport()
             if (drained) {
-                main.post {
+                capture.post {
                     encoderCoordinator.clearAfterDrain(); virtualDisplay = null
                     resourcesDrained = true; drainCompletions.drained()
                 }
-            } else main.postDelayed({ drainProjectionResources() },
+            } else capture.postDelayed({ drainProjectionResources() },
                 RESOURCE_RETRY_MS)
         }
     }
@@ -333,7 +340,7 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
         if (finished) return
         val runtime = lifecycle
         if (runtime == null) {
-            main.postDelayed(::finishAfterDrainFailure, RESOURCE_RETRY_MS)
+            capture.postDelayed(::finishAfterDrainFailure, RESOURCE_RETRY_MS)
             return
         }
         when (runCatching { runtime.snapshot().phase }.getOrNull()) {
@@ -343,13 +350,13 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
             }
             StandardSourceLifecyclePhase.Running, StandardSourceLifecyclePhase.Idle -> {
                 runCatching { runtime.requestStop() }
-                main.postDelayed(::finishAfterDrainFailure, RESOURCE_RETRY_MS)
+                capture.postDelayed(::finishAfterDrainFailure, RESOURCE_RETRY_MS)
             }
             StandardSourceLifecyclePhase.Stopping -> {
                 generation?.let { runCatching { runtime.driversDrained(it) } }
-                main.postDelayed(::finishAfterDrainFailure, RESOURCE_RETRY_MS)
+                capture.postDelayed(::finishAfterDrainFailure, RESOURCE_RETRY_MS)
             }
-            null -> main.postDelayed(::finishAfterDrainFailure, RESOURCE_RETRY_MS)
+            null -> capture.postDelayed(::finishAfterDrainFailure, RESOURCE_RETRY_MS)
         }
     }
     private fun tryFinishStopped() {
@@ -359,6 +366,8 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
         if (finished) return
         finished = true
         removeForeground()
+        drainExecutor.shutdown()
+        captureThread.quitSafely()
         stopSelf()
     }
     /**
@@ -416,9 +425,13 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
         }
         recovery.reconfigureMedia(pending)
     }
-    private fun sourceConfiguration(): StandardSourceVideoConfiguration {
-        val metrics = resources.displayMetrics
-        return checkNotNull(sourceConfiguration(metrics.widthPixels, metrics.heightPixels))
+    private fun captureResized(generation: ULong, width: Int, height: Int) {
+        if (!accepts(generation)) return
+        val next = sourceConfiguration(width, height) ?: return
+        if (!projectionConfiguration.observe(generation, next)) return
+        pendingCaptureConfiguration = next
+        Log.i(TAG, "captured content resized ${next.width}x${next.height}; replacing encoder")
+        recoveryOwner?.reconfigureMedia(next)
     }
     private fun sourceConfiguration(rawWidth: Int, rawHeight: Int): StandardSourceVideoConfiguration? {
         return standardSourceCaptureConfiguration(rawWidth, rawHeight, MAX_LONG_EDGE, FRAME_RATE)
@@ -428,33 +441,12 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
     }.getOrDefault(false)
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (projectionConfiguration.onConfigurationChanged()) {
-            // Do not stop the FGS here. MediaProjection.Callback owns actual captured-content
-            // resize and queues same-session video_config/encoder replacement when supported.
-            Log.i(TAG, "configuration changed; retaining projection until captured-content resize")
-            return
+        if (Build.VERSION.SDK_INT < 34) capture.post {
+            val current = generation ?: return@post
+            if (!projectionConfiguration.onConfigurationChanged()) return@post
+            val size = captureDisplay.size()
+            captureResized(current, size.x, size.y)
         }
-    }
-    private fun startForegroundBeforeProjection() {
-        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(
-            CHANNEL_ID, "Superconnect 投屏", NotificationManager.IMPORTANCE_LOW,
-        ))
-        val pending = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
-            else @Suppress("DEPRECATION") Notification.Builder(this)
-        notification.setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle("Superconnect 正在投屏")
-            .setContentText("仅观看 · H.264 可靠直连")
-            .setOngoing(true)
-            .setContentIntent(pending)
-        if (Build.VERSION.SDK_INT >= 29) startForeground(
-            NOTIFICATION_ID, notification.build(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
-        ) else startForeground(NOTIFICATION_ID, notification.build())
     }
     private fun removeForeground() {
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
@@ -463,14 +455,13 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
     override fun onDestroy() {
         AndroidDeviceEvidenceRuntime.unregisterSource(evidenceSourceToken)
         evidenceSourceToken = 0
-        if (!finished) requestStop("service destroyed")
+        if (!finished && owned == null) finishWithoutOwner()
+        else if (!finished) requestStop("service destroyed")
         super.onDestroy()
     }
     companion object {
         private const val ACTION_START = "com.superconnect.receiver.standard.PROJECTION_START"
-        private const val EXTRA_HANDOFF = "handoff"
-        private const val CHANNEL_ID = "superconnect_standard_projection"
-        private const val NOTIFICATION_ID = 8601
+        private const val EXTRA_HANDOFF = StandardProjectionNotification.HANDOFF
         private const val MAX_LONG_EDGE = 1920
         private const val FRAME_RATE = 30
         private const val RESOURCE_RETRY_MS = 25L

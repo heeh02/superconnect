@@ -45,22 +45,31 @@ internal class ReceiverDecoderRecoveryCallbacks(
         requestKeyframe: () -> Unit,
         publishPresented: () -> Unit,
         fatal: (VideoDecoder, String) -> Unit,
+        isInstalled: () -> Boolean = { true },
     ) {
         decoder.onNeedKeyframe = { generation ->
-            progress.recoveryStarted(generation)
-            publishRecovery()
-            requestKeyframe()
+            if (isInstalled() && generation == decoderGeneration()) {
+                progress.recoveryStarted(generation)
+                publishRecovery()
+                requestKeyframe()
+            }
         }
-        decoder.onDecoderSubmit = ::onDecoderSubmit
-        decoder.onDecoderOutput = ::onDecoderOutput
-        decoder.onRenderCalled = { fact -> progress.renderCalled(fact.generation, fact.sourceFrameId) }
+        decoder.onDecoderSubmit = { fact -> if (isInstalled()) onDecoderSubmit(fact) }
+        decoder.onDecoderOutput = { fact -> if (isInstalled()) onDecoderOutput(fact) }
+        decoder.onRenderCalled = { fact ->
+            if (isInstalled()) progress.renderCalled(fact.generation, fact.sourceFrameId)
+        }
         decoder.onPresented = { fact ->
-            progress.presented(fact.generation, fact.sourceFrameId)
-            publishPresented()
+            if (isInstalled()) {
+                progress.presented(fact.generation, fact.sourceFrameId)
+                if (isInstalled() && fact.generation == decoderGeneration()) publishPresented()
+            }
         }
         decoder.onFatalError = { fact ->
-            progress.fatal(fact.generation, ReceiverProgressFatalReason.Decoder)
-            fatal(decoder, fact.reason)
+            if (isInstalled()) {
+                progress.fatal(fact.generation, ReceiverProgressFatalReason.Decoder)
+                if (isInstalled() && fact.generation == decoderGeneration()) fatal(decoder, fact.reason)
+            }
         }
     }
 

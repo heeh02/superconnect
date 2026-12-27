@@ -30,7 +30,7 @@ internal class StandardSourceDashboardView(
     private val headline = label("选择设备开始投屏", SuperconnectTheme.primaryText,
         SuperconnectTheme.titleSize, Typeface.BOLD)
     private val cardGrid = LinearLayout(context)
-    private val screenStatus = bodyText()
+    private val notificationsButton = Button(context)
     private val screenDetail = detailText()
     private val targetStatus = bodyText()
     private val targetDetail = detailText()
@@ -101,6 +101,8 @@ internal class StandardSourceDashboardView(
             Gravity.TOP or Gravity.CENTER_HORIZONTAL,
         ))
 
+        headline.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        if (Build.VERSION.SDK_INT >= 28) headline.isAccessibilityHeading = true
         content.addView(headline)
         notice.apply {
             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -111,7 +113,6 @@ internal class StandardSourceDashboardView(
         cardGrid.orientation = LinearLayout.VERTICAL
         content.addView(cardGrid.withTop(dp(18)))
         cards = listOf(
-            card("01", "屏幕权限", screenStatus, screenDetail),
             targetCard(),
             actionCard(),
         )
@@ -133,11 +134,6 @@ internal class StandardSourceDashboardView(
             !state.connection.canSelectTarget -> "正在准备投屏"
             else -> "选择设备开始投屏"
         }
-        screenStatus.text = when (state.screenSource) {
-            StandardScreenSourceState.PermissionNotRequested -> "屏幕权限尚未请求"
-            StandardScreenSourceState.PermissionDenied -> "屏幕权限未获授权"
-            StandardScreenSourceState.Ready -> "已允许本次共享"
-        }
         screenDetail.text = state.screenDetail
         val selectable = state.connection.canSelectTarget
         val discovered = state.discoveredTargets
@@ -153,6 +149,7 @@ internal class StandardSourceDashboardView(
             StandardSourceConnectionState.Idle,
             StandardSourceConnectionState.Closed -> "连接设备"
             StandardSourceConnectionState.Failed -> "重新连接"
+            StandardSourceConnectionState.Streaming -> "停止共享并断开"
             else -> receiverExperienceCopy(ReceiverExperienceCopyKeys.disconnect)
         }
         connectButton.sourceConnectionButton(state.connection)
@@ -190,10 +187,16 @@ internal class StandardSourceDashboardView(
             state.projectionAction == StandardProjectionAction.Ready -> "正在准备画面"
             state.screenSource == StandardScreenSourceState.PermissionDenied && state.canRequestProjection ->
                 receiverExperienceCopy(ReceiverExperienceCopyKeys.againStart)
-            state.canRequestProjection -> "请求系统授权并开始投屏"
+            state.canRequestProjection -> "授权并开始投屏"
             else -> "先连接接收设备"
         }
         projectionButton.sourceProjectionButton(state.canRequestProjection)
+        if (state.canRequestProjection && previous?.canRequestProjection != true) {
+            projectionButton.post {
+                if (projectionButton.isShown) projectionButton.requestRectangleOnScreen(
+                    Rect(0, 0, projectionButton.width, projectionButton.height), true)
+            }
+        }
         projectionButton.contentDescription = projectionButton.text.toString()
         controlSwitch.visibility = if (controlAvailable) View.VISIBLE else View.GONE
         controlDetail.visibility = if (controlAvailable) View.VISIBLE else View.GONE
@@ -220,7 +223,7 @@ internal class StandardSourceDashboardView(
         setPadding(dp(18), dp(17), dp(18), dp(18))
         background = rounded(SuperconnectTheme.surface, SuperconnectTheme.outline,
             SuperconnectTheme.radiusLarge.toFloat())
-        addView(label("02", SuperconnectTheme.accent, SuperconnectTheme.captionSize, Typeface.BOLD))
+        addView(label("01", SuperconnectTheme.accent, SuperconnectTheme.captionSize, Typeface.BOLD))
         addView(label("接收设备", SuperconnectTheme.primaryText,
             SuperconnectTheme.headingSize, Typeface.BOLD).withTop(dp(9)))
         addView(targetStatus.withTop(dp(13)))
@@ -254,6 +257,12 @@ internal class StandardSourceDashboardView(
             portInput.inputType = InputType.TYPE_CLASS_NUMBER
             portInput.isSingleLine = true
             portInput.imeOptions = EditorInfo.IME_ACTION_DONE
+            portInput.setOnEditorActionListener { _, action, _ ->
+                if (action != EditorInfo.IME_ACTION_DONE) false else {
+                    submitEndpoint()
+                    true
+                }
+            }
             portInput.setOnFocusChangeListener { _, focused ->
                 if (focused) scrollFieldIntoView(portInput)
             }
@@ -391,14 +400,18 @@ internal class StandardSourceDashboardView(
         setPadding(dp(18), dp(17), dp(18), dp(18))
         background = rounded(0xFFFFF3DF.toInt(), 0xFFDCA66C.toInt(),
             SuperconnectTheme.radiusLarge.toFloat())
-        addView(label("03", SuperconnectTheme.accent, SuperconnectTheme.captionSize, Typeface.BOLD))
+        addView(label("02", SuperconnectTheme.accent, SuperconnectTheme.captionSize, Typeface.BOLD))
         addView(label("发起投屏", SuperconnectTheme.primaryText,
             SuperconnectTheme.headingSize, Typeface.BOLD).withTop(dp(9)))
         addView(actionStatus.withTop(dp(13)))
+        addView(screenDetail.withTop(dp(6)))
         projectionButton.setOnClickListener { onProjectionRequest?.invoke() }
         projectionButton.primarySourceButton()
         addView(projectionButton.withTop(dp(10)))
         addView(actionDetail.withTop(dp(7)))
+        notificationsButton.text = "允许在通知栏显示停止共享按钮"
+        notificationsButton.secondarySourceButton()
+        addView(notificationsButton.withTop(dp(10)))
     }
 
     private fun applyResponsiveLayout(width: Int, height: Int) {
@@ -437,24 +450,9 @@ internal class StandardSourceDashboardView(
         }
     }
 
-    private fun card(
-        number: String,
-        title: String,
-        status: TextView,
-        detail: TextView,
-    ): View = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        minimumHeight = dp(136)
-        setPadding(dp(18), dp(17), dp(18), dp(18))
-        background = rounded(
-            SuperconnectTheme.surface, SuperconnectTheme.outline,
-            SuperconnectTheme.radiusLarge.toFloat(),
-        )
-        addView(label(number, SuperconnectTheme.accent, SuperconnectTheme.captionSize, Typeface.BOLD))
-        addView(label(title, SuperconnectTheme.primaryText,
-            SuperconnectTheme.headingSize, Typeface.BOLD).withTop(dp(9)))
-        addView(status.withTop(dp(17)))
-        addView(detail.withTop(dp(7)))
+    fun showNotificationOption(visible: Boolean, configure: () -> Unit) {
+        notificationsButton.visibility = if (visible) View.VISIBLE else View.GONE
+        notificationsButton.setOnClickListener { configure() }
     }
 
     private fun bodyText(): TextView = label(

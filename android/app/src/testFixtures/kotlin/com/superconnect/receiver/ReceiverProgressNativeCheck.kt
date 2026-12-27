@@ -49,6 +49,21 @@ fun main() {
 
         progress.endSession()
         check(progress.snapshot() == null)
+        check(progress.currentGeneration() == 0L)
+        val next = progress.beginSession()
+        check(next > secondGeneration)
+        progress.decoderOutput(secondGeneration, 41)
+        progress.presented(secondGeneration, 41)
+        check(progress.snapshot()?.stageCounts?.all { it == 0L } == true)
+        progress.close()
+        // A codec worker releases its native resources independently of Activity destruction.
+        // Completion facts arriving after close must neither enter a freed handle nor reopen it.
+        progress.decoderSubmit(next, 1)
+        progress.decoderOutput(next, 1)
+        progress.renderCalled(next, 1)
+        progress.presented(next, 1)
+        progress.fatal(next, ReceiverProgressFatalReason.Decoder)
+        check(progress.currentGeneration() == 0L && progress.snapshot() == null)
     }
     runRecoveryKeyframeAnchorCheck()
     val config = CanonicalVideoConfig(2560, 1600, 120, lowLatency = true)

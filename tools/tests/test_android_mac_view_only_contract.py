@@ -51,6 +51,15 @@ class AndroidMacViewOnlyContractTests(unittest.TestCase):
     def test_real_a45_standard_and_root_variants(self):
         self.run_checker()
 
+    def test_android_must_explain_view_only_and_capture_consent(self):
+        target = self.root / SOURCES[2]
+        original = target.read_text(encoding="utf-8")
+        for required in ("ReceiverExperienceCopyKeys.viewOnly", "需要系统屏幕共享确认",
+                         "当前仅支持查看，不会请求或启用远程控制。"):
+            with self.subTest(required=required):
+                target.write_text(original.replace(required, ""), encoding="utf-8")
+                self.run_checker("android_standard_view_only_copy_missing")
+
     def test_mirror_capability_required(self):
         self.replace(".projectionExtend, .projectionMirror,", ".projectionExtend,")
         self.run_checker("mac_standard_receiver_projection_authorization_missing")
