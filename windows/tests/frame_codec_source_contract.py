@@ -57,8 +57,10 @@ AUTH_SEALS = {
     # interface with the receiver, including the failure-preserving replacement.
     "win/cng_receiver_authenticator.cpp": "76c2ede970594b5cd28fd32a778c8c7966980fa45e54669ce2c711e139e799ba",
     "win/cng_receiver_authenticator.hpp": "8b70f7ed653b1d016a738155a09def324c44b4af3e02496d4348448dd7dbea80",
-    "win/windows_peer_secret_store.cpp": "51e3a1208a9b137335b258cbecf93ac9a49449c5924582e3292c8e2852e58988",
-    "win/windows_peer_secret_store.hpp": "b45b29e98fff448eb471a6091ed4c991688e6e48a1871171697bb371a7f7be73",
+    # Reviewed trust reset adds a KnownFolder anchor and nonrecursive record removal after
+    # native owners drain. Existing DPAPI load/store and proof ownership are unchanged.
+    "win/windows_peer_secret_store.cpp": "30e014a965fdceb12b209d69b71fa67385f40288021578c0643c831c1ae503b8",
+    "win/windows_peer_secret_store.hpp": "5ea21f8d7b5c7b2364e5ff272619c3dff5aaa27dba93b038f46f92f960d62468",
 }
 PUSH_ORDER = (
     ("ScStatus status = sc_frame_decoder_push_v1(decoder, bytes.data(), bytes.size());", 0),

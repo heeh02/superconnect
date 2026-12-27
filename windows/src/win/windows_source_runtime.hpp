@@ -184,6 +184,7 @@ public:
     [[nodiscard]] WindowsSourceRuntimeSnapshot snapshot() const noexcept;
 
 private:
+    enum class StopIntent : std::uint8_t { none, user, shutdown };
     enum class StopMode : std::uint8_t { user, recover, terminal };
     enum class EventType : std::uint8_t {
         share,
@@ -238,6 +239,10 @@ private:
     };
 
     [[nodiscard]] bool post(Event event);
+    [[nodiscard]] bool request_stop(StopIntent intent) noexcept;
+    [[nodiscard]] bool stop_requested() const noexcept {
+        return stopIntent_.load() != StopIntent::none;
+    }
     void worker_loop(std::stop_token token);
     void dispatch(Event event);
     void handle_share(const WindowsSourceShareIntent& intent, bool receiverStopped);
@@ -309,7 +314,7 @@ private:
     std::uint64_t nextWriteOperation_ = 1;
     StopMode stopMode_ = StopMode::user;
     bool stopInFlight_ = false;
-    std::atomic<bool> shutdownRequested_{false};
+    std::atomic<StopIntent> stopIntent_{StopIntent::none};
     std::atomic<bool> overflowTerminal_{false};
     static constexpr std::size_t kMaximumQueuedEvents = 128;
     bool transportStarted_ = false;

@@ -106,6 +106,7 @@ Android APK compatibility layers are not native HarmonyOS acceptance.
 | WIN-08 | P1 | Application has no visible local trust revocation action | PR #17 adds Settings → Clear pairing and quit, complete teardown before record removal, No-default confirmation and partial-failure reporting. Disposable real DPAPI store tests and 17 native dialog cases pass. |
 | WIN-09 | P2 | Listener-only retry is mistaken for an interrupted peer session | PR #14 requires a nonzero peer generation; native baseline/candidate test confirms correct copy, disabled Stop and no role dialog. |
 | WIN-10 | P2 | Windows Source has no nearby receiver chooser | Candidate `e390663` adds bounded cancellable native DNS-SD browsing and a modeless chooser that only fills the address. Real popup keyboard/selection and controlled callbacks passed. A temporary self-registration did not resolve its address; cross-device discovery is still unaccepted. Windows Receiver advertisement is not added. |
+| WIN-11 | P1 | A Stop queued behind blocked startup or media work can allow further capture/encode/video effects before cancellation is processed | Three native controlled-effects baseline repetitions reproduced all four cases. Candidate `7be6fa6` closes admission at Stop, prioritizes owner drain and covers queued Share, capacity and Shutdown. Final fixed-candidate native regression is pending. No real desktop or network output was used in this reproduction. |
 | AND-01 | P1 | MediaCodec release can race a vendor call after a timed join; decoder queue bounded only by frame count | Worker owns final release; byte budget and actual completion facts; blocked-vendor fixture |
 | AND-02 | P1 | Configuration/teardown can block the UI and late work can affect replacement session | Cancellable decoder installation and session/config ownership tickets; independent follow-up review and lane tests |
 | AND-03 | P1 | Rotation and cancelled consent/old notification actions can target the wrong source lifecycle | Display observation, consent tombstone and per-session Stop identity; native app acceptance remains separate |
@@ -118,6 +119,7 @@ Android APK compatibility layers are not native HarmonyOS acceptance.
 | TOOL-01 | P2 | Capability package/module invocation fails; the direct script invocation already worked | PR #3 fixes import and tests actual `python3 -m tools.check_cross_platform_capabilities` |
 | TOOL-02 | P2 | Clang 14/15 omit literal visibility in AST JSON; POSIX-style word-boundary patterns miss standalone platform names in pinned ripgrep, and scanner failures could falsely report success | Compatible exact-source visibility extraction; proper boundaries and failure propagation; unchanged ABI manifests |
 | TOOL-03 | P2 | CMake's default ASCII string extraction splits Chinese source and falsely reports 529 lines for a 470-line UI module | PR #17 explicitly reads UTF-8; native mixed-Chinese/blank-line 500/501 boundaries and both presentation gates pass. The size limit stays 500. |
+| TOOL-04 | P2 | The portable production source contract still pins the pre-reset peer-store sources | Independently re-reviewed the KnownFolder/nonrecursive reset addition and regenerated only its two source seals; all other 13 remain unchanged. The exact frame/input/video source-contract command passes. The gate is registered in the non-Windows CTest graph. |
 | DOC-01 | P2 | Harmony README SDK minimum disagrees with active build profile | Corrected API 23/24 requirements |
 | DIST-01 | P1 release gate | Current workstation debug signer differs from preview.3 Android signer | Opt-in Standard Preview uses a separate application ID and data directory. This permits side-by-side development installation; it does not restore Standard's upgrade signing chain. Matching release signing remains external. |
 
@@ -303,6 +305,33 @@ The trust-reset harness exercised seventeen dialogs: sixteen negative/stale outc
 no store operation; current Yes invoked one fake store reset only after complete teardown. The
 real DPAPI/file-deletion regressions ran separately in fresh GUID directories. This separation
 tests both functionality and ordering without clearing the user's actual pairings.
+
+## Final candidate review follow-up
+
+The first combined candidate `4b53ad5`, tree `1f6d156`, passed independent source-boundary
+review. Core, transport, Linux, protocol and unchanged platform source trees matched their
+reviewed ancestors. A subsequent Windows Stop review found a reachable admission window.
+The native baseline probe (`20261228-074553-sc-win-stopb2-dc1bac`, executable SHA-256
+`270df0f71d2532fe18b58870a4db1f16c69d2a21347981450e1ff9c08d100f9d`) repeated three times:
+blocked encoder startup followed by Stop/Shutdown still produced one capture/Ready effect;
+queued raw frame 8 crossed Stop into an encoder submission; queued encoded output crossed
+Stop into one fake video/write. Each native probe exited 1 as expected. The wrapper exited 0
+only because it verified those baseline failures. The fixture never opens a real network or
+capture target.
+
+Reviewed `7be6fa6` uses a dedicated Stop/Shutdown intent, prevents new admission immediately,
+retires queued work, and lets the original worker drain already-owned native effects. Successful
+driver startup is recorded before the cancellation check. Native calls already in progress are
+not forcibly interrupted. Eight controlled scenarios include queued shares, full queues, idle
+restart and Shutdown during Stop; fixed-candidate execution is still required.
+
+Android appearance follow-up `71c18ba` selects the existing shared light/dark palette before
+Activity creation. Text over accent uses a matching foreground, and hardcoded light cards are
+removed. The other four generated platform outputs remain byte-identical; video backdrop and
+protocol are unchanged. Actual generated-color checks found a minimum 4.902:1 light and 6.722:1
+dark text contrast, and accent-button contrast 5.258:1 / 8.916:1. Native build and visible GUI
+checks remain separate. Normal `uiMode` Activity recreation samples the new colors; the existing
+receiver teardown means this is not a promise of uninterrupted receiving while switching theme.
 
 ## Measurement rules and current infrastructure
 

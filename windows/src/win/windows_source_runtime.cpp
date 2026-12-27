@@ -35,38 +35,37 @@ bool WindowsSourceRuntime::share(
     bool receiverStopped
 ) {
     if (!receiverStopped || !valid_intent(intent)) return false;
-    {
-        std::scoped_lock lock(snapshotMutex_);
-        if (snapshot_.sourceStartQueued || snapshot_.state != WindowsSourceRuntimeState::idle) {
-            return false;
-        }
-        snapshot_.sourceStartQueued = true;
-    }
     Event event;
     event.type = EventType::share;
     event.intent = intent;
     event.receiverStopped = true;
-    if (post(std::move(event))) return true;
-    {
-        std::scoped_lock lock(snapshotMutex_);
-        snapshot_.sourceStartQueued = false;
-    }
-    return false;
-}
-
-bool WindowsSourceRuntime::stop() {
-    Event event;
-    event.type = EventType::stop;
     return post(std::move(event));
 }
 
+bool WindowsSourceRuntime::stop() {
+    return request_stop(StopIntent::user);
+}
+
 void WindowsSourceRuntime::shutdown() noexcept {
-    if (shutdownRequested_.exchange(true)) return;
+    static_cast<void>(request_stop(StopIntent::shutdown));
+}
+
+bool WindowsSourceRuntime::request_stop(StopIntent intent) noexcept {
     {
+        // Stop has its own slot. It cannot overflow or wait behind a media
+        // timer, and its admission is serialized with Share and frame posts.
         std::scoped_lock lock(queueMutex_);
-        queue_.push_back(Event{.type = EventType::shutdown});
+        if (stopIntent_.load() == StopIntent::shutdown) return false;
+        if (intent == StopIntent::user && !stop_requested()) {
+            std::scoped_lock snapshotLock(snapshotMutex_);
+            if (snapshot_.state == WindowsSourceRuntimeState::idle && !snapshot_.sourceStartQueued) {
+                return true;
+            }
+        }
+        stopIntent_.store(intent);
     }
     queueReady_.notify_one();
+    return true;
 }
 
 WindowsSourceRuntimeSnapshot WindowsSourceRuntime::snapshot() const noexcept {
@@ -75,15 +74,21 @@ WindowsSourceRuntimeSnapshot WindowsSourceRuntime::snapshot() const noexcept {
 }
 
 bool WindowsSourceRuntime::post(Event event) {
-    if (shutdownRequested_.load() && event.type != EventType::shutdown) return false;
     {
         std::scoped_lock lock(queueMutex_);
-        if (shutdownRequested_.load() && event.type != EventType::shutdown) return false;
+        if (stop_requested()) return false;
+        if (event.type == EventType::share) {
+            std::scoped_lock snapshotLock(snapshotMutex_);
+            if (queue_.size() >= kMaximumQueuedEvents || snapshot_.sourceStartQueued
+                || snapshot_.state != WindowsSourceRuntimeState::idle) {
+                return false;
+            }
+            snapshot_.sourceStartQueued = true;
+        }
         if (event.type == EventType::captureFrame) {
             for (auto& queued : queue_) {
-                if (queued.type == EventType::captureFrame) {
+                if (queued.type == EventType::captureFrame && queued.generation == event.generation) {
                     queued.capture = std::move(event.capture);
-                    queued.generation = event.generation;
                     queueReady_.notify_one();
                     return true;
                 }
@@ -123,9 +128,18 @@ void WindowsSourceRuntime::worker_loop(std::stop_token token) {
     for (;;) {
         Event event;
         bool haveEvent = false;
+        std::optional<std::deque<Event>> retired;
         {
             std::unique_lock lock(queueMutex_);
             for (;;) {
+                const auto stop = stopIntent_.load();
+                if (stop != StopIntent::none) {
+                    event.type = stop == StopIntent::shutdown ? EventType::shutdown : EventType::stop;
+                    retired.emplace().swap(queue_);
+                    overflowTerminal_.store(false);
+                    haveEvent = true;
+                    break;
+                }
                 if (overflowTerminal_.exchange(false)) {
                     event.type = EventType::queueOverflow;
                     haveEvent = true;
@@ -146,8 +160,6 @@ void WindowsSourceRuntime::worker_loop(std::stop_token token) {
                 // Coalesce the newer raw frame if it was already queued when
                 // the pacer woke. Never postpone a connection deadline for it.
                 if (!queue_.empty() && (!timer || now < timer->deadline
-                    || queue_.front().type == EventType::stop
-                    || queue_.front().type == EventType::shutdown
                     || (timer->kind == RuntimeTimer::Kind::media
                         && queue_.front().type == EventType::captureFrame
                         && queue_.front().generation == activeGeneration_))) {
@@ -165,22 +177,30 @@ void WindowsSourceRuntime::worker_loop(std::stop_token token) {
                         break;
                     }
                     queueReady_.wait_until(lock, token, timer->deadline, [this] {
-                        return !queue_.empty() || overflowTerminal_.load();
+                        return stop_requested() || !queue_.empty() || overflowTerminal_.load();
                     });
                 } else {
                     queueReady_.wait(lock, token, [this] {
-                        return !queue_.empty() || overflowTerminal_.load();
+                        return stop_requested() || !queue_.empty() || overflowTerminal_.load();
                     });
                 }
-                if (token.stop_requested() && queue_.empty() && !overflowTerminal_.load()) break;
+                if (token.stop_requested() && !stop_requested()
+                    && queue_.empty() && !overflowTerminal_.load()) break;
             }
         }
+        // Release any queued texture references on the owner outside queueMutex_.
+        retired.reset();
         if (!haveEvent) break;
         if (event.type == EventType::shutdown) {
-            begin_stop(StopMode::user);
+            // A user drain can already have reached Idle. Still retire any
+            // Share accepted from its idle callback before Shutdown arrived.
+            const auto current = snapshot();
+            if (current.state != WindowsSourceRuntimeState::idle || current.sourceStartQueued) {
+                begin_stop(StopMode::user);
+            }
             break;
         }
-        dispatch(std::move(event));
+        if (event.type == EventType::stop || !stop_requested()) dispatch(std::move(event));
     }
     if (!stopInFlight_ && (activeGeneration_ != 0 || session_ || transportStarted_)) {
         begin_stop(StopMode::user);

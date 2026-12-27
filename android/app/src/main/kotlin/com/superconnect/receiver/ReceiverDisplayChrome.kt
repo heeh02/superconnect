@@ -1,6 +1,8 @@
 package com.superconnect.receiver
 
+import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.TextUtils
@@ -13,6 +15,15 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+
+// uiMode is handled by normal Activity recreation. Sample it before inflating any controls.
+internal fun Activity.applySystemAppearance() {
+    val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    SuperconnectTheme.selectNightMode(night)
+    setTheme(if (night) android.R.style.Theme_Material_NoActionBar
+        else android.R.style.Theme_Material_Light_NoActionBar)
+}
 
 /** Passive small-screen preview chrome. It never captures or forwards receiver input. */
 internal class ReceiverPreviewChrome(
@@ -61,7 +72,7 @@ internal class ReceiverPreviewChrome(
             text = label
             isAllCaps = false
             textSize = SuperconnectTheme.smallSize
-            setTextColor(if (emphasized) Color.WHITE else 0xFFE9DFD7.toInt())
+            setTextColor(if (emphasized) SuperconnectTheme.onAccent else 0xFFE9DFD7.toInt())
             background = rounded(if (emphasized) SuperconnectTheme.accent else 0xCC514A45.toInt())
             setPadding(px(14), px(7), px(14), px(7))
             minWidth = px(64)
@@ -151,7 +162,7 @@ internal class ReceiverIdleSettingsButton(
         contentDescription = "打开无线连接和接收设置"
         isAllCaps = false
         textSize = SuperconnectTheme.bodySize
-        setTextColor(Color.WHITE)
+        setTextColor(SuperconnectTheme.onAccent)
         setPadding(px(18), px(10), px(18), px(10))
         background = GradientDrawable().apply {
             setColor(SuperconnectTheme.accent)

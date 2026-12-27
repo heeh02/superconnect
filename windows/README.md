@@ -165,7 +165,7 @@ Build the source and receiver product graph with MSVC/Windows SDK on a Windows h
 frozen candidate. Native tests cover synthetic D3D texture ownership, H.264 encode/decode and injected runtime
 completion ordering. They do not prove interactive monitor capture, real peer display, a trusted
 installer or latency. Exact-SHA build receipts remain in private evidence. GitHub-hosted execution
-is disabled.
+is not used in this work.
 
 The unsigned x64 development ZIP contains the Standard executable and requires the Microsoft
 Visual C++ x64 runtime. It does not include an installer or the internal test programs. Its
@@ -214,8 +214,9 @@ updated monitor and Share again. Live encoder reconfiguration is not implemented
 
 Every CMake configuration resolves Cargo, rustc and rustdoc from the exact version in
 `../rust-toolchain.toml` and requires `../release/TOOLCHAINS.lock.json`; a global moving Rust
-installation is not accepted. GitHub Actions is disabled; the inert workflow is historical command
-reference only. A formal receipt from an owned Windows host records the source SHA, compiler,
+installation is not accepted. Automatic GitHub Actions triggers are disabled; the optional manual
+recipe is unused and the inert workflow remains historical command reference. A formal receipt
+from an owned Windows host records the source SHA, compiler,
 linker and SDK identities. Portable tests on another OS cannot replace that execution.
 
 ```sh

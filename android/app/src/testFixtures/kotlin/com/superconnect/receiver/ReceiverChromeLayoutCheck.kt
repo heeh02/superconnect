@@ -1,6 +1,39 @@
 package com.superconnect.receiver
 
+import kotlin.math.pow
+
+private fun luminance(color: Int): Double {
+    check(color ushr 24 == 255)
+    fun linear(shift: Int): Double {
+        val value = ((color ushr shift) and 255) / 255.0
+        return if (value <= 0.04045) value / 12.92 else ((value + 0.055) / 1.055).pow(2.4)
+    }
+    return 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+}
+
+private fun contrast(first: Int, second: Int): Double {
+    val a = luminance(first)
+    val b = luminance(second)
+    return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+}
+
+private fun checkSystemColors() = with(SuperconnectTheme) {
+    val day = canvas
+    val backdrop = videoBackdrop
+    for (night in listOf(false, true, false)) {
+        selectNightMode(night)
+        check(if (night) luminance(canvas) < 0.1 else canvas == day && luminance(canvas) > 0.8)
+        check(videoBackdrop == backdrop)
+        val button = contrast(onAccent, accent)
+        val copy = listOf(primaryText, secondaryText, supportText, tertiaryText, accent)
+            .minOf { minOf(contrast(it, canvas), contrast(it, surface)) }
+        check(button >= 4.5 && copy >= 4.5)
+        println("Android palette night=$night onAccent=$button minimumText=$copy")
+    }
+}
+
 fun main() {
+    checkSystemColors()
     check(SuperconnectTheme.radius == 16)
     check(SuperconnectTheme.radiusLarge == 22)
     check(SuperconnectTheme.gap == 12)

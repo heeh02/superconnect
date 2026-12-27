@@ -172,7 +172,7 @@ internal class StandardWorkspaceChromeUi(
     }
 
     private fun styleButton(button: TextView, selected: Boolean) {
-        button.setTextColor(if (selected) 0xFFFFFFFF.toInt() else SuperconnectTheme.secondaryText)
+        button.setTextColor(if (selected) SuperconnectTheme.onAccent else SuperconnectTheme.secondaryText)
         button.background = if (selected) pill(SuperconnectTheme.accent,
             SuperconnectTheme.accent, 20f) else pill(0, 0, 20f)
     }

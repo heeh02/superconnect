@@ -67,6 +67,7 @@ class FloatingBall(
     override fun onDraw(canvas: Canvas) {
         val r = sizePx / 2f
         fill.color = if (active) SuperconnectTheme.accent else SuperconnectTheme.floatingIdle
+        glyph.color = if (active) SuperconnectTheme.onAccent else Color.WHITE
         canvas.drawCircle(r, r, r, fill)
         val fm = glyph.fontMetrics
         canvas.drawText(if (active) "✎" else "↖", r, r - (fm.ascent + fm.descent) / 2f, glyph)

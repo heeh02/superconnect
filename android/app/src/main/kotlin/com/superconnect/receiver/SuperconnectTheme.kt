@@ -2,17 +2,21 @@
 package com.superconnect.receiver
 
 internal object SuperconnectTheme {
-    val accent = 0xFFA65332.toInt()
-    val canvas = 0xFFF7F4EF.toInt()
-    val surface = 0xFFFFFCF8.toInt()
-    val outline = 0xFFDDD3C9.toInt()
-    val primaryText = 0xFF28231F.toInt()
-    val secondaryText = 0xFF6D635D.toInt()
-    val supportText = 0xFF625750.toInt()
+    @Volatile private var night = false
+    fun selectNightMode(enabled: Boolean) { night = enabled }
+
+    val accent get() = if (night) 0xFFF0A47A.toInt() else 0xFFA65332.toInt()
+    val onAccent get() = if (night) 0xFF181512.toInt() else 0xFFFFFCF8.toInt()
+    val canvas get() = if (night) 0xFF181512.toInt() else 0xFFF7F4EF.toInt()
+    val surface get() = if (night) 0xFF2A2420.toInt() else 0xFFFFFCF8.toInt()
+    val outline get() = if (night) 0xFF584A42.toInt() else 0xFFDDD3C9.toInt()
+    val primaryText get() = if (night) 0xFFF5EEE8.toInt() else 0xFF28231F.toInt()
+    val secondaryText get() = if (night) 0xFFD5C8BF.toInt() else 0xFF6D635D.toInt()
+    val supportText get() = if (night) 0xFFB8A9A0.toInt() else 0xFF625750.toInt()
     val primaryTextDark = 0xFFF5EEE8.toInt()
     val secondaryTextDark = 0xFFD5C8BF.toInt()
     val supportTextDark = 0xFFB8A9A0.toInt()
-    val tertiaryText = 0xFF938780.toInt()
+    val tertiaryText get() = supportText  // Small captions need readable text contrast.
     val success = 0xFF2F8F5B.toInt()
     val waiting = 0xFFC47A2C.toInt()
     val busy = 0xFFA65332.toInt()
