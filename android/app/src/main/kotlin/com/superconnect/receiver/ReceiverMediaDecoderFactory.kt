@@ -6,11 +6,10 @@ import android.view.Surface
 /** Constructs one native decoder and attaches the shared Receiver completion owner. */
 internal class ReceiverMediaDecoderFactory(
     private val recovery: ReceiverMediaRecoveryLifecycle,
-    private val publishRecovery: () -> Unit,
-    private val requestKeyframe: () -> Unit,
-    private val publishPresented: () -> Unit,
+    private val installation: ReceiverDecoderInstallation,
+    private val isInstalled: (VideoDecoder) -> Boolean,
     private val publishProgress: () -> Unit,
-    private val onFatal: (VideoDecoder, String) -> Unit,
+    private val onFatal: (VideoDecoder, String, ReceiverDecoderEvents) -> Unit,
     private val onCreateFailure: (Long, Throwable) -> Unit,
 ) {
     fun create(
@@ -20,24 +19,30 @@ internal class ReceiverMediaDecoderFactory(
         surface: Surface,
         generation: Long,
         policy: VideoDecoderPolicy,
-    ): VideoDecoder? = try {
+        events: ReceiverDecoderEvents,
+        current: () -> Boolean,
+        install: (VideoDecoder) -> Unit,
+    ): DecoderStart {
         val decoder = VideoDecoder(mime, width, height, surface, generation, policy) {
             Log.i("SCRecv", "[dec] $it")
         }
         recovery.attach(
             decoder,
-            publishRecovery,
-            requestKeyframe,
-            publishPresented,
+            events::backlog,
+            events::requestKeyframe,
+            events::presented,
             fatal = { source, reason ->
                 publishProgress()
-                onFatal(source, reason)
+                onFatal(source, reason, events)
             },
+            isInstalled = { isInstalled(decoder) },
         )
-        decoder.start()
-        decoder
-    } catch (error: Exception) {
-        onCreateFailure(generation, error)
-        null
+        return installation.configure(
+            current = current,
+            start = decoder::start,
+            discard = decoder::retire,
+            failed = { onCreateFailure(generation, it) },
+            install = { install(decoder); decoder.isRunning },
+        )
     }
 }

@@ -61,9 +61,10 @@ internal class ReceiverMediaRecoveryLifecycle(
         requestKeyframe: () -> Unit,
         publishPresented: () -> Unit,
         fatal: (VideoDecoder, String) -> Unit,
+        isInstalled: () -> Boolean = { true },
     ) {
         checkNotNull(callbacks).attach(
-            decoder, publishRecovery, requestKeyframe, publishPresented, fatal,
+            decoder, publishRecovery, requestKeyframe, publishPresented, fatal, isInstalled,
         )
     }
 

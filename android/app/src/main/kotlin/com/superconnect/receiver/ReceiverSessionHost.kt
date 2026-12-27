@@ -192,6 +192,22 @@ class ReceiverSessionHost(
         return selected.first.trySendReceiverProgress(sealed)
     }
 
+    /** Called by onAuthorized while this exact Session is ready. No Activity lock is held. */
+    internal fun decoderEvents(
+        generation: Long,
+        dispatch: (() -> Unit) -> Unit,
+        publish: (ReceiverPresentationFact) -> Unit,
+    ): ReceiverDecoderEvents? = synchronized(lock) {
+        val peer = activePeer ?: return@synchronized null
+        val session = sessions[peer.id] ?: return@synchronized null
+        if (disposed || generation <= 0L || session.generation != generation) return@synchronized null
+        ReceiverDecoderEvents(
+            peer.id.toLong(), generation, { activePeer === peer }, dispatch,
+            { expected -> if (activePeer === peer && session.generation == expected) session.requestKeyframe() },
+            publish,
+        )
+    }
+
     fun requestKeyframeFromActive() {
         val session = synchronized(lock) {
             activePeer?.id?.let { sessions[it] }

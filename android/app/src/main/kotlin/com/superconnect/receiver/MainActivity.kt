@@ -7,6 +7,7 @@ import android.view.ViewGroup.LayoutParams.*
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
+import kotlin.concurrent.withLock
 private const val TAG = "SCRecv"
 private const val MAX_DECODER_RECOVERY_ATTEMPTS = 2
 class MainActivity : Activity(), SurfaceHolder.Callback {
@@ -18,9 +19,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     internal val windowController = ReceiverWindowController(this)
     internal lateinit var statusView: TextView
     private lateinit var surfaceView: SurfaceView
-    private val lifecycleLock = Any()
+    private val decoderInstallation = ReceiverDecoderInstallation()
+    private val lifecycleLock = decoderInstallation.lock
     private var surface: Surface? = null
-    private var decoder: VideoDecoder? = null
+    @Volatile private var decoder: VideoDecoder? = null
     private val receiverProgress = ReceiverProgressRuntime()
     private val receiverRecovery = ReceiverMediaRecoveryLifecycle(
         receiverProgress,
@@ -34,28 +36,30 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private val receiverProgressFeedback = ReceiverProgressFeedbackController(receiverProgress,
         { generation, json -> sessionHost?.trySendReceiverProgress(generation, json) == true },
         { videoSync.isAwaitingKeyframe || decoder?.isStalled == true })
+    private var decoderEvents: ReceiverDecoderEvents? = null
     private val receiverSession = ReceiverAuthorizedSessionLifecycle(
         ReceiverSessionGenerationGate(), receiverProgressFeedback, receiverRecovery,
-        resetDecoder = { resetDecoder(false) },
+        resetDecoder = {
+            decoderEvents?.close(); decoderEvents = null
+            videoConfig.clear(); productLowLatencyEnabled = false; resetDecoder(false)
+        },
     )
-    private var cfgW = 0; private var cfgH = 0
-    private var cfgMime = "video/avc"
+    private val videoConfig = ReceiverVideoConfiguration<ReceiverDecoderRecoveryCallbacks>()
     private val videoSync = VideoSyncGate()
+    private val decoderDispatch = ReceiverDecoderDispatch()
     private val decoderFailure = ReceiverDecoderFailureController(
         lifecycleLock, MAX_DECODER_RECOVERY_ATTEMPTS,
-        { isFinishing || isDestroyed }, { action -> runOnUiThread(action) }, { decoder === it },
+        { isFinishing || isDestroyed }, decoderDispatch::post, { decoder === it },
         { resetDecoder(it) }, ::maybeCreateDecoder,
-        { receiverPresentation?.publishMediaRecovery(ReceiverPresentationReason.DecoderFatal); sessionHost?.requestKeyframeFromActive() },
-        { receiverPresentation?.publishMediaFailure(ReceiverPresentationReason.DecoderRebuildFailed) },
         { Log.w(TAG, it) },
     )
     private val decoderFactory = ReceiverMediaDecoderFactory(
-        receiverRecovery,
-        publishRecovery = { receiverPresentation?.publishMediaRecovery(ReceiverPresentationReason.DecoderBacklog) }, requestKeyframe = { sessionHost?.requestKeyframeFromActive() },
-        publishPresented = { receiverPresentation?.publishAnchorPresented() }, publishProgress = { receiverProgressFeedback.publishNow() },
+        receiverRecovery, decoderInstallation, { decoder === it },
+        publishProgress = { receiverProgressFeedback.publishNow() },
         onFatal = decoderFailure::onFatal,
         onCreateFailure = { generation, error -> Log.e(TAG, "decoder create FAILED", error)
-            receiverProgress.fatal(generation, ReceiverProgressFatalReason.Decoder); receiverProgressFeedback.publishNow()
+            receiverProgress.fatal(generation, ReceiverProgressFatalReason.Decoder)
+            decoderDispatch.post { if (receiverProgress.currentGeneration() == generation) receiverProgressFeedback.publishNow() }
             videoSync.onDecoderStopped(); decoder = null },
     )
     private var productRuntimeToken = 0L
@@ -79,8 +83,6 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         createWorkspaceChromeForRuntime()
     }
     @Volatile private var productLowLatencyEnabled = false
-    private var vW = 0   // last video_config width/height (for aspect-correct sizing)
-    private var vH = 0
     internal lateinit var receiverDisplayController: ReceiverDisplayModeController
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -154,10 +156,9 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         )
         host.onPeerClosed = { ownerId -> wl.cancelPairing(ownerId) }
         host.onRecoveryAnchor = { identity ->
-            synchronized(lifecycleLock) {
-                if (receiverRecovery.onMarker(identity) == DecoderStart.Failed) {
-                    receiverPresentation?.publishMediaFailure(ReceiverPresentationReason.DecoderRebuildFailed)
-                }
+            lifecycleLock.withLock {
+                val events = decoderEvents
+                if (receiverRecovery.onMarker(identity) == DecoderStart.Failed) events?.completed(DecoderStart.Failed)
             }
         }
         lateinit var owner: ReceiverListenerOwner
@@ -226,17 +227,17 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             }
             receiverRuntimeFacts.authorized(generation, authorized)
             if (authorized) {
-                synchronized(lifecycleLock) {
-                    check(receiverSession.begin(generation)) { "receiver progress runtime did not begin" }
+                host.decoderEvents(generation, decoderDispatch::post, ::applyPresentationFact)?.let { target ->
+                    lifecycleLock.withLock {
+                        check(receiverSession.begin(generation)) { "receiver progress runtime did not begin" }
+                        decoderEvents = target
+                    }
                 }
             }
-            else if (receiverProgressFeedback.endSession(generation)) {
-                runOnUiThread {
-                    val shouldClean = synchronized(lifecycleLock) {
-                        receiverSession.endIfCurrent(generation)
-                    }
-                    if (shouldClean) localInputFeedback.clear()
-                }
+            else if (lifecycleLock.withLock {
+                receiverProgressFeedback.endSession(generation) && receiverSession.endIfCurrent(generation)
+            }) runOnUiThread {
+                if (lifecycleLock.withLock { receiverRecovery.callbacks == null }) localInputFeedback.clear()
             }
         }
         host.onVideoConfig = { width, height, codec, _, lowLatency -> onVideoConfig(width, height, codec, lowLatency) }
@@ -258,7 +259,6 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private var ballHidden = false      // 隐藏悬浮球: fade the ball out (kept long-pressable to restore)
     private var floatingBall: FloatingBall? = null
     private var controlPanel: ControlPanel? = null
-    private var lastCodec = ""
     private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         (captureGeneration() > 0 && keyboard?.onKeyEvent(event) == true) ||
@@ -300,10 +300,11 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         if (controlPanel != null) return
         val host = sessionHost ?: return
         val generation = host.controlGeneration
+        val active = lifecycleLock.withLock { videoConfig.current(receiverRecovery.callbacks) }
         val state = ControlPanel.State(
             presentation = receiverDisplayController.presentationSnapshot(), wiredPort = 8888,
             lanPort = listenerOwner?.lanPort ?: 0,
-            vWidth = vW, vHeight = vH, vCodec = lastCodec,
+            vWidth = active?.width ?: 0, vHeight = active?.height ?: 0, vCodec = active?.codec.orEmpty(),
             wirelessOn = wireless?.enabled() ?: false, wifiIp = wireless?.wifiIpv4() ?: "",
             pairedPeers = wireless?.trustedPeers()?.toList() ?: emptyList(),
             fingerAsPen = fingerAsPen, drawingMode = drawingMode,
@@ -346,23 +347,25 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
     private fun onVideoConfig(w: Int, h: Int, codec: String, lowLatency: Boolean) {
         val acceptedLowLatency = AndroidProductFeatures.acceptsPeerLowLatency(lowLatency)
-        Log.i(TAG, "video_config ${w}x${h} $codec (mime=${VideoDecoder.mimeFor(codec)}) " +
-            "peerLowLatency=$lowLatency acceptedLowLatency=$acceptedLowLatency surface=${surface != null}")
-        val decoderStart = synchronized(lifecycleLock) {
-            cfgW = w; cfgH = h; cfgMime = VideoDecoder.mimeFor(codec)
+        Log.i(TAG, "video_config ${w}x${h} $codec acceptedLowLatency=$acceptedLowLatency")
+        val ticket = lifecycleLock.withLock {
+            val owner = receiverRecovery.callbacks ?: return
+            val next = videoConfig.replace(owner, w, h, codec, acceptedLowLatency)
             decoderFailure.reset()
             productLowLatencyEnabled = acceptedLowLatency
-            maybeCreateDecoder()
+            val result = maybeCreateDecoder()
+            if (videoConfig.current(receiverRecovery.callbacks) !== next || isDestroyed || isFinishing) return
+            decoderEvents?.configured(w, h)
+            decoderEvents?.completed(result)
+            next
         }
         runOnUiThread {
-            vW = w; vH = h; lastCodec = codec
-            receiverDisplayController.updateVideoGeometry(w, h)
-            if (!acceptedLowLatency) localInputFeedback.clear()
+            lifecycleLock.withLock {
+                if (videoConfig.current(receiverRecovery.callbacks) !== ticket || isDestroyed || isFinishing) return@withLock
+                receiverDisplayController.updateVideoGeometry(w, h)
+                if (!acceptedLowLatency) localInputFeedback.clear()
+            }
         }
-        receiverPresentation?.publishMediaConfigured(w, h)
-        if (decoderStart == DecoderStart.Failed) receiverPresentation?.publishMediaFailure(
-            ReceiverPresentationReason.DecoderRebuildFailed)
-        if (decoderStart == DecoderStart.Started) sessionHost?.requestKeyframeFromActive()
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -370,7 +373,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         if (::receiverDisplayController.isInitialized) receiverDisplayController.onWindowFocusChanged(hasFocus)
     }
     private fun onVideo(frame: ReceivedVideoAccessUnit): Boolean =
-        synchronized(lifecycleLock) {
+        lifecycleLock.withLock {
             receiverRuntimeFacts.observeStreamEpoch(frame.streamEpoch)
             frameCount++
             if (frameCount <= 3 || frameCount % 120 == 0)
@@ -379,7 +382,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             val generation = receiverProgress.currentGeneration()
             val recovery = receiverRecovery.onFrame(frame, generation)
             when (recovery.decoderStart) {
-                DecoderStart.Failed, DecoderStart.Deferred -> return@synchronized false
+                DecoderStart.Failed, DecoderStart.Deferred -> return@withLock false
                 DecoderStart.Started, null -> Unit
             }
             // Record after Core replacement so this fact names the consuming decoder; ordinary frames keep generation.
@@ -388,7 +391,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             )
             when (videoSync.onFrame(frame.isKeyframe)) {
                 VideoFrameAction.Drop -> {
-                    return@synchronized false
+                    return@withLock false
                 }
                 VideoFrameAction.Start -> Log.i(TAG, "first keyframe (#$frameCount) → submitting to decoder")
                 VideoFrameAction.Submit -> Unit
@@ -400,38 +403,42 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val s = surface
         if (s == null) {
             resetDecoder()
-            Log.i(TAG, "decoder deferred: no surface yet")
             return DecoderStart.Deferred
         }
-        if (cfgW <= 0 || cfgH <= 0) { Log.i(TAG, "decoder deferred: no video_config"); return DecoderStart.Deferred }
+        val config = videoConfig.current(receiverRecovery.callbacks) ?: return DecoderStart.Deferred
+        if (config.width <= 0 || config.height <= 0) return DecoderStart.Deferred
         var generation = receiverProgress.currentGeneration()
         if (!preserveGeneration) {
             generation = resetDecoder()
             if (receiverProgress.snapshot()?.phase == ReceiverProgressPhase.Fatal)
                 generation = receiverProgress.resetDecoderGeneration().also { receiverRecovery.onDecoderReset(it) }
         }
-        if (receiverRecovery.callbacks == null) return DecoderStart.Deferred
-        val created = decoderFactory.create(
-            cfgMime, cfgW, cfgH, s, generation,
-            AndroidProductFeatures.decoderPolicy(productLowLatencyEnabled),
-        ) ?: return DecoderStart.Failed
-        decoder = created
-        videoSync.onDecoderStarted()
-        return DecoderStart.Started
+        return decoderFactory.create(
+            VideoDecoder.mimeFor(config.codec), config.width, config.height, s, generation,
+            AndroidProductFeatures.decoderPolicy(config.lowLatency), decoderEvents ?: return DecoderStart.Deferred,
+            current = { !isFinishing && !isDestroyed && surface === s && s.isValid &&
+                videoConfig.current(receiverRecovery.callbacks) === config && receiverProgress.currentGeneration() == generation },
+            install = { decoder = it; videoSync.onDecoderStarted() },
+        )
     }
     override fun surfaceCreated(holder: SurfaceHolder) {
-        val decoderStart = synchronized(lifecycleLock) { surface = holder.surface; maybeCreateDecoder() }
-        if (decoderStart == DecoderStart.Started) sessionHost?.requestKeyframeFromActive()
-        if (decoderStart == DecoderStart.Failed) {
-            receiverPresentation?.publishMediaFailure(
-                ReceiverPresentationReason.DecoderRebuildFailed)
+        val created = holder.surface
+        lifecycleLock.withLock { surface = created }
+        decoderDispatch.post {
+            lifecycleLock.withLock {
+                if (surface !== created || decoder != null || !created.isValid || isDestroyed || isFinishing)
+                    return@post
+                val events = decoderEvents ?: return@post
+                events.completed(maybeCreateDecoder())
+            }
         }
     }
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        synchronized(lifecycleLock) { resetDecoder(); surface = null }
+        lifecycleLock.withLock { resetDecoder(); surface = null }
     }
     private fun resetDecoder(advanceGeneration: Boolean = true): Long {
+        decoderInstallation.invalidate()
         val owned = decoder
         decoder = null
         val nextGeneration = if (owned != null && advanceGeneration) {
@@ -442,7 +449,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         if (owned != null && advanceGeneration && nextGeneration != 0L) {
             receiverRecovery.onDecoderReset(nextGeneration)
         }
-        owned?.stop()
+        owned?.retire()
         videoSync.onDecoderStopped()
         return nextGeneration
     }
@@ -470,6 +477,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     override fun onDestroy() {
         // A transferred projection belongs to the foreground service across activity recreation.
         // Explicit finish still cancels the source, discovery, and any pending permission request.
+        lifecycleLock.withLock { decoderInstallation.close(); decoderEvents?.close(); videoConfig.clear() }
+        decoderDispatch.close()
         releaseHeldInput("application_exit")
         workspaceChrome.close(finishing = isFinishing)
         AndroidProductFeatures.unregisterReceiverRuntime(productRuntimeToken)
@@ -480,9 +489,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         wireless?.dispose(); wireless = null
         inputOwnership?.close(); inputOwnership = null; inputSender = null
         localInputFeedback.clear()
-        synchronized(lifecycleLock) {
-            receiverSession.close()
-        }
+        lifecycleLock.withLock { receiverSession.close() }
         receiverProgressFeedback.close()
         receiverPresentation?.close(); receiverPresentation = null
         runtimeStarted = false

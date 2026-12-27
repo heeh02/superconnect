@@ -114,6 +114,10 @@ internal class StandardWorkspaceChromeUi(
         home.visibility = if (state.workspace == StandardWorkspace.Home) View.VISIBLE else View.GONE
         home.render(state)
         dashboard.render(state)
+        dashboard.showNotificationOption(
+            state.workspace == StandardWorkspace.Source &&
+                !StandardProjectionNotification.enabled(context),
+        ) { StandardProjectionNotification.configure(context) }
         styleButton(receiverButton, state.workspace == StandardWorkspace.Receiver)
         styleButton(sourceButton, state.workspace == StandardWorkspace.Source)
         switcher.visibility = if (state.workspace != StandardWorkspace.Home &&

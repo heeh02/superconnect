@@ -13,6 +13,8 @@ android {
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake {
+                // NDK r27 needs an explicit opt-in for 16 KiB page-size devices.
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
                 arguments += "-DSC_REPO_ROOT=${rootProject.projectDir.parentFile.absolutePath}"
             }
         }

@@ -18,6 +18,6 @@ object AndroidVideoCompatibility {
      *  bounded to avoid pathological allocations, and remains below one raw YUV frame for common sizes. */
     fun suggestedMaxInputSize(width: Int, height: Int): Int {
         val pixels = width.coerceAtLeast(1).toLong() * height.coerceAtLeast(1).toLong()
-        return (pixels * 3L / 2L).coerceIn(MIN_INPUT_BYTES.toLong(), MAX_INPUT_BYTES.toLong()).toInt()
+        return (pixels.coerceAtMost(MAX_INPUT_BYTES.toLong()) * 3L / 2L).coerceIn(MIN_INPUT_BYTES.toLong(), MAX_INPUT_BYTES.toLong()).toInt()
     }
 }
