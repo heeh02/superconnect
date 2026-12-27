@@ -153,12 +153,13 @@ def adapter_authority():
     raw_sources, actual_seal = production_source_seal(root)
     # Regenerate with: python3 tools/mac_production_source_seal.py
     # Review the complete production diff before changing this value. The seal covers the active
-    # Standard source and receiver, native lifecycle and discovery. This revision removes
-    # account checks, bootstraps discovery after the first appearance, and retains mutual
-    # authentication, complementary peer roles and explicit input ownership.
+    # Standard source and receiver, native lifecycle and discovery. The 2026-12-28 reviewed
+    # diff fences pending capture start/stop and generation-bound callbacks, and adds accessible
+    # navigation material. Source sealing does not substitute for native Xcode/device execution.
+    # Mutual authentication, complementary peer roles and explicit input ownership are retained.
     # Every TCP path including ADB and HDC requires mutual proofs and active records.
     # The CLI seals video via Session. Input additionally requires a v2 control policy.
-    expected_seal = "7efe06f86f71f0f6a11baa8517d9c641ab6747f8da77b1ad669f00277919eb4e"
+    expected_seal = "a2efa562fe893f5025ef21626c8340979335e5a880be4edec08c97bb781aa8b2"
     added = {**raw_sources, "mac/Sources/RenamedSwiftFrameFallback.swift": b"enum RenamedSwiftFrameFallback {}"}
     changed = dict(raw_sources)
     session = "mac/Sources/SuperconnectCore/Session.swift"
@@ -357,7 +358,11 @@ def producer_lifecycle_authority(tests_path, label):
             break
     expected_tests = ["testStopSuppressesInterleavedCaptureHeartbeatAndEncoderCallbacks",
                       "testConcurrentAndRepeatedStopDrainsEncoderAndHeartbeatOnce",
-                      "testOldGenerationCallbacksCannotMutateRestartedProducer"]
+                      "testOldGenerationCallbacksCannotMutateRestartedProducer",
+                      "testStopWaitsForPendingCaptureStartBeforeAllowingRestart",
+                      "testCallbacksAreFencedWhileCaptureStopIsSuspended",
+                      "testFailedCaptureStartDrainsResourcesAndAllowsRestart",
+                      "testCancelledStartFencesCallbacksAndDrainsPendingOSStart"]
     if re.findall(r"^\s+func (test\w+)\s*\(", code[start:end], re.M) != expected_tests:
         raise SystemExit(f"{label}_product_tests_mismatch")
 standard_path, standard_root = sys.argv[1:]

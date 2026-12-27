@@ -18,6 +18,25 @@ final class ProducerLifecycleTests: XCTestCase {
         private var starts = 0
         private var stops = 0
         private var disconnectedBeforeStop = false
+        private var suspendStart = false
+        private var suspendStop = false
+        private var pendingStart: CheckedContinuation<Void, Error>?
+        private var pendingStop: CheckedContinuation<Void, Never>?
+        private var startEnteredCallback: (() -> Void)?
+        private var stopEnteredCallback: (() -> Void)?
+        private var disconnectedCallback: (() -> Void)?
+        var onStartEntered: (() -> Void)? {
+            get { withLock { startEnteredCallback } }
+            set { withLock { startEnteredCallback = newValue } }
+        }
+        var onStopEntered: (() -> Void)? {
+            get { withLock { stopEnteredCallback } }
+            set { withLock { stopEnteredCallback = newValue } }
+        }
+        var onCallbacksDisconnected: (() -> Void)? {
+            get { withLock { disconnectedCallback } }
+            set { withLock { disconnectedCallback = newValue } }
+        }
 
         var onFrame: ((CapturedFrame) -> Void)? {
             get { withLock { frameCallback } }
@@ -25,18 +44,66 @@ final class ProducerLifecycleTests: XCTestCase {
         }
         var onError: ((String) -> Void)? {
             get { withLock { errorCallback } }
-            set { withLock { errorCallback = newValue } }
+            set {
+                let disconnected = withLock {
+                    errorCallback = newValue
+                    return frameCallback == nil && errorCallback == nil
+                }
+                if disconnected { onCallbacksDisconnected?() }
+            }
         }
         var startCount: Int { withLock { starts } }
         var stopCount: Int { withLock { stops } }
         var callbacksWereDisconnectedBeforeStop: Bool { withLock { disconnectedBeforeStop } }
 
-        func start() async throws { withLock { starts += 1 } }
-        func stop() async {
-            withLock {
-                stops += 1
-                disconnectedBeforeStop = frameCallback == nil && errorCallback == nil
+        func suspendNextStart() { withLock { suspendStart = true } }
+        func suspendNextStop() { withLock { suspendStop = true } }
+
+        func start() async throws {
+            try await withCheckedThrowingContinuation { continuation in
+                let suspended = withLock {
+                    starts += 1
+                    let suspended = suspendStart
+                    suspendStart = false
+                    if suspended { pendingStart = continuation }
+                    return suspended
+                }
+                onStartEntered?()
+                if !suspended { continuation.resume() }
             }
+        }
+        func stop() async {
+            await withCheckedContinuation { continuation in
+                let suspended = withLock {
+                    stops += 1
+                    disconnectedBeforeStop = frameCallback == nil && errorCallback == nil
+                    let suspended = suspendStop
+                    suspendStop = false
+                    if suspended { pendingStop = continuation }
+                    return suspended
+                }
+                onStopEntered?()
+                if !suspended { continuation.resume() }
+            }
+        }
+
+        func finishPendingStart(error: Error? = nil) {
+            let continuation = withLock {
+                let value = pendingStart
+                pendingStart = nil
+                return value
+            }
+            if let error { continuation?.resume(throwing: error) }
+            else { continuation?.resume() }
+        }
+
+        func finishPendingStop() {
+            let continuation = withLock {
+                let value = pendingStop
+                pendingStop = nil
+                return value
+            }
+            continuation?.resume()
         }
 
         func savedCallbacks() -> (((CapturedFrame) -> Void)?, ((String) -> Void)?) {
@@ -219,6 +286,7 @@ final class ProducerLifecycleTests: XCTestCase {
         _ = await (first, second)
         await producer.stop()
 
+        XCTAssertEqual(capture.stopCount, 1)
         XCTAssertEqual(encoder.stopCount, 1)
         XCTAssertEqual(heartbeats.values.first?.cancelCount, 1)
         XCTAssertTrue(encoder.encodedOnOwnerQueue)
@@ -266,5 +334,153 @@ final class ProducerLifecycleTests: XCTestCase {
 
         secondEncoder.complete(.dropped(secondEncoder.tokens[0], .encoderDropped))
         await producer.stop()
+    }
+
+    /// SCK may finish starting after the user presses Stop. The stop completion must own that
+    /// pending start and prevent a second generation until the corresponding capture is drained.
+    func testStopWaitsForPendingCaptureStartBeforeAllowingRestart() async throws {
+        let capture = ControlledCapture()
+        let encoder = ControlledEncoder()
+        let heartbeats = HeartbeatStore()
+        let producer = makeProducer(capture: capture, encoders: [encoder], heartbeats: heartbeats)
+        let entered = expectation(description: "capture start suspended")
+        let disconnected = expectation(description: "stop intent fenced callbacks")
+        capture.suspendNextStart()
+        capture.onStartEntered = { entered.fulfill() }
+        capture.onCallbacksDisconnected = { disconnected.fulfill() }
+
+        let starting = Task { try await producer.start() }
+        await fulfillment(of: [entered], timeout: 2)
+        capture.onStartEntered = nil
+        let stopping = Task { await producer.stop() }
+        await fulfillment(of: [disconnected], timeout: 2)
+        capture.onCallbacksDisconnected = nil
+        _ = producer.metricsSnapshot()
+
+        XCTAssertEqual(capture.stopCount, 0, "driver stop must follow its pending start completion")
+        do {
+            try await producer.start()
+            XCTFail("restart must wait for capture teardown")
+        } catch ProducerLifecycle.StartError.alreadyRunning {
+            // Expected while the preceding start/stop is draining.
+        } catch {
+            XCTFail(String(describing: error))
+        }
+
+        capture.finishPendingStart()
+        await stopping.value
+        do {
+            try await starting.value
+            XCTFail("stopped start must report cancellation")
+        } catch is CancellationError {
+        }
+        XCTAssertEqual(capture.stopCount, 1)
+        XCTAssertTrue(capture.callbacksWereDisconnectedBeforeStop)
+
+        try await producer.start()
+        capture.onFrame?(try makeFrame(id: 1))
+        _ = producer.metricsSnapshot()
+        XCTAssertEqual(capture.startCount, 2)
+        XCTAssertEqual(encoder.tokens.map(\.sourceFrameID), [1])
+        await producer.stop()
+    }
+
+    /// A slow OS stop must not leave the producer logically running: copied callbacks, heartbeat,
+    /// and completed encodes must become inert as soon as stop intent reaches the owner queue.
+    func testCallbacksAreFencedWhileCaptureStopIsSuspended() async throws {
+        let capture = ControlledCapture()
+        let encoder = ControlledEncoder()
+        let heartbeats = HeartbeatStore()
+        let producer = makeProducer(capture: capture, encoders: [encoder], heartbeats: heartbeats)
+        var errors: [String] = []
+        var encodedCount = 0
+        producer.onError = { errors.append($0) }
+        producer.onEncoded = { _ in encodedCount += 1 }
+        try await producer.start()
+        let callbacks = capture.savedCallbacks()
+        callbacks.0?(try makeFrame(id: 1))
+        _ = producer.metricsSnapshot()
+        let token = try XCTUnwrap(encoder.tokens.first)
+        errors.removeAll()
+
+        let entered = expectation(description: "OS stop suspended")
+        capture.suspendNextStop()
+        capture.onStopEntered = { entered.fulfill() }
+        let stopping = Task { await producer.stop() }
+        await fulfillment(of: [entered], timeout: 2)
+        capture.onStopEntered = nil
+
+        callbacks.0?(try makeFrame(id: 2))
+        callbacks.1?("delayed capture error")
+        heartbeats.values[0].fire()
+        encoder.complete(encodedOutcome(for: token))
+        _ = producer.metricsSnapshot()
+        XCTAssertTrue(errors.isEmpty)
+        XCTAssertEqual(encodedCount, 0)
+        XCTAssertEqual(encoder.tokens.map(\.sourceFrameID), [1])
+
+        capture.finishPendingStop()
+        await stopping.value
+        XCTAssertEqual(encoder.stopCount, 1)
+    }
+
+    func testFailedCaptureStartDrainsResourcesAndAllowsRestart() async throws {
+        let capture = ControlledCapture()
+        let encoder = ControlledEncoder()
+        let heartbeats = HeartbeatStore()
+        let producer = makeProducer(capture: capture, encoders: [encoder], heartbeats: heartbeats)
+        let entered = expectation(description: "capture start suspended")
+        capture.suspendNextStart()
+        capture.onStartEntered = { entered.fulfill() }
+        let starting = Task { try await producer.start() }
+        await fulfillment(of: [entered], timeout: 2)
+        capture.onStartEntered = nil
+        capture.finishPendingStart(error: NSError(domain: "controlled.capture", code: 7))
+        do {
+            try await starting.value
+            XCTFail("expected capture start failure")
+        } catch {
+            XCTAssertEqual((error as NSError).domain, "controlled.capture")
+        }
+        XCTAssertEqual(capture.stopCount, 1)
+        XCTAssertEqual(heartbeats.values[0].cancelCount, 1)
+        XCTAssertNil(capture.onFrame)
+        try await producer.start()
+        capture.onFrame?(try makeFrame(id: 1))
+        _ = producer.metricsSnapshot()
+        XCTAssertEqual(encoder.tokens.map(\.sourceFrameID), [1])
+        await producer.stop()
+    }
+
+    func testCancelledStartFencesCallbacksAndDrainsPendingOSStart() async throws {
+        let capture = ControlledCapture()
+        let encoder = ControlledEncoder()
+        let heartbeats = HeartbeatStore()
+        let producer = makeProducer(capture: capture, encoders: [encoder], heartbeats: heartbeats)
+        let entered = expectation(description: "capture start suspended")
+        let disconnected = expectation(description: "cancellation fenced callbacks")
+        capture.suspendNextStart()
+        capture.onStartEntered = { entered.fulfill() }
+        capture.onCallbacksDisconnected = { disconnected.fulfill() }
+        let starting = Task { try await producer.start() }
+        await fulfillment(of: [entered], timeout: 2)
+        let oldCallbacks = capture.savedCallbacks()
+        starting.cancel()
+        await fulfillment(of: [disconnected], timeout: 2)
+        capture.onCallbacksDisconnected = nil
+        oldCallbacks.0?(try makeFrame(id: 1))
+        _ = producer.metricsSnapshot()
+        XCTAssertTrue(encoder.tokens.isEmpty)
+        XCTAssertEqual(capture.stopCount, 0)
+        XCTAssertEqual(heartbeats.values[0].cancelCount, 1)
+        capture.finishPendingStart()
+        do {
+            try await starting.value
+            XCTFail("expected cancellation")
+        } catch is CancellationError {
+        }
+        XCTAssertEqual(capture.stopCount, 1)
+        XCTAssertNil(capture.onFrame)
+        XCTAssertNil(capture.onError)
     }
 }

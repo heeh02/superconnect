@@ -114,6 +114,7 @@ struct DashboardView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
+            .background(SuperconnectNavigationSurface())
             Divider()
             if section == .settings {
                 SettingsView(vm: vm)
@@ -151,7 +152,7 @@ struct DashboardView: View {
                 sidebar
                     .frame(width: sidebarWidth)
                     .frame(maxHeight: .infinity)
-                    .background(SuperconnectTheme.sidebar)
+                    .background(SuperconnectNavigationSurface())
                 Divider()
                 sourceDetail
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -226,7 +227,7 @@ struct DashboardView: View {
         }
         .padding(.horizontal, SuperconnectTheme.padding)
         .padding(.vertical, 10)
-        .background(SuperconnectTheme.sidebar)
+        .background(SuperconnectNavigationSurface())
     }
     #endif
 

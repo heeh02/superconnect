@@ -106,8 +106,19 @@ public final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: outputQueue)
-        try await stream.startCapture()
+        // Producer serializes start/stop completion. Publish this identity before SCK can deliver
+        // its first output, then use it to reject queued output from a stopped/replaced stream.
         withStreamLock { self.stream = stream }
+        do {
+            try await stream.startCapture()
+        } catch {
+            withStreamLock {
+                if self.stream === stream { self.stream = nil }
+            }
+            try? stream.removeStreamOutput(self, type: .screen)
+            try? await stream.stopCapture()
+            throw error
+        }
     }
 
     public func stop() async {
@@ -118,13 +129,24 @@ public final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         }
         if let stream {
             try? await stream.stopCapture()
+            try? stream.removeStreamOutput(self, type: .screen)
+        }
+    }
+
+    /// Snapshot identity and callback together: an old output queued before stop must not pick up
+    /// a newly installed callback after restart. No callback is invoked while either lock is held.
+    private func callbacks(for stream: SCStream) -> (((CapturedFrame) -> Void)?, ((String) -> Void)?)? {
+        withStreamLock {
+            guard self.stream === stream else { return nil }
+            return withCallbackLock { (frameCallback, errorCallback) }
         }
     }
 
     // MARK: - SCStreamOutput
 
     public func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, sampleBuffer.isValid else { return }
+        guard type == .screen, sampleBuffer.isValid,
+              let callbacks = callbacks(for: stream) else { return }
 
         let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]]
         // Only forward frames with new, complete pixel content. Per Apple, `.complete` is the ONLY
@@ -135,7 +157,7 @@ public final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             guard let status = SCFrameStatus(rawValue: statusRaw), status == .complete else { return }
         } else if !loggedMissingStatus {
             loggedMissingStatus = true
-            onError?("capture note: SCStreamFrameInfo.status missing — treating frames as complete")
+            callbacks.1?("capture note: SCStreamFrameInfo.status missing — treating frames as complete")
         }
 
         guard let pixelBuffer = sampleBuffer.imageBuffer else { return }
@@ -149,7 +171,7 @@ public final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             receivedHostNs: DispatchTime.now().uptimeNanoseconds,
             isSynthetic: false
         )
-        onFrame?(frame)
+        callbacks.0?(frame)
     }
 
     /// `SCStreamFrameInfo.displayTime` as a raw integer (0 = unavailable). ⚠️ OPAQUE TICKS, NOT
@@ -177,6 +199,6 @@ public final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     // MARK: - SCStreamDelegate
 
     public func stream(_ stream: SCStream, didStopWithError error: Error) {
-        onError?(error.localizedDescription)
+        callbacks(for: stream)?.1?(error.localizedDescription)
     }
 }

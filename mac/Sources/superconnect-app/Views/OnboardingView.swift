@@ -10,6 +10,7 @@ import SuperconnectDesignSystem
 /// and their advisory identity diagnostics. Pure View: reads published state + reuses the existing
 /// `requestPermissions()` / `regrantAccessibility()` actions. Touches no service.
 struct OnboardingView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var vm: AppViewModel
     let onDefer: () -> Void
     let onReturnToReceiver: (() -> Void)?
@@ -82,7 +83,7 @@ struct OnboardingView: View {
         .frame(minWidth: 360, idealWidth: 460, maxWidth: 560)
         .background(SuperconnectTheme.canvas)
         .tint(SuperconnectTheme.accent)
-        .animation(.default, value: vm.hostReady)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: vm.hostReady)
     }
 
     private var header: some View {

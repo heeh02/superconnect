@@ -2,7 +2,8 @@ import Foundation
 
 extension Producer {
     public func start() async throws {
-        let generation = try await withCheckedThrowingContinuation { continuation in
+        try Task.checkCancellation()
+        let (generation, startTask): (UInt64, Task<Void, Error>) = try await withCheckedThrowingContinuation { continuation in
             enqueue { [self] in
                 do {
                     let generation = try self.lifecycle.beginStart()
@@ -20,7 +21,9 @@ extension Producer {
                         guard let self else { return }
                         self.enqueue { self.handleHeartbeat(generation: generation) }
                     }
-                    continuation.resume(returning: generation)
+                    let startTask = Task { try await self.capture.start() }
+                    self.captureStartTask = startTask
+                    continuation.resume(returning: (generation, startTask))
                 } catch {
                     continuation.resume(throwing: error)
                 }
@@ -28,22 +31,30 @@ extension Producer {
         }
 
         do {
-            try await capture.start()
-        } catch {
-            await stop()
-            throw error
-        }
-
-        let stillRunning = await withCheckedContinuation { continuation in
-            enqueue {
-                continuation.resume(returning: self.lifecycle.acceptsCallbacks(for: generation))
+            try await withTaskCancellationHandler {
+                try await startTask.value
+                try Task.checkCancellation()
+                let stillRunning = await withCheckedContinuation { continuation in
+                    enqueue {
+                        continuation.resume(returning: self.lifecycle.acceptsCallbacks(for: generation))
+                    }
+                }
+                try Task.checkCancellation()
+                guard stillRunning else {
+                    // The stopper owns teardown. Clearing callbacks from a late start
+                    // continuation could disconnect an already-restarted generation.
+                    throw CancellationError()
+                }
+            } onCancel: {
+                // Fence callbacks promptly even if the OS start has not returned. The stopper
+                // still waits for that OS operation before it reports capture fully drained.
+                Task { await self.stop(expectedGeneration: generation) }
             }
-        }
-        guard stillRunning else {
-            capture.onFrame = nil
-            capture.onError = nil
-            await capture.stop()
-            throw CancellationError()
+        } catch {
+            // A failed/cancelled old caller must never stop a later generation that another
+            // caller has already started after an explicit stop completed.
+            await stop(expectedGeneration: generation)
+            throw error
         }
     }
 
@@ -93,30 +104,36 @@ extension Producer {
     }
 
     public func stop() async {
-        // Disconnect driver callbacks before asking ScreenCaptureKit to stop. A callback already copied
-        // by the output queue still carries its generation and is rejected on encodeQueue below.
-        capture.onFrame = nil
-        capture.onError = nil
-        await capture.stop()
+        await stop(expectedGeneration: nil)
+    }
 
-        await withCheckedContinuation { continuation in
+    private func stop(expectedGeneration: UInt64?) async {
+        let stopTask: Task<Void, Never>? = await withCheckedContinuation { continuation in
             enqueue {
                 switch self.lifecycle.state {
                 case .idle:
                     _ = self.lifecycle.beginStop()
-                    continuation.resume()
+                    continuation.resume(returning: nil)
                 case .stopped:
-                    continuation.resume()
-                case .stopping:
-                    // The first stopper enqueued its finalizer immediately after the synchronous VT
-                    // drain. Queue FIFO therefore places this waiter after that finalizer without
-                    // retaining an unbounded continuation list in Producer state.
-                    self.enqueue { continuation.resume() }
-                case .running:
-                    guard let generation = self.lifecycle.beginStop() else {
-                        continuation.resume()
+                    continuation.resume(returning: nil)
+                case .stopping(let generation):
+                    continuation.resume(returning:
+                        expectedGeneration == nil || expectedGeneration == generation
+                            ? self.captureStopTask : nil
+                    )
+                case .running(let activeGeneration):
+                    guard expectedGeneration == nil || expectedGeneration == activeGeneration else {
+                        continuation.resume(returning: nil)
                         return
                     }
+                    guard let generation = self.lifecycle.beginStop() else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                    // Fence callbacks before any await. A copied capture/VT callback cannot
+                    // escape while the operating system is still stopping the stream.
+                    self.capture.onFrame = nil
+                    self.capture.onError = nil
                     self.heartbeat?.cancel()
                     self.heartbeat = nil
                     self.pendingFrame = nil
@@ -124,17 +141,36 @@ extension Producer {
                     self.forceNextKeyframe = false
                     self.opticalWatermarkStage.stop(ownerGeneration: generation)
 
-                    let encoder = self.encoder
-                    self.encoder = nil
-                    // VideoEncoder.stop calls CompleteFrames(.invalid): every pending VT callback is
-                    // emitted before this returns. Each callback only enqueues a generation-tagged
-                    // outcome, so the finalizer below is a real completion barrier, not an empty sync.
-                    encoder?.stop()
-                    self.enqueue {
-                        self.encoding = false
-                        self.lifecycle.finishStop(generation: generation)
-                        continuation.resume()
+                    let pendingStart = self.captureStartTask
+                    let stopTask = Task {
+                        // SCStream.startCapture is asynchronous. Calling stop before it returns
+                        // can leave a subsequently-started stream alive after stop() has returned.
+                        _ = try? await pendingStart?.value
+                        await self.capture.stop()
+                        await self.finishCaptureStop(generation: generation)
                     }
+                    self.captureStopTask = stopTask
+                    continuation.resume(returning: stopTask)
+                }
+            }
+        }
+        await stopTask?.value
+    }
+
+    private func finishCaptureStop(generation: UInt64) async {
+        await withCheckedContinuation { continuation in
+            enqueue {
+                let encoder = self.encoder
+                self.encoder = nil
+                // CompleteFrames emits all VT outcomes before returning. They are already fenced;
+                // the queued finalizer also waits for those outcome callbacks to leave encodeQueue.
+                encoder?.stop()
+                self.enqueue {
+                    self.encoding = false
+                    self.captureStartTask = nil
+                    self.captureStopTask = nil
+                    self.lifecycle.finishStop(generation: generation)
+                    continuation.resume()
                 }
             }
         }
