@@ -1,10 +1,10 @@
 name: Inert local-gate reference
 
 # This file is intentionally a zero-trigger reference for the commands and pinned external
-# toolchains that must be reproduced on owned machines. GitHub Actions and GitHub-hosted runners are
-# permanently disabled for this repository; never add push, pull_request, workflow_dispatch,
-# schedule or another trigger. The authoritative executable graph is qa/gates/release-v1.json and
-# runs locally through tools/gates/run.
+# toolchains that must be reproduced on owned machines for formal release acceptance.
+# Keep this historical release-gate reference inert. product-ci.yml is a separate manual-only
+# recipe; this work runs on 5080lp per the maintainer's 2026-12-28 direction. The formal release
+# graph is qa/gates/release-v1.json and runs locally through tools/gates/run.
 #
 # The retained jobs document the former cross-host command graph and let local source fixtures catch
 # drift. They are not CI evidence and cannot execute while `on` remains the empty event list.

@@ -27,8 +27,15 @@ Use one writer per module in isolated worktrees. Return scoped commits; do not c
 another contributor's WIP. Before final gates, freeze the candidate so parallel writers cannot
 invalidate the clean-source check.
 
-GitHub-hosted execution is disabled. Untrusted contributions are tested on disposable owned
-environments without production secrets. Core/ABI/auth/record/security/release changes require
+Current productization builds and tests run on the authorized 5080lp workstation. Record the exact
+source commit, toolchain versions, commands, exit codes and sanitized logs with each PR. Windows
+native runs, WSL tests and Android emulator runs are distinct evidence categories.
+
+`.github/workflows/product-ci.yml` is an optional **manual-only** build recipe: pushes and PRs do
+not start hosted jobs or consume a hosted CI budget. Do not dispatch it for this work. If a maintainer
+later chooses to use it, its hosts have read-only repository access and no signing/deployment secrets.
+The historical `ci.yml` remains an inert reference for the separate local release gates. Hosted success does
+not establish device interoperability, permission behavior or release readiness. Core/ABI/auth/record/security/release changes require
 independent human review before protected merge/release. AI review supplements that obligation;
 the author cannot be the sole closer of a P0/P1 issue.
 

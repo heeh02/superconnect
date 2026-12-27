@@ -14,7 +14,11 @@ inventory/source seals through canonical generators after semantic review; prese
 Run full closure only on one frozen clean promotion SHA and immutable artifact/config set. Record
 expected artifact identity separately from identity observed in the installed/running product;
 never combine several lane receipts into a claim that they ran at the promotion SHA.
-Keep old entry points callable during deliberate path migrations. No GitHub-hosted execution.
+Keep old entry points callable during deliberate path migrations. The maintainer's 2026-12-28
+follow-up directs this work to 5080lp instead of paid GitHub-hosted Actions. Product-ci.yml is
+manual-only: do not add automatic triggers or dispatch hosted jobs for this task. Record exact-SHA
+local build/test evidence. Formal device/signing/release gates still require their existing
+independent evidence; ci.yml remains an inert local-gate reference.
 
 Git hooks/config affect sibling worktrees unless explicitly worktree-local; inspect scope before
 changing them. Private push visibility/Actions checks cannot be bypassed. Tooling changes are code
