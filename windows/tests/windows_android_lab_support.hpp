@@ -14,6 +14,7 @@ struct Options final {
     std::uint16_t port = 0;
     std::filesystem::path presentedSignal;
     std::optional<std::uint32_t> realWgcMonitorIndex;
+    bool testWindow = false;
     std::optional<std::uint32_t> soakSeconds;
     std::filesystem::path stopFile;
 };

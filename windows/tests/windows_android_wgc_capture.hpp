@@ -28,11 +28,16 @@ struct RealWgcMonitor final {
 };
 
 void require_real_wgc_interactive_session();
+int check_owned_window_capture();
 RealWgcMonitor select_real_wgc_monitor(std::uint32_t index);
 
 class RealWgcMarkerWindow final {
 public:
-    explicit RealWgcMarkerWindow(const RealWgcMonitor& monitor);
+    // With no monitor this is an opaque, non-activating test window. Its HWND
+    // is the sole capture target, never the display behind it.
+    static constexpr int testWidth = 640, testHeight = 360;
+    explicit RealWgcMarkerWindow(const RealWgcMonitor* monitor = nullptr);
+    HWND handle() const noexcept { return window_; }
     ~RealWgcMarkerWindow();
 
     RealWgcMarkerWindow(const RealWgcMarkerWindow&) = delete;
@@ -42,6 +47,7 @@ public:
 
 private:
     HWND window_ = nullptr;
+    bool windowOnly_ = false;
 };
 
 }  // namespace superconnect::windows_android_lab

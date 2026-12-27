@@ -55,6 +55,7 @@ windows/tests/sign_ci_artifacts.ps1
 windows/tests/source_session_active_tests.cpp
 windows/tests/staged_ingress_tests.cpp
 windows/tests/validate_release_core_symbols.cmake
+windows/tests/windows_android_frame_age.hpp
 windows/tests/windows_android_lab_support.cpp
 windows/tests/windows_android_lab_support.hpp
 windows/tests/windows_android_lab_test.cpp

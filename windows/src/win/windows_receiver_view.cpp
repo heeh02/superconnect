@@ -120,13 +120,11 @@ void WindowsReceiverView::paint(
             DeleteObject(canvas);
         }
         if (gui.edgeExitAffordanceVisible) {
-            const ReceiverUiRect exitArea{
-                width - scaled(220, dpi), 0, scaled(220, dpi), scaled(56, dpi)
-            };
+            const auto exitArea = receiver_exit_rect(width, height, dpi);
             round_fill(dc, exitArea, color_ref(theme::surfaceRgb),
                        color_ref(theme::outlineRgb), scaled(theme::radius, dpi));
             const auto exitFont = font(dpi, theme::bodySize, FW_SEMIBOLD);
-            draw_text(dc, L"Exit full screen  ·  Esc", exitArea,
+            draw_text(dc, L"退出全屏  ·  Esc", exitArea,
                       color_ref(theme::primaryTextRgb), exitFont,
                       DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             DeleteObject(exitFont);

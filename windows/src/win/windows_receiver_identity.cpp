@@ -1,3 +1,8 @@
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <iphlpapi.h>
+#endif
 #include "win/windows_receiver_identity.hpp"
 
 #ifdef _WIN32
@@ -6,6 +11,7 @@
 
 #include <cstdint>
 #include <iterator>
+#include <vector>
 
 namespace superconnect {
 namespace {
@@ -44,6 +50,47 @@ std::string windows_device_name() {
     DWORD length = static_cast<DWORD>(std::size(buffer));
     if (GetComputerNameW(buffer, &length)) return utf8(std::wstring_view(buffer, length));
     return "Windows PC";
+}
+
+std::wstring windows_receiver_addresses(std::uint16_t port, bool loopbackOnly) {
+    if (!port) return {};
+    const auto suffix = L":" + std::to_wstring(port);
+    if (loopbackOnly) return L"127.0.0.1" + suffix;
+
+    // Read the OS adapter table on demand. No network probes or DNS queries.
+    ULONG size = 15 * 1024;
+    constexpr ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST
+        | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_SKIP_FRIENDLY_NAME | GAA_FLAG_INCLUDE_GATEWAYS;
+    std::vector<unsigned char> storage;
+    for (unsigned attempt = 0; attempt < 3 && size <= 1024 * 1024; ++attempt) {
+        storage.resize(size);
+        auto* adapters = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(storage.data());
+        const auto result = GetAdaptersAddresses(AF_INET, flags, nullptr, adapters, &size);
+        if (result == ERROR_BUFFER_OVERFLOW) continue;
+        if (result != NO_ERROR) break;
+        std::wstring addresses;
+        unsigned count = 0;
+        // Prefer active Ethernet/Wi-Fi routes. Skip local-only virtual adapters
+        // without an IPv4 gateway rather than advertising them as reachable.
+        for (auto* item = adapters; item && count < 3; item = item->Next) {
+            if (item->OperStatus != IfOperStatusUp || !item->FirstGatewayAddress
+                || (item->IfType != IF_TYPE_ETHERNET_CSMACD && item->IfType != IF_TYPE_IEEE80211)) continue;
+            for (auto* ip = item->FirstUnicastAddress; ip && count < 3; ip = ip->Next) {
+                const auto* address = ip->Address.lpSockaddr;
+                if (!address || address->sa_family != AF_INET || ip->DadState != IpDadStatePreferred)
+                    continue;
+                const auto& entry = reinterpret_cast<const sockaddr_in*>(address)->sin_addr;
+                const auto host = ntohl(entry.s_addr);
+                if (host == 0 || (host >> 24) == 127 || (host >> 16) == 0xa9fe) continue;
+                wchar_t value[INET_ADDRSTRLEN]{};
+                if (!InetNtopW(AF_INET, &entry, value, std::size(value))) continue;
+                if (count++) addresses += L"\r\n";
+                addresses += value + suffix;
+            }
+        }
+        return addresses;
+    }
+    return {};
 }
 
 std::string windows_stable_peer_id(
@@ -100,7 +147,12 @@ std::string windows_stable_peer_id(
 ReceiverCaps windows_receiver_caps(HWND window) {
     DEVMODEW mode{};
     mode.dmSize = sizeof(mode);
-    if (!EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode)) return {};
+    MONITORINFOEXW monitor{};
+    monitor.cbSize = sizeof(monitor);
+    const auto device = window && GetMonitorInfoW(
+        MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)
+        ? monitor.szDevice : nullptr;
+    if (!EnumDisplaySettingsW(device, ENUM_CURRENT_SETTINGS, &mode)) return {};
     return {
         static_cast<int>(mode.dmPelsWidth),
         static_cast<int>(mode.dmPelsHeight),

@@ -1,4 +1,5 @@
 #include "windows_android_lab_support.hpp"
+#include "windows_android_wgc_capture.hpp"
 
 #ifdef _WIN32
 
@@ -18,6 +19,7 @@ constexpr int kSkipped = 77;
 struct ParsedOptions final {
     bool run = false;
     bool realWgc = false;
+    bool testWindow = false;
     std::optional<std::string> host;
     std::optional<std::string> port;
     std::optional<std::string> presentedSignal;
@@ -58,6 +60,9 @@ ParsedOptions parse(int argc, char** argv) {
             take_value(index, argc, argv, parsed.soakSeconds, argument, parsed.error);
         } else if (argument == "--stop-file") {
             take_value(index, argc, argv, parsed.stopFile, argument, parsed.error);
+        } else if (argument == "--test-window") {
+            if (parsed.testWindow) parsed.error = "duplicate --test-window";
+            parsed.testWindow = true;
         } else if (argument == "--real-wgc") {
             if (parsed.realWgc) parsed.error = "duplicate --real-wgc";
             parsed.realWgc = true;
@@ -107,18 +112,33 @@ std::optional<std::uint32_t> parse_unsigned(std::string_view value) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string_view(argv[1]) == "--run"
+        && std::string_view(argv[2]) == "--check-window-capture") {
+        try {
+            return superconnect::windows_android_lab::check_owned_window_capture();
+        } catch (const std::exception& error) {
+            std::cerr << "FAIL: " << error.what() << '\n';
+            return 1;
+        }
+    }
     const auto parsed = parse(argc, argv);
     if (!parsed.error.empty()) {
         std::cerr << "FAIL: " << parsed.error << '\n';
         return 1;
     }
+    if (parsed.testWindow && (parsed.realWgc || parsed.monitorIndex
+            || parsed.host != "127.0.0.1" || !parsed.soakSeconds)) {
+        std::cerr << "FAIL: --test-window requires a loopback soak without a monitor\n";
+        return 1;
+    }
     std::optional<std::uint32_t> duration;
     if (parsed.soakSeconds || parsed.stopFile) {
         if (parsed.soakSeconds) duration = parse_unsigned(*parsed.soakSeconds);
-        if (!parsed.run || !parsed.port || !duration || *duration < 15 || *duration > 3600 || !parsed.realWgc
+        if (!parsed.run || !parsed.port || !duration || *duration < 15 || *duration > 7200
+            || (!parsed.testWindow && !parsed.realWgc)
             || !parsed.stopFile || parsed.stopFile->empty() || parsed.presentedSignal
-            || parsed.host != "127.0.0.1" || !parsed.monitorIndex) {
-            std::cerr << "FAIL: soak requires explicit real monitor, loopback, 15-3600 seconds "
+            || parsed.host != "127.0.0.1" || (!parsed.testWindow && !parsed.monitorIndex)) {
+            std::cerr << "FAIL: soak requires --test-window or an explicit monitor, loopback, 15-7200 seconds "
                          "and a fresh --stop-file instead of --presented-signal\n";
             return 1;
         }
@@ -152,6 +172,7 @@ int main(int argc, char** argv) {
             .port = *port,
             .presentedSignal = parsed.presentedSignal.value_or(""),
             .realWgcMonitorIndex = monitorIndex,
+            .testWindow = parsed.testWindow,
             .soakSeconds = duration,
             .stopFile = parsed.stopFile.value_or(""),
         });

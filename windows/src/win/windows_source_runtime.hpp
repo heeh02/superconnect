@@ -51,6 +51,17 @@ struct WindowsSourceMonitorSelection final {
     DXGI_MODE_ROTATION rotation = DXGI_MODE_ROTATION_IDENTITY;
     std::wstring deviceName;
     bool operator==(const WindowsSourceMonitorSelection&) const = default;
+
+    // BGRA -> NV12 requires complete 2x2 chroma blocks. The UI must make the
+    // same decision as the worker before asking the receiver to shut down.
+    [[nodiscard]] bool supported() const noexcept {
+        return monitor != nullptr && width >= 2 && height >= 2
+            && (width % 2) == 0 && (height % 2) == 0
+            && (rotation == DXGI_MODE_ROTATION_IDENTITY
+                || rotation == DXGI_MODE_ROTATION_ROTATE90
+                || rotation == DXGI_MODE_ROTATION_ROTATE180
+                || rotation == DXGI_MODE_ROTATION_ROTATE270);
+    }
 };
 
 struct WindowsSourceShareIntent final {

@@ -98,19 +98,19 @@ bool WindowsSourceView::create_controls(HWND parent, ShareHandler share, StopHan
     endpointEdit_ = create_child(
         L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
         parent, endpointControl, WS_EX_CLIENTEDGE);
-    monitorLabel_ = create_child(L"STATIC", L"投出哪个显示器 · 仅查看", WS_CHILD | WS_VISIBLE, parent, 0);
+    monitorLabel_ = create_child(L"STATIC", L"共享的显示器 · 仅查看", WS_CHILD | WS_VISIBLE, parent, 0);
     monitorCombo_ = create_child(
         L"COMBOBOX", nullptr,
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
         parent, monitorControl);
     shareButton_ = create_child(
-        L"BUTTON", windows_product_copy(receiver_display::copyKeyConnect), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+        L"BUTTON", windows_product_copy(receiver_display::copyKeyConnect), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
         parent, shareControl);
     stopButton_ = create_child(
-        L"BUTTON", windows_product_copy(receiver_display::copyKeyStop), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+        L"BUTTON", windows_product_copy(receiver_display::copyKeyStop), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
         parent, stopControl);
     statusStatic_ = create_child(
-        L"STATIC", windows_source_state_text(WindowsSourceRuntimeState::idle), WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+        L"STATIC", windows_source_state_text(WindowsSourceRuntimeState::idle), WS_CHILD | WS_VISIBLE | SS_LEFT,
         parent, statusControl);
     if (!endpointLabel_ || !endpointEdit_ || !monitorLabel_ || !monitorCombo_
         || !shareButton_ || !stopButton_ || !statusStatic_) {
@@ -192,6 +192,9 @@ void WindowsSourceView::layout_controls() {
     const int fieldWidth = std::max(1, clientWidth - margin * 2);
     MoveWindow(endpointLabel_, margin, s(12), fieldWidth, s(26), TRUE);
     MoveWindow(endpointEdit_, margin, s(42), fieldWidth, s(34), TRUE);
+    SendMessageW(endpointEdit_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
+                 MAKELPARAM(s(8), s(8)));
+    SendMessageW(monitorCombo_, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), s(28));
     MoveWindow(monitorLabel_, margin, s(92), fieldWidth, s(26), TRUE);
     MoveWindow(monitorCombo_, margin, s(122), fieldWidth, s(180), TRUE);
     const int buttonWidth = std::max(1, (fieldWidth - s(16)) / 2);
@@ -206,20 +209,26 @@ void WindowsSourceView::update_controls(
 ) {
     if (shareButton_ == nullptr) return;
     const bool idle = snapshot.state == WindowsSourceRuntimeState::idle;
-    const bool canShare = idle && !waitingReceiverStopped;
+    const bool canEdit = idle && !waitingReceiverStopped;
+    const auto selected = selected_monitor();
+    const bool canShare = canEdit && !displayChanged_ && selected && selected->supported();
     EnableWindow(shareButton_, canShare ? TRUE : FALSE);
-    EnableWindow(endpointEdit_, canShare ? TRUE : FALSE);
-    EnableWindow(monitorCombo_, canShare ? TRUE : FALSE);
+    EnableWindow(endpointEdit_, canEdit ? TRUE : FALSE);
+    EnableWindow(monitorCombo_, canEdit && !monitors_.empty() ? TRUE : FALSE);
     EnableWindow(
         stopButton_, (waitingReceiverStopped || !idle) ? TRUE : FALSE);
 
     if (displayChanged_) {
         SetWindowTextW(statusStatic_, monitors_.empty()
             ? L"未检测到显示器，请连接后重试" : L"显示设置已更改，请重新选择显示器");
+    } else if (selected && !selected->supported()) {
+        SetWindowTextW(statusStatic_, L"此显示模式无法投屏。请选择其他显示器，或将分辨率的宽和高调为偶数。");
     } else if (invalidEndpoint_) {
         SetWindowTextW(statusStatic_, windows_product_copy(receiver_display::copyKeyInvalidAddress));
     } else if (waitingReceiverStopped) {
         SetWindowTextW(statusStatic_, L"正在停止接收，随后开始投出本机");
+    } else if (idle) {
+        SetWindowTextW(statusStatic_, L"将共享整个屏幕。请先关闭私人内容，锁屏或休眠会停止投屏。");
     } else {
         SetWindowTextW(statusStatic_, windows_source_state_text(snapshot.state));
     }
@@ -250,6 +259,11 @@ bool WindowsSourceView::handle_command(WPARAM wParam) {
             SetFocus(monitorCombo_);
             return true;
         }
+        const auto selected = selected_monitor();
+        if (!selected || !selected->supported()) {
+            SetFocus(monitorCombo_);
+            return true;
+        }
         const auto intent = selected_intent();
         if (!intent || !shareHandler_) {
             invalidEndpoint_ = true;
@@ -274,7 +288,7 @@ std::optional<WindowsSourceShareIntent> WindowsSourceView::selected_intent() con
     if (endpointEdit_ == nullptr || monitorCombo_ == nullptr) return std::nullopt;
     const auto endpoint = parse_endpoint(window_text(endpointEdit_));
     const auto monitor = selected_monitor();
-    if (!endpoint || !monitor) return std::nullopt;
+    if (!endpoint || !monitor || !monitor->supported()) return std::nullopt;
     return WindowsSourceShareIntent{*endpoint, *monitor};
 }
 

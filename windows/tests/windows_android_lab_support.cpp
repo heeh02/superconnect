@@ -1,4 +1,5 @@
 #include "windows_android_lab_support.hpp"
+#include "windows_android_frame_age.hpp"
 #include "windows_android_wgc_capture.hpp"
 
 #ifdef _WIN32
@@ -89,7 +90,32 @@ class LabObserver final {
 public:
     using Deadline = std::chrono::steady_clock::time_point;
 
-    explicit LabObserver(bool realWgc = false) : realWgc_(realWgc) {}
+    explicit LabObserver(bool realWgc = false, bool trackAge = false) : realWgc_(realWgc) {
+        if (trackAge) {
+            all_ = std::make_unique<WindowFrameAge>();
+            interval_ = std::make_unique<WindowFrameAge>();
+        }
+    }
+
+    static std::int64_t now_us() noexcept {
+        return std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+
+    void remember(const WindowsSourceFrame& frame) {
+        const auto delivered = now_us();
+        std::scoped_lock lock(mutex_);
+        all_->remember(frame.sourceFrameId, delivered);
+    }
+
+    void print_age(bool final) {
+        auto sample = std::make_unique<WindowFrameAge>();
+        {
+            std::scoped_lock lock(mutex_);
+            sample.swap(final ? all_ : interval_);
+        }
+        sample->print(std::cout);
+    }
 
     void on_state(WindowsSourceRuntimeState state) {
         {
@@ -142,6 +168,9 @@ public:
                 fail_locked(LabFailure::progressHeaderMismatch);
             } else {
                 validate_progress_locked(value);
+                if (all_ && value.latest_source_frame_ids[3] != 0) {
+                    all_->feedback(value.latest_source_frame_ids[3], now_us(), interval_.get());
+                }
                 latestProgress_ = value;
             }
         }
@@ -307,6 +336,7 @@ private:
     bool idleSeen_ = false;
     bool expectedNormalStop_ = false;
     bool realWgc_ = false;
+    std::unique_ptr<WindowFrameAge> all_, interval_;
     std::array<WindowsSourceRuntimeState, kStateTraceCapacity> stateTrace_{};
     std::size_t stateTraceCount_ = 0;
     bool stateTraceTruncated_ = false;
@@ -772,15 +802,20 @@ private:
 
 int run_desktop_soak(const Options& options) {
     using Clock = std::chrono::steady_clock;
-    require(options.realWgcMonitorIndex && options.host == "127.0.0.1" && options.soakSeconds
-                && *options.soakSeconds >= 15 && *options.soakSeconds <= 3600
+    require((options.realWgcMonitorIndex.has_value() != options.testWindow)
+                && options.host == "127.0.0.1" && options.soakSeconds
+                && *options.soakSeconds >= 15 && *options.soakSeconds <= 7200
                 && options.stopFile.is_absolute() && options.stopFile.has_filename()
                 && std::filesystem::is_directory(options.stopFile.parent_path())
                 && !std::filesystem::exists(options.stopFile) && options.presentedSignal.empty(),
             "invalid desktop soak arguments or stale stop file");
     require_real_wgc_interactive_session();
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    const auto monitor = select_real_wgc_monitor(*options.realWgcMonitorIndex);
+    const auto monitor = options.testWindow ? RealWgcMonitor{}
+        : select_real_wgc_monitor(*options.realWgcMonitorIndex);
+    RealWgcMarkerWindow marker(options.testWindow ? nullptr : &monitor);
+    const auto width = options.testWindow ? RealWgcMarkerWindow::testWidth : monitor.width;
+    const auto height = options.testWindow ? RealWgcMarkerWindow::testHeight : monitor.height;
     GUID guid{};
     require(SUCCEEDED(CoCreateGuid(&guid)), "test peer identity unavailable");
     const auto* bytes = reinterpret_cast<const unsigned char*>(&guid);
@@ -790,19 +825,35 @@ int run_desktop_soak(const Options& options) {
         local += hex[bytes[i] >> 4];
         local += hex[bytes[i] & 15];
     }
-    LabObserver observer(true);
+    LabObserver observer(true, options.testWindow);
     auto auth = std::make_shared<EphemeralSource>(local);
-    auto config = make_config(observer, auth, monitor.width, monitor.height);
+    auto config = make_config(observer, auth, width, height);
     config.localPeerId = local;
     config.deviceName = "Desktop lab " + local.substr(local.size() - 8);
     config.videoConfig.refreshRate = 60;
-    std::cout << "PAIR_CHECK " << config.deviceName << " monitor=" << *options.realWgcMonitorIndex
-              << " width=" << monitor.width << " height=" << monitor.height << std::endl;
-    RealWgcMarkerWindow marker(monitor);
+    if (options.testWindow) {
+        auto capture = std::make_shared<WindowsSourceCapture>();
+        config.effects.startCapture = [capture, &observer, window = marker.handle(), rate = config.videoConfig.refreshRate](
+            HMONITOR, std::uint64_t generation, WindowsSourceCapture::FrameCallback callback,
+            WindowsSourceCapture::TerminalCallback terminal) {
+            return capture->start_owned_window(
+                window, generation, [&observer, callback = std::move(callback)](WindowsSourceFrame frame) {
+                    observer.remember(frame);
+                    callback(std::move(frame));
+                }, std::move(terminal), rate);
+        };
+        config.effects.stopCapture = [capture] { capture->stop_and_drain(); };
+    }
+    std::cout << "PAIR_CHECK " << config.deviceName
+              << (options.testWindow ? " target=owned-window" :
+                  " monitor=" + std::to_string(*options.realWgcMonitorIndex))
+              << " width=" << width << " height=" << height << std::endl;
     WindowsSourceRuntime runtime(std::move(config));
     const WindowsSourceShareIntent intent{
         {options.host, options.port},
-        {monitor.handle, monitor.width, monitor.height, monitor.rotation, monitor.deviceName},
+        {options.testWindow ? MonitorFromWindow(marker.handle(), MONITOR_DEFAULTTONEAREST)
+                            : monitor.handle,
+         width, height, monitor.rotation, monitor.deviceName},
     };
     require(runtime.share(intent, true), "source rejected desktop soak");
     const auto startup = Clock::now();
@@ -834,12 +885,16 @@ int run_desktop_soak(const Options& options) {
         const bool done = elapsed >= std::chrono::seconds(*options.soakSeconds);
         if (done || now - lastReport >= 5s) {
             require_real_wgc_interactive_session();
-            require(WindowsSourceView::monitor_available(intent.monitor), "display changed");
+            if (!options.testWindow) {
+                require(WindowsSourceView::monitor_available(intent.monitor), "display changed");
+            }
             std::cout << "SOAK elapsedMs="
                       << std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count()
                       << " complete=" << stages[0] << " submitted=" << stages[1]
                       << " output=" << stages[2] << " renderCalled=" << stages[3]
-                      << " lastId=" << progress.latest_source_frame_ids[3] << std::endl;
+                      << " lastId=" << progress.latest_source_frame_ids[3];
+            if (options.testWindow) observer.print_age(false);
+            std::cout << std::endl;
             lastReport = now;
         }
         if (done) break;
@@ -854,14 +909,16 @@ int run_desktop_soak(const Options& options) {
     require(final.state == WindowsSourceRuntimeState::idle && !final.captureRunning
             && !final.encoderRunning && !final.transportRunning, "desktop soak did not drain");
     auth->reset();
-    std::cout << "PASS realWgc=1 idle=1 physicalScanout=false" << std::endl;
+    std::cout << "PASS realWgc=1 idle=1 physicalScanout=false";
+    if (options.testWindow) observer.print_age(true);
+    std::cout << std::endl;
     return 0;
 }
 
 int run_real_wgc(const Options& options, std::uint32_t monitorIndex) {
     require_real_wgc_interactive_session();
     const auto monitor = select_real_wgc_monitor(monitorIndex);
-    RealWgcMarkerWindow marker(monitor);
+    RealWgcMarkerWindow marker(&monitor);
     const auto deadline = std::chrono::steady_clock::now() + kRunTimeout;
     LabObserver observer(true);
     auto authenticator = std::make_shared<LabSourceAuthenticator>();

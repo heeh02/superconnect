@@ -4,6 +4,7 @@
 #include "win/windows_receiver_view.hpp"
 #include "win/windows_window_controller.hpp"
 #include "win/windows_phone_control.hpp"
+#include <string>
 
 namespace superconnect {
 class WindowsMirrorWindow final {
@@ -26,6 +27,7 @@ private:
     HWND window_ = nullptr;
     std::atomic<HWND> publishedWindow_{nullptr};
     HMENU menu_ = nullptr;
+    std::wstring title_;
     WindowsReceiverView view_;
     WindowsWindowController controller_;
     WindowsPhoneControl phone_;

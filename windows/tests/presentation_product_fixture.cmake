@@ -89,6 +89,9 @@ set(presentation_authority_files
     "${cmake_source}"
     "${main}" "${product_bootstrap}" "${runtime}" "${runtime_header}"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_source_monitor.cpp"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_source_runtime.hpp"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_identity.cpp"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_identity.hpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_pairing_prompt.cpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_pairing_prompt.hpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_pairing_prompt.rc"
@@ -211,10 +214,11 @@ if(SUPERCONNECT_PRINT_PRESENTATION_AUTHORITY_SEAL)
     message(STATUS "windows_presentation_authority_seal:${presentation_authority_seal}")
     return()
 endif()
-# The public Standard entry point now goes straight to the device hub. Device
-# identity, same-process consent ownership, role handoff, the active Rust reducer,
-# and the isolated development profiles remain covered by the authority set.
-set(expected_presentation_authority_seal "bafb367cbb87ee368de28d215ead6e40156439ffec3f2fd828f8a4a59ab157a5")
+# The reviewed hub keeps consent on the same-process owner, exposes receiver
+# addresses only on demand and rejects unsupported geometry before role handoff.
+# Seal the address provider and shared display validation alongside the native
+# controls, DPI-aware mirror actions and the existing presentation graph.
+set(expected_presentation_authority_seal "bb6bf59deb622fdb533da549bf7d9ca42b108d7a9cfc377241e70dd9884f38a5")
 if(NOT presentation_authority_seal STREQUAL expected_presentation_authority_seal)
     message(FATAL_ERROR "windows_presentation_authority_seal:${presentation_authority_seal}")
 endif()

@@ -10,6 +10,7 @@
 #include <objbase.h>
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <string_view>
 
@@ -58,7 +59,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int showComm
     }
 
     HWND window = CreateWindowExW(
-        WS_EX_CONTROLPARENT, composition.windowClassName, composition.productName, WS_OVERLAPPEDWINDOW,
+        WS_EX_CONTROLPARENT, composition.windowClassName, composition.productName, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 960, 680,
         nullptr, nullptr, instance, nullptr
     );
@@ -68,9 +69,26 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int showComm
         CoUninitialize();
         return 1;
     }
-    RECT initial{0,0,MulDiv(960,GetDpiForWindow(window),96),MulDiv(680,GetDpiForWindow(window),96)};
-    AdjustWindowRectExForDpi(&initial,WS_OVERLAPPEDWINDOW,FALSE,WS_EX_CONTROLPARENT,GetDpiForWindow(window));
-    SetWindowPos(window,nullptr,0,0,initial.right-initial.left,initial.bottom-initial.top,SWP_NOMOVE|SWP_NOZORDER);
+    const auto dpi = GetDpiForWindow(window);
+    RECT initial{0, 0, MulDiv(960, dpi, 96), MulDiv(680, dpi, 96)};
+    AdjustWindowRectExForDpi(&initial, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_CONTROLPARENT, dpi);
+    LONG width = initial.right - initial.left, height = initial.bottom - initial.top;
+    RECT origin{};
+    MONITORINFO monitor{sizeof(MONITORINFO)};
+    if (GetWindowRect(window, &origin)
+        && GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        // Preserve the system's cascading placement when it fits. A high-DPI
+        // startup should not put actionable controls behind the taskbar.
+        const auto& work = monitor.rcWork;
+        width = std::min(width, work.right - work.left);
+        height = std::min(height, work.bottom - work.top);
+        origin.left = std::clamp(origin.left, work.left, work.right - width);
+        origin.top = std::clamp(origin.top, work.top, work.bottom - height);
+        SetWindowPos(window, nullptr, origin.left, origin.top, width, height,
+                     SWP_NOZORDER | SWP_NOACTIVATE);
+    } else {
+        SetWindowPos(window, nullptr, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER);
+    }
     ShowWindow(window, showCommand);
 
     MSG message{};
@@ -78,6 +96,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int showComm
         const HWND root=GetAncestor(message.hwnd,GA_ROOT);
         if (message.message==WM_KEYDOWN && (message.wParam==VK_F8 || message.wParam==VK_F11 || message.wParam==VK_F12)) {
             SendMessageW(root,WM_KEYDOWN,message.wParam,message.lParam); continue;
+        }
+        // Dialog navigation consumes Escape as IDCANCEL. Route it to the mirror
+        // first, while keeping native combo boxes and pairing dialogs untouched.
+        if (message.message == WM_KEYDOWN && message.wParam == VK_ESCAPE && root) {
+            wchar_t name[64]{};
+            GetClassNameW(root, name, 64);
+            if (std::wstring_view(name) == L"SuperconnectMirrorWindow") {
+                SendMessageW(root, WM_KEYDOWN, message.wParam, message.lParam);
+                continue;
+            }
         }
         if (message.message==WM_KEYDOWN && message.wParam==VK_RETURN) {
             wchar_t name[32]{}; GetClassNameW(message.hwnd,name,32);

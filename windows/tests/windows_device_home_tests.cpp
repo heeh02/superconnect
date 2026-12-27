@@ -1,6 +1,7 @@
 #include "win/windows_device_home.hpp"
 #include "win/windows_mirror_window.hpp"
 #include "win/windows_source_view.hpp"
+#include "win/windows_receiver_identity.hpp"
 #include <atomic>
 #include <chrono>
 #include <future>
@@ -18,6 +19,17 @@ int main() {
     WindowsSourceView source; int shares=0;
     require(source.create_controls(home.send_panel(),[&](auto){++shares;},[]{ }),"Source form belongs to home task panel");
     ReceiverPresentationSnapshot receiving{};
+    require(windows_receiver_addresses(8890, true) == L"127.0.0.1:8890"
+            && windows_receiver_addresses(0, true).empty(),
+            "development address respects loopback isolation and rejects port zero");
+    require(home.command(WindowsDeviceHome::quickReceiveCommand)
+            && home.page() == WindowsHomePage::receive, "Receive shortcut opens the receiver details");
+    const auto addresses = GetDlgItem(main, WindowsDeviceHome::addressControl);
+    require(addresses && (GetWindowLongPtrW(addresses, GWL_STYLE) & ES_READONLY)
+            && GetWindowTextLengthW(addresses) > 0, "address and readiness text is read-only and selectable");
+    require(home.command(WindowsDeviceHome::quickSendCommand)
+            && home.page() == WindowsHomePage::send && GetWindowTextLengthW(addresses) == 0,
+            "leaving Receive clears local details and opens the requested task");
     receiving.listenerReady = true;
     home.refresh(receiving, WindowsSourceRuntimeState::idle);
     home.command(WindowsDeviceHome::sendCommand);
@@ -57,11 +69,29 @@ int main() {
             "monitor reordering preserves the exact selection");
     require(!source.update_monitors({replacement}) && !source.selected_intent(),
             "a replacement display is never implicitly selected");
+    source.update_controls({}, false);
+    require(!IsWindowEnabled(GetDlgItem(home.send_panel(), WindowsSourceView::shareControl))
+            && IsWindowEnabled(combo), "changed displays require an explicit choice before Share");
+    auto unsupported = monitors.front();
+    unsupported.width |= 1;
+    require(!source.update_monitors({unsupported}), "an unsupported replacement needs explicit selection");
+    SendMessageW(combo, CB_SETCURSEL, 0, 0);
+    require(source.handle_command(MAKEWPARAM(WindowsSourceView::monitorControl, CBN_SELCHANGE))
+            && !source.selected_intent(), "unsupported geometry cannot produce a Share request");
+    source.update_controls({}, false);
+    wchar_t warning[256]{};
+    GetWindowTextW(GetDlgItem(home.send_panel(), WindowsSourceView::statusControl), warning, 256);
+    require(!IsWindowEnabled(GetDlgItem(home.send_panel(), WindowsSourceView::shareControl))
+            && std::wstring_view(warning).find(L"分辨率") != std::wstring_view::npos,
+            "show resolution guidance without stopping the receiver");
     require(!source.refresh_monitors() && !source.selected_intent(),
             "returning monitors still require explicit selection");
     SendMessageW(combo, CB_SETCURSEL, 0, 0);
     require(source.handle_command(MAKEWPARAM(WindowsSourceView::monitorControl, CBN_SELCHANGE))
             && source.selected_intent().has_value(), "manual selection restores sharing");
+    source.update_controls({}, false);
+    require(IsWindowEnabled(GetDlgItem(home.send_panel(), WindowsSourceView::shareControl)),
+            "Share becomes available after display selection");
     SetWindowTextW(edit, L"");
     std::atomic<HWND> consentOwner{main};
     std::unique_ptr<WindowsInputOwnershipHost> input;
@@ -166,6 +196,18 @@ int main() {
     DWORD selectionStart = 0, selectionEnd = 0;
     SendMessageW(edit, EM_GETSEL, reinterpret_cast<WPARAM>(&selectionStart), reinterpret_cast<LPARAM>(&selectionEnd));
     require(selectionStart == 0 && selectionEnd == 15, "invalid address selects full native EDIT contents for correction");
+    home.command(WindowsDeviceHome::devicesCommand);
+    const auto quickSend = GetDlgItem(main, WindowsDeviceHome::quickSendCommand);
+    const auto quickReceive = GetDlgItem(main, WindowsDeviceHome::quickReceiveCommand);
+    const auto mirrorButton = GetDlgItem(main, WindowsDeviceHome::mirrorCommand);
+    require(GetNextDlgTabItem(main, quickSend, FALSE) == quickReceive
+            && GetNextDlgTabItem(main, quickReceive, TRUE) == quickSend
+            && GetNextDlgTabItem(main, quickReceive, FALSE) == mirrorButton,
+            "native forward and reverse tab order follows visible task cards");
+    require(home.command(WindowsDeviceHome::sendCommand)
+            && GetNextDlgTabItem(main, edit, FALSE) == combo
+            && GetNextDlgTabItem(main, combo, TRUE) == edit,
+            "keyboard navigation enters the nested send form");
     mirror.show(); SendMessageW(mirror.hwnd(),WM_CLOSE,0,0);
     require(stops==1 && IsWindow(main) && !IsWindowVisible(mirror.hwnd()),"mirror close stops peer once and preserves home");
     source.destroy_controls(); mirror.destroy(); home.destroy(); DestroyWindow(main);

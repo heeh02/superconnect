@@ -1,9 +1,9 @@
 #include "win/windows_source_capture.hpp"
+#include "win/windows_source_capture_device.hpp"
 #include "win/windows_source_frame_copy.hpp"
 
 #ifdef _WIN32
 
-#include <d3d10.h>
 #include <d3d11.h>
 #include <windows.graphics.capture.interop.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
@@ -13,7 +13,6 @@
 #include <winrt/base.h>
 
 #include <condition_variable>
-#include <iterator>
 #include <mutex>
 #include <optional>
 #include <utility>
@@ -61,56 +60,6 @@ std::optional<MonitorOrientation> monitor_orientation(HMONITOR monitor) {
     return result;
 }
 
-bool create_capture_device(
-    Microsoft::WRL::ComPtr<ID3D11Device>& device,
-    Microsoft::WRL::ComPtr<ID3D11DeviceContext>& context
-) {
-    UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-#if defined(_DEBUG)
-    flags |= D3D11_CREATE_DEVICE_DEBUG;
-#endif
-    const D3D_FEATURE_LEVEL levels[]{
-        D3D_FEATURE_LEVEL_11_1,
-        D3D_FEATURE_LEVEL_11_0,
-    };
-    D3D_FEATURE_LEVEL selected{};
-    HRESULT result = D3D11CreateDevice(
-        nullptr,
-        D3D_DRIVER_TYPE_HARDWARE,
-        nullptr,
-        flags,
-        levels,
-        static_cast<UINT>(std::size(levels)),
-        D3D11_SDK_VERSION,
-        &device,
-        &selected,
-        &context
-    );
-#if defined(_DEBUG)
-    if (FAILED(result)) {
-        flags &= ~D3D11_CREATE_DEVICE_DEBUG;
-        result = D3D11CreateDevice(
-            nullptr,
-            D3D_DRIVER_TYPE_HARDWARE,
-            nullptr,
-            flags,
-            levels,
-            static_cast<UINT>(std::size(levels)),
-            D3D11_SDK_VERSION,
-            &device,
-            &selected,
-            &context
-        );
-    }
-#endif
-    if (FAILED(result)) return false;
-    Microsoft::WRL::ComPtr<ID3D10Multithread> multithread;
-    if (SUCCEEDED(device.As(&multithread))) {
-        multithread->SetMultithreadProtected(TRUE);
-    }
-    return true;
-}
-
 template<typename WinrtObject>
 void close_if_supported(WinrtObject const& object) noexcept {
     if (!object) return;
@@ -133,6 +82,24 @@ capture::GraphicsCaptureItem capture_item_for_monitor(HMONITOR monitor) {
     return item;
 }
 
+capture::GraphicsCaptureItem capture_item_for_owned_window(HWND window) {
+    const auto valid = [window] {
+        DWORD process = 0;
+        return window && GetWindowThreadProcessId(window, &process)
+            && process == GetCurrentProcessId() && GetAncestor(window, GA_ROOT) == window
+            && IsWindowVisible(window) && !IsIconic(window);
+    };
+    if (!valid()) return nullptr;
+    const auto factory = winrt::get_activation_factory<capture::GraphicsCaptureItem>();
+    const auto interop = factory.as<IGraphicsCaptureItemInterop>();
+    capture::GraphicsCaptureItem item{nullptr};
+    winrt::check_hresult(interop->CreateForWindow(
+        window, winrt::guid_of<capture::GraphicsCaptureItem>(),
+        reinterpret_cast<void**>(winrt::put_abi(item))));
+    if (!valid()) return nullptr;
+    return item;
+}
+
 direct3d::IDirect3DDevice graphics_device_from_d3d11(
     ID3D11Device* device
 ) {
@@ -150,7 +117,7 @@ direct3d::IDirect3DDevice graphics_device_from_d3d11(
 
 }  // namespace
 
-struct WindowsSourceCapture::Impl {
+struct WindowsSourceCapture::Impl : std::enable_shared_from_this<Impl> {
     using FramePool = capture::Direct3D11CaptureFramePool;
     using Session = capture::GraphicsCaptureSession;
 
@@ -162,6 +129,8 @@ struct WindowsSourceCapture::Impl {
     mutable std::mutex mutex;
     std::condition_variable callbacksDrained;
     std::uint64_t generation = 0;
+    // Even a caller reusing a generation cannot admit events queued by a prior pool.
+    std::uint64_t registration = 0;
     std::uint64_t nextFrameId = 0;
     std::uint32_t currentWidth = 0;
     std::uint32_t currentHeight = 0;
@@ -182,30 +151,33 @@ struct WindowsSourceCapture::Impl {
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> d3dContext;
     WindowsSourceFrameCopy frameCopy;
 
-    ~Impl() { stop_and_drain(); }
-
     bool start(
         HMONITOR monitor,
+        HWND ownedWindow,
         std::uint64_t requestedGeneration,
         FrameCallback handler,
         TerminalCallback terminalHandler,
         std::uint32_t maximumRate
     ) {
-        if (monitor == nullptr || requestedGeneration == 0 || !handler) return false;
+        if ((monitor == nullptr) == (ownedWindow == nullptr)
+            || requestedGeneration == 0 || !handler) return false;
         {
             std::scoped_lock lock(mutex);
-            if (running || stopping) return false;
+            if (running || stopping || framePool) return false;
         }
 
         try {
-            const auto orientation = monitor_orientation(monitor);
+            const auto orientation = ownedWindow ? std::optional{MonitorOrientation{}}
+                                                 : monitor_orientation(monitor);
             if (!orientation) return false;
 
             Microsoft::WRL::ComPtr<ID3D11Device> localDevice;
             Microsoft::WRL::ComPtr<ID3D11DeviceContext> localContext;
-            if (!create_capture_device(localDevice, localContext)) return false;
+            if (!create_windows_source_capture_device(localDevice, localContext)) return false;
             auto localGraphicsDevice = graphics_device_from_d3d11(localDevice.Get());
-            auto localItem = capture_item_for_monitor(monitor);
+            auto localItem = ownedWindow ? capture_item_for_owned_window(ownedWindow)
+                                         : capture_item_for_monitor(monitor);
+            if (!localItem) return false;
             const auto size = localItem.Size();
             if (size.Width <= 0 || size.Height <= 0) return false;
             auto localPool = FramePool::CreateFreeThreaded(
@@ -232,7 +204,7 @@ struct WindowsSourceCapture::Impl {
 #endif
             {
                 std::scoped_lock lock(mutex);
-                if (running || stopping) return false;
+                if (running || stopping || framePool) return false;
                 generation = requestedGeneration;
                 nextFrameId = 0;
                 currentWidth = static_cast<std::uint32_t>(size.Width);
@@ -247,14 +219,19 @@ struct WindowsSourceCapture::Impl {
                 item = localItem;
                 framePool = localPool;
                 session = localSession;
+                // Revoking a WinRT event does not recall a delegate already queued
+                // on another thread. Retain state only during dispatch, and admit
+                // that dispatch under the same lock that closes this registration.
+                const auto weak = weak_from_this();
+                const auto id = ++registration;
                 itemClosedToken = item.Closed(
-                    [this](capture::GraphicsCaptureItem const&, foundation::IInspectable const&) {
-                        on_item_closed();
+                    [weak, id](capture::GraphicsCaptureItem const&, foundation::IInspectable const&) {
+                        if (const auto owner = weak.lock()) owner->on_item_closed(id);
                     }
                 );
                 frameArrivedToken = framePool.FrameArrived(
-                    [this](FramePool const& sender, foundation::IInspectable const&) {
-                        on_frame_arrived(sender);
+                    [weak, id](FramePool const& sender, foundation::IInspectable const&) {
+                        if (const auto owner = weak.lock()) owner->on_frame_arrived(sender, id);
                     }
                 );
                 stopping = false;
@@ -268,10 +245,10 @@ struct WindowsSourceCapture::Impl {
         }
     }
 
-    void on_item_closed() noexcept {
+    void on_item_closed(std::uint64_t id) noexcept {
         {
             std::scoped_lock lock(mutex);
-            if (!running || stopping || generation == 0) return;
+            if (id != registration || !running || stopping || generation == 0) return;
             ++callbacksInFlight;
         }
         CallbackGuard guard{*this};
@@ -299,10 +276,10 @@ struct WindowsSourceCapture::Impl {
         }
     }
 
-    void on_frame_arrived(FramePool const& sender) noexcept {
+    void on_frame_arrived(FramePool const& sender, std::uint64_t id) noexcept {
         {
             std::scoped_lock lock(mutex);
-            if (!running || stopping || generation == 0) return;
+            if (id != registration || !running || stopping || generation == 0) return;
             ++callbacksInFlight;
         }
         CallbackGuard guard{*this};
@@ -469,9 +446,9 @@ struct WindowsSourceCapture::Impl {
     }
 };
 
-WindowsSourceCapture::WindowsSourceCapture() : impl_(std::make_unique<Impl>()) {}
+WindowsSourceCapture::WindowsSourceCapture() : impl_(std::make_shared<Impl>()) {}
 
-WindowsSourceCapture::~WindowsSourceCapture() = default;
+WindowsSourceCapture::~WindowsSourceCapture() { impl_->stop_and_drain(); }
 
 bool WindowsSourceCapture::start(
     HMONITOR monitor,
@@ -481,7 +458,19 @@ bool WindowsSourceCapture::start(
     std::uint32_t maximumRate
 ) {
     return impl_->start(
-        monitor, generation, std::move(callback), std::move(terminal), maximumRate
+        monitor, nullptr, generation, std::move(callback), std::move(terminal), maximumRate
+    );
+}
+
+bool WindowsSourceCapture::start_owned_window(
+    HWND window,
+    std::uint64_t generation,
+    FrameCallback callback,
+    TerminalCallback terminal,
+    std::uint32_t maximumRate
+) {
+    return impl_->start(
+        nullptr, window, generation, std::move(callback), std::move(terminal), maximumRate
     );
 }
 

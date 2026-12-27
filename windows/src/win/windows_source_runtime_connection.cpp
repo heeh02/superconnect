@@ -6,16 +6,6 @@
 #include <utility>
 
 namespace superconnect {
-namespace {
-
-bool valid_rotation(DXGI_MODE_ROTATION rotation) noexcept {
-    return rotation == DXGI_MODE_ROTATION_IDENTITY
-        || rotation == DXGI_MODE_ROTATION_ROTATE90
-        || rotation == DXGI_MODE_ROTATION_ROTATE180
-        || rotation == DXGI_MODE_ROTATION_ROTATE270;
-}
-
-}  // namespace
 
 void WindowsSourceRuntime::handle_share(
     const WindowsSourceShareIntent& intent,
@@ -356,11 +346,7 @@ bool WindowsSourceRuntime::active_transport(
 bool WindowsSourceRuntime::valid_intent(
     const WindowsSourceShareIntent& intent
 ) const noexcept {
-    return intent.endpoint.valid()
-        && intent.monitor.monitor != nullptr
-        && intent.monitor.width >= 2 && intent.monitor.height >= 2
-        && (intent.monitor.width % 2) == 0 && (intent.monitor.height % 2) == 0
-        && valid_rotation(intent.monitor.rotation);
+    return intent.endpoint.valid() && intent.monitor.supported();
 }
 
 std::uint64_t WindowsSourceRuntime::endpoint_id(
