@@ -230,7 +230,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
             release_remote_input("user_stop");
             if (gSourceController) gSourceController->request_stop();
             if (gServer && gVideo) {
-                if (const auto generation = gServer->ready_generation()) gVideo->end_session(*generation);
+                if (const auto generation = gServer->ready_generation())
+                    static_cast<void>(gVideo->end_session(*generation));
             }
             if (gMirror.hwnd()) SendMessageW(gMirror.hwnd(), WM_CLOSE, 0, 0);
             reconcile_roles();

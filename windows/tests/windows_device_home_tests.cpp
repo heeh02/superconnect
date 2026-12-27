@@ -50,6 +50,21 @@ int main() {
     require(!IsWindowEnabled(stopCurrent), "stop already requested is shown without repeated actions");
     home.refresh(receiving, WindowsSourceRuntimeState::recovering);
     require(IsWindowEnabled(stopCurrent), "source recovery can always be stopped");
+    RustReceiverPresentation retry(false);
+    require(retry.available(), "Rust listener projection is available");
+    for (const bool anotherRoute : {false, true}) {
+        require(retry.apply({ReceiverPresentationFact::listenerRetryScheduled, 0, 500, 0, anotherRoute}).accepted,
+            "real listener retry event is accepted");
+        const auto snapshot = retry.snapshot();
+        home.refresh(snapshot, WindowsSourceRuntimeState::idle);
+        require(snapshot.generation == 0 && snapshot.phase == ReceiverPhase::recovering
+                && snapshot.listenerReady == anotherRoute && !windows_receiver_session_in_progress(snapshot)
+                && !IsWindowEnabled(stopCurrent),
+            "listener recovery without a peer cannot expose Stop or trigger role confirmation");
+        require(std::wstring_view(home.summary_text()).find(anotherRoute ? L"其他地址" : L"接收服务")
+                != std::wstring_view::npos, "listener retry describes available routes and never a lost stream");
+    }
+    receiving.generation = 42;
     for (const auto phase : {ReceiverPhase::authenticating, ReceiverPhase::awaitingApproval,
              ReceiverPhase::preparingMedia, ReceiverPhase::awaitingAnchor, ReceiverPhase::streaming,
              ReceiverPhase::recovering, ReceiverPhase::degraded}) {
@@ -62,6 +77,7 @@ int main() {
     home.command(WindowsDeviceHome::sendCommand);
     require(std::wstring_view(home.summary_text()).find(L"连接请求") != std::wstring_view::npos,
         "opening Send does not hide a pending receiver connection");
+    receiving.generation = 0;
     receiving.phase = ReceiverPhase::listening;
     home.refresh(receiving, WindowsSourceRuntimeState::idle);
     require(!IsWindowEnabled(stopCurrent), "an idle listener is not presented as an active shared session");

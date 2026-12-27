@@ -43,6 +43,9 @@ constexpr UINT row = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
 } // namespace
 
 bool windows_receiver_session_in_progress(const ReceiverPresentationSnapshot& receiver) noexcept {
+    // A listener retry also enters recovering. Only the Core owner assigns
+    // a nonzero generation to a peer that can be stopped or switched away.
+    if (receiver.generation == 0) return false;
     switch (receiver.phase) {
     case ReceiverPhase::authenticating:
     case ReceiverPhase::awaitingApproval:
@@ -368,6 +371,9 @@ const wchar_t* WindowsDeviceHome::summary_text() const noexcept {
     if (receiver_.phase == ReceiverPhase::awaitingApproval) return L"收到连接请求，请在配对提示中核对设备。";
     if (receiver_.phase == ReceiverPhase::preparingMedia || receiver_.phase == ReceiverPhase::awaitingAnchor)
         return L"设备已连接，正在等待画面。";
+    if (receiver_.phase == ReceiverPhase::recovering && receiver_.generation == 0)
+        return receiver_.listenerReady ? L"部分接收地址正在更新，仍可从其他地址连接。"
+                                       : L"接收服务暂未就绪，正在重试。";
     if (receiver_.phase == ReceiverPhase::recovering) return L"接收画面中断，正在恢复。可随时停止接收。";
     if (receiver_.phase == ReceiverPhase::degraded) return L"正在接收画面，传输暂不流畅。可查看镜像窗口或停止接收。";
     if (receiver_.shows_video()) return L"正在接收画面，可在独立镜像窗口中查看。";
