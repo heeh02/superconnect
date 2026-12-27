@@ -251,7 +251,7 @@ assert.ok(stoppedQueued >= 0 && fenceReleased > stoppedQueued,
 
 if (sdk === null) {
   process.stderr.write('harmony_source_capture_sdk_not_executed: current native headers unavailable; '
-    + 'set DEVECO_SDK_HOME or SC_DEVECO_HOME to the 5070 DevEco installation\n');
+    + 'set DEVECO_SDK_HOME or SC_DEVECO_HOME to a verified DevEco installation\n');
   process.exitCode = 73;
 } else {
   process.stdout.write('PASS: Harmony source capture API, consent, H264, restart and lifecycle fixture\n');

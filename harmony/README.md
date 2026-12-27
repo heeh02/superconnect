@@ -32,7 +32,12 @@ harmony/                       # a complete, buildable DevEco Studio project
 
 ## Build & run (DevEco Studio)
 
-Targets **HarmonyOS NEXT (API 12+)**. This is a self-contained project — no shell-project step.
+This native **HarmonyOS NEXT** app uses ArkTS, NAPI and the Rust Core. The
+[product profile](build-profile.json5) targets **HarmonyOS 6.1.1 (API 24)** and requires
+**6.1.0 (API 23)** or later. The [entry profile](entry/build-profile.json5) builds
+`arm64-v8a`. Install the HAP with a matching HarmonyOS developer signature and device profile.
+Running the Android APK in a compatibility environment does not exercise this app or its
+native capture, decoding and display paths.
 
 1. Install **DevEco Studio** + the HarmonyOS SDK (and the **Command Line Tools** for `hdc`).
 2. Open this `harmony/` folder in DevEco; run **`ohpm install`** to fetch dependencies.

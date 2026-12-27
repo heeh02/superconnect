@@ -466,6 +466,7 @@ shell-exec|tools/check-harmony-core-bridge.sh|harmony/entry/src/test/CapabilityI
 shell-exec|tools/check-harmony-core-bridge.sh|harmony/entry/src/test/CoalescedIngressFixture.mjs|node --experimental-transform-types --no-warnings "$ROOT/harmony/entry/src/test/CoalescedIngressFixture.mjs"
 shell-exec|tools/check-harmony-core-bridge.sh|harmony/entry/src/test/ExperienceCopyFixture.mjs|node --experimental-transform-types --no-warnings "$ROOT/harmony/entry/src/test/ExperienceCopyFixture.mjs"
 shell-exec|tools/check-harmony-core-bridge.sh|harmony/entry/src/test/FinalAckWriteCompletionFixture.mjs|node --experimental-transform-types --no-warnings "$ROOT/harmony/entry/src/test/FinalAckWriteCompletionFixture.mjs"
+shell-exec|tools/check-harmony-core-bridge.sh|harmony/entry/src/test/FullscreenNotificationFixture.mjs|node --experimental-transform-types --no-warnings "$ROOT/harmony/entry/src/test/FullscreenNotificationFixture.mjs"
 shell-exec|tools/check-harmony-core-bridge.sh|harmony/entry/src/test/HarmonyPairingTransactionFixture.mjs|node --experimental-transform-types --no-warnings "$ROOT/harmony/entry/src/test/HarmonyPairingTransactionFixture.mjs"
 shell-exec|tools/check-harmony-core-bridge.sh|harmony/entry/src/test/HarmonySecretLifecycleFixture.mjs|node --experimental-transform-types --no-warnings "$ROOT/harmony/entry/src/test/HarmonySecretLifecycleFixture.mjs"
 shell-exec|tools/check-harmony-core-bridge.sh|harmony/entry/src/test/HarmonyUiApi18Fixture.mjs|node --experimental-transform-types --no-warnings "$ROOT/harmony/entry/src/test/HarmonyUiApi18Fixture.mjs"

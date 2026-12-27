@@ -48,6 +48,14 @@ function sourceProfile(): ProductCapabilityProfileV2 {
 /** Source composition root: TCP dial, canonical Session owner, then capture after Ready. */
 export class SourceConnectionOwner {
   private static nextGeneration: number = 1;
+  // The native module registers one TSFN per environment. A role switch replaces
+  // AppEnvironment, so a bound method on an individual owner cannot be the TSFN.
+  private static captureOwner: SourceConnectionOwner | null = null;
+  private static readonly deliverCapture = (event: SourceCaptureEvent): void => {
+    const owner: SourceConnectionOwner | null = SourceConnectionOwner.captureOwner;
+    if (owner !== null) { owner.onCapture(event); }
+    else if (event.type === 'video') { new Uint8Array(event.data).fill(0); }
+  };
   private readonly hooks: SourceConnectionHooks;
   private readonly auth: AuthGate;
   private readonly profile: ProductCapabilityProfileV2 = sourceProfile();
@@ -58,6 +66,9 @@ export class SourceConnectionOwner {
   private readyResolve: (() => void) | null = null;
   private readyReject: ((reason?: Error) => void) | null = null;
   private active: boolean = false;
+  private finalState: string = 'idle';
+  private finalDetail: string = '';
+  private stopSerial: number = 0;
   private captureActive: boolean = false;
   private streamEpoch: number = 0;
   private sourceFrameID: number = 0;
@@ -78,18 +89,16 @@ export class SourceConnectionOwner {
   }
 
   async start(address: string, port: number, width: number, height: number): Promise<boolean> {
+    const beforeWait: number = this.stopSerial;
     const pendingStop: Promise<void> | null = this.stopCompletion;
     if (pendingStop !== null) { await pendingStop; }
-    if (this.active) { return false; }
+    if (this.active || beforeWait !== this.stopSerial) { return false; }
     this.active = true;
+    this.finalState = 'idle'; this.finalDetail = '已停止共享';
     this.captureWidth = width; this.captureHeight = height;
     this.streamEpoch = SourceConnectionOwner.allocateGeneration();
-    this.videoQueue = new SourceVideoWorkQueue(
-      (item: SourceVideoWorkItem): Promise<void> => this.processCapture(item),
-      (reason: string): void => {
-        this.hooks.status('error', reason);
-        this.stop().catch((error: Object): void => { this.hooks.log('source queue stop failed'); });
-      });
+    const epoch: number = this.streamEpoch;
+    this.hooks.status('connecting', '正在连接接收设备');
     this.ready = new Promise<void>((resolve: () => void,
                                     reject: (reason?: Error) => void): void => {
       this.readyResolve = resolve; this.readyReject = reject;
@@ -104,12 +113,17 @@ export class SourceConnectionOwner {
       closeSession: (_session: number): void => { this.closeTransport(); },
       recovering: (_reason: number): void => { this.hooks.status('recovering', '正在恢复连接'); },
       connected: (session: number): void => {
-        this.hooks.status('tcp_connected', 'TCP 已连接，等待 Rust Session Ready');
+        this.hooks.status('tcp_connected', '正在确认设备身份。首次连接时，请在接收设备上确认。');
         this.createSession(session);
       },
       terminal: (_reason: number): void => {
-        this.hooks.status('error', 'source recovery window expired');
-        this.readyReject?.(new Error('source recovery window expired')); this.readyReject = null;
+        // Leave the Core effect callback before closing its runtime. The Ready waiter
+        // may already have resolved, so expiry must also retire an active capture.
+        Promise.resolve().then((): void => {
+          if (this.active && this.streamEpoch === epoch) {
+            this.fail('连接已中断，共享已停止。请确认两台设备仍在同一网络后重试。');
+          }
+        });
       },
     });
     this.networkPath = new SourceNetworkPathOwner({
@@ -124,16 +138,32 @@ export class SourceConnectionOwner {
         this.hooks.status('recovering', '等待系统网络状态');
       }
       await this.waitReady();
-      if (!this.active || this.session?.isSourceReady() !== true) { return false; }
-      return await this.startCaptureForSession(this.session);
+      if (!this.active || this.streamEpoch !== epoch) { return false; }
+      if (this.session?.isSourceReady() !== true) { throw new Error('source session retired'); }
+      const started: boolean = await this.startCaptureForSession(this.session);
+      if (!started && this.active && this.streamEpoch === epoch) {
+        this.finalState = 'error'; this.finalDetail = '授权前连接已中断，请重新连接。';
+        await this.stop();
+      }
+      return started;
     } catch (error) {
-      this.hooks.status('error', 'source start failed ' + JSON.stringify(error));
-      await this.stop();
+      if (this.active && this.streamEpoch === epoch) {
+        this.finalState = 'error';
+        this.finalDetail = '未能连接。请检查地址、端口和配对确认，然后重试。';
+        await this.stop();
+      }
       return false;
     }
   }
 
+  private fail(detail: string): void {
+    if (!this.active) { return; }
+    this.finalState = 'error'; this.finalDetail = detail;
+    this.stop().catch((_error: Object): void => { this.hooks.log('source cleanup failed'); });
+  }
+
   async stop(): Promise<void> {
+    this.stopSerial++;
     const pendingStop: Promise<void> | null = this.stopCompletion;
     if (pendingStop !== null) { await pendingStop; return; }
     if (!this.active && this.socket === null && this.session === null) { return; }
@@ -145,22 +175,22 @@ export class SourceConnectionOwner {
 
   private async completeStop(): Promise<void> {
     this.active = false;
-    this.networkPath?.stop();
-    this.networkPath = null;
-    this.connectionRecovery?.stop();
-    this.connectionRecovery = null;
-    this.videoQueue?.close();
-    this.videoQueue = null;
+    if (SourceConnectionOwner.captureOwner === this) { SourceConnectionOwner.captureOwner = null; }
+    this.videoQueue?.close(); this.videoQueue = null;
     if (this.captureActive) {
       this.captureActive = false;
       try { sc.stopSourceCapture(); } catch (error) { this.hooks.log('capture stop failed'); }
     }
+    this.networkPath?.stop(); this.networkPath = null;
+    try { this.connectionRecovery?.stop(); }
+    catch (_error) { this.hooks.log('source recovery shutdown failed'); }
+    this.connectionRecovery = null;
     try { await this.backgroundTask?.stop(); }
     catch (error) { this.hooks.log('source background task stop failed'); }
     await this.closeTransport();
     this.readyReject?.(new Error('source stopped'));
     this.ready = null; this.readyResolve = null; this.readyReject = null;
-    this.hooks.status('idle', 'source stopped');
+    this.hooks.status(this.finalState, this.finalDetail);
   }
 
   private createSession(sessionGeneration: number): void {
@@ -189,28 +219,36 @@ export class SourceConnectionOwner {
     session.setCapabilityAuthorization(
       CAPABILITY_MEDIA_HOST | CAPABILITY_PROJECTION_MIRROR | CAPABILITY_TRANSPORT_TCP);
     session.setCapabilityIntentProductProfile(this.profile);
+    const current: () => boolean = (): boolean =>
+      this.active && this.session === session && this.socket === socket;
     session.onSessionReady = (): void => {
+      if (!current()) { return; }
       mediaRecovery.setPeerSupportsRecovery(session.peerMediaRecoveryVersion() === 1);
-      this.hooks.status('ready', '已完成 Auth→Record→Capability→Ready');
+      this.hooks.status('ready', '已验证接收设备，正在准备画面');
       this.readyResolve?.(); this.readyResolve = null;
       if (this.captureActive) {
-        this.reconfigureSession(session).catch((_error: Object): void => {
-          this.connectionRecovery?.connectionLost(SourceConnectionFailure.NetworkDown);
+        this.reconfigureSession(session).then((configured: boolean): void => {
+          if (!current()) { return; }
+          if (configured) { this.hooks.status('started', '已恢复屏幕共享'); }
+          else { this.connectionRecovery?.connectionLost(SourceConnectionFailure.NetworkDown); }
+        }).catch((_error: Object): void => {
+          if (current()) { this.connectionRecovery?.connectionLost(SourceConnectionFailure.NetworkDown); }
         });
       }
     };
     session.onCloseRequested = (): void => {
-      this.hooks.status('closing', 'Rust session requested close');
+      if (!current()) { return; }
+      this.hooks.status('closing', '连接已结束');
       this.connectionRecovery?.connectionLost(SourceConnectionFailure.NetworkDown);
     };
     session.onKeyframeRequested = (_reason: KeyframeRequestReason): void => {
-      mediaRecovery.requested();
+      if (current()) { mediaRecovery.requested(); }
     };
     session.onRecoveryAnchorAccepted = (identity: RecoveryAnchorIdentity): void => {
-      mediaRecovery.receiverAccepted(identity);
+      if (current()) { mediaRecovery.receiverAccepted(identity); }
     };
     session.onRecoveryAnchorOutput = (identity: RecoveryAnchorIdentity): void => {
-      mediaRecovery.receiverOutput(identity);
+      if (current()) { mediaRecovery.receiverOutput(identity); }
     };
     this.session = session;
     // The socket is already connected; this starts the Core initiator and sends canonical hello.
@@ -222,37 +260,59 @@ export class SourceConnectionOwner {
   private openAttempt(attempt: number, endpoint: SourceRecoveryEndpoint): void {
     if (!this.active) { return; }
     this.dialAttempt = attempt;
-    const socket = new SourceTcpSocketOwner({
-      connected: (): void => { this.connectionRecovery?.dialSucceeded(attempt); },
-      bytes: (value: Uint8Array): void => { this.session?.onBytes(value); },
-      failed: (reason: string): void => {
-        if (this.socket !== socket) { return; }
-        this.hooks.status('recovering', reason);
-        this.connectionRecovery?.connectionLost(SourceConnectionFailure.NetworkDown);
+    let ended: boolean = false;
+    const failed: (unreachable: boolean) => void = (unreachable: boolean): void => {
+      if (ended || !this.active || this.socket !== socket) { return; }
+      ended = true;
+      this.hooks.status('recovering', '连接已中断，正在重试');
+      this.connectionRecovery?.connectionLost(unreachable
+        ? SourceConnectionFailure.NetworkUnreachable : SourceConnectionFailure.NetworkDown);
+    };
+    const socket: SourceTcpSocketOwner = new SourceTcpSocketOwner({
+      connected: (): void => {
+        if (!ended && this.active && this.socket === socket) { this.connectionRecovery?.dialSucceeded(attempt); }
       },
-      closed: (): void => {
-        if (this.socket !== socket) { return; }
-        this.hooks.status('recovering', 'source TCP closed');
-        this.connectionRecovery?.connectionLost(SourceConnectionFailure.NetworkDown);
+      bytes: (value: Uint8Array): void => {
+        if (!ended && this.active && this.socket === socket) { this.session?.onBytes(value); }
       },
+      failed: (_reason: string): void => { failed(false); },
+      closed: (): void => { failed(false); },
     }, this.hooks.log);
     this.socket = socket;
-    this.hooks.status('connecting', endpoint.address + ':' + endpoint.port);
-    socket.connect(endpoint.address, endpoint.port).catch((_error: Object): void => {
-      this.connectionRecovery?.connectionLost(SourceConnectionFailure.NetworkUnreachable);
-    });
+    this.hooks.status('connecting', '正在连接 ' + endpoint.address + ':' + endpoint.port);
+    socket.connect(endpoint.address, endpoint.port).catch((_error: Object): void => { failed(true); });
   }
 
   private async startCaptureForSession(session: Session): Promise<boolean> {
-    if (!await this.reconfigureSession(session)) { await this.stop(); return false; }
-    if (this.captureActive) { return true; }
-    const result: number = sc.startSourceCapture(
-      this.captureWidth, this.captureHeight, this.streamEpoch, this.onCapture);
-    if (result !== 0) {
-      this.hooks.status('error', 'screen picker failed code=' + result);
+    const configured: boolean = await this.reconfigureSession(session);
+    if (!this.active || this.session !== session) { return false; }
+    if (!configured || !session.isSourceReady()) {
+      this.finalState = 'error'; this.finalDetail = '接收设备暂时无法显示画面，请重新连接。';
       await this.stop(); return false;
     }
+    if (this.captureActive) { return true; }
+    if (SourceConnectionOwner.captureOwner !== null) {
+      this.finalState = 'error'; this.finalDetail = '已有屏幕共享，请先停止再重试。';
+      await this.stop(); return false;
+    }
+    SourceConnectionOwner.captureOwner = this;
+    // A thrown binding can leave an allocated picker without a return code. Keep
+    // stop ownership until the native call has definitively rejected this start.
     this.captureActive = true;
+    let result: number;
+    try {
+      result = sc.startSourceCapture(
+        this.captureWidth, this.captureHeight, this.streamEpoch, SourceConnectionOwner.deliverCapture);
+    } catch (_error) {
+      this.finalState = 'error'; this.finalDetail = '系统无法打开屏幕选择，请重试。';
+      await this.stop(); return false;
+    }
+    if (result !== 0) {
+      this.captureActive = false;
+      this.hooks.log('screen picker failed code=' + result);
+      this.finalState = 'error'; this.finalDetail = '无法打开系统屏幕选择，请关闭其他录屏后重试。';
+      await this.stop(); return false;
+    }
     this.hooks.status('awaiting_picker', '等待系统确认屏幕选择');
     return true;
   }
@@ -262,6 +322,16 @@ export class SourceConnectionOwner {
     if (!await session.sendSourceVideoConfig(this.captureWidth, this.captureHeight, 60)) {
       return false;
     }
+    if (!this.active || this.session !== session || !session.isSourceReady()) { return false; }
+    // Admit frames only after this socket's configuration write has completed.
+    this.videoQueue?.close();
+    this.videoQueue = new SourceVideoWorkQueue(
+      (item: SourceVideoWorkItem): Promise<void> => this.processCapture(item),
+      (reason: string): void => {
+        if (!this.active || this.session !== session) { return; }
+        this.hooks.log(reason);
+        this.fail('画面发送中断。请检查网络后重试。');
+      });
     if (this.captureActive) {
       try { sc.requestSourceKeyframe(); } catch (error) {}
     }
@@ -272,6 +342,7 @@ export class SourceConnectionOwner {
     const pending: Promise<void> | null = this.transportClose;
     const session: Session | null = this.session;
     this.session = null;
+    this.videoQueue?.close(); this.videoQueue = null;
     const mediaRecovery: SourceMediaRecoveryDriver | null = this.mediaRecovery;
     this.mediaRecovery = null;
     const socket: SourceTcpSocketOwner | null = this.socket;
@@ -279,8 +350,8 @@ export class SourceConnectionOwner {
     // Detach and retire logical owners synchronously. A recovery retry may install its next
     // socket before the previous native close Promise settles; queue the exact detached socket
     // behind that Promise instead of returning early and leaking the retry generation.
-    mediaRecovery?.close();
-    session?.dispose();
+    try { mediaRecovery?.close(); } catch (_error) { this.hooks.log('source media cleanup failed'); }
+    try { session?.dispose(); } catch (_error) { this.hooks.log('source session cleanup failed'); }
     const release: () => Promise<void> = async (): Promise<void> => {
       if (socket !== null) { await socket.close(); }
     };
@@ -318,42 +389,44 @@ export class SourceConnectionOwner {
   }
 
   private readonly onCapture = (event: SourceCaptureEvent): void => {
-    if (event.generation !== this.streamEpoch) {
-      this.hooks.log('stale source capture event ignored generation=' + event.generation);
+    if (!this.active || !this.captureActive || event.generation !== this.streamEpoch) {
+      if (event.type === 'video') { new Uint8Array(event.data).fill(0); }
       return;
     }
     if (event.type === 'state') {
       const detail: string = event.state === 'error'
         ? '屏幕共享失败，系统错误码 ' + event.errorCode
         : 'screen capture state=' + event.code;
-      this.hooks.status(event.state, detail);
+      this.hooks.log(detail);
+      if (event.state === 'started') { this.hooks.status('started', '对方仅可观看，随时可以停止。'); }
       if (event.state === 'started' && this.backgroundTask !== null) {
         const captureEpoch: number = this.streamEpoch;
         this.backgroundTask.start().then((started: boolean): void => {
           if (!started && this.active && this.captureActive && this.streamEpoch === captureEpoch) {
-            this.hooks.status('error', '后台屏幕共享不可用，已停止共享');
-            this.stop().catch((error: Object): void => { this.hooks.log('source lease cleanup failed'); });
+            this.fail('后台屏幕共享不可用，已停止共享');
           }
         }).catch((error: Object): void => {
           if (!this.active || !this.captureActive || this.streamEpoch !== captureEpoch) { return; }
-          this.hooks.status('error', '后台屏幕共享不可用，已停止共享');
-          this.stop().catch((stopError: Object): void => { this.hooks.log('source lease cleanup failed'); });
+          this.fail('后台屏幕共享不可用，已停止共享');
         });
       }
       if (event.state === 'error' || event.state === 'canceled' || event.state === 'stopped' ||
           event.state === 'interrupted' || event.state === 'stopped_by_call' ||
           event.state === 'stopped_by_user_switches') {
+        this.finalState = event.state;
+        this.finalDetail = event.state === 'error' ? '系统无法共享屏幕。请关闭其他录屏后重试。'
+          : event.state === 'canceled' ? '已取消屏幕选择。' : '系统已停止共享。';
         this.captureActive = false;
         this.stop().catch((error: Object): void => { this.hooks.log('source terminal cleanup failed'); });
       }
       return;
     }
-    const bytes: Uint8Array = new Uint8Array(event.data).slice();
-    new Uint8Array(event.data).fill(0);
+    // The native event bridge gives each callback its own ArrayBuffer. Transfer its
+    // view to the bounded queue; every completion and drop clears it in place.
+    const bytes: Uint8Array = new Uint8Array(event.data);
     const queue: SourceVideoWorkQueue | null = this.videoQueue;
     if (!this.active || !this.captureActive || this.session?.isSourceReady() !== true || queue === null) {
       bytes.fill(0);
-      this.hooks.log('encoded video dropped before authenticated source Ready');
       return;
     }
     queue.enqueue({ generation: event.generation, bytes: bytes,
@@ -363,6 +436,8 @@ export class SourceConnectionOwner {
   private async processCapture(item: SourceVideoWorkItem): Promise<void> {
     try {
       const session: Session | null = this.session;
+      if (!this.active || !this.captureActive || item.generation !== this.streamEpoch ||
+          session === null || !session.isSourceReady()) { return; }
       const mediaRecovery: SourceMediaRecoveryDriver | null = this.mediaRecovery;
       const sourceFrameID: number = this.nextSourceFrameID();
       const accessUnitSeq: number = this.nextAccessUnitSeq();
@@ -371,14 +446,12 @@ export class SourceConnectionOwner {
       const recovery: RecoveryAnchorIdentity | null = recoveryPending
         ? mediaRecovery?.prepare(sourceFrameID) ?? null : null;
       if (recoveryPending && recovery === null) { return; }
-      const sent: boolean = this.active && this.captureActive &&
-        item.generation === this.streamEpoch && session !== null && session.isSourceReady()
-        ? recovery === null
-          ? await session.sendVideoAccessUnit(item.bytes, item.keyframe, item.ptsUs,
-            sourceFrameID, accessUnitSeq, this.streamEpoch)
-          : await session.sendSourceRecoveryAnchorAndVideo(recovery, item.bytes, item.keyframe,
-            item.ptsUs, sourceFrameID, accessUnitSeq, this.streamEpoch)
-        : false;
+      const sent: boolean = recovery === null
+        ? await session.sendVideoAccessUnit(item.bytes, item.keyframe, item.ptsUs,
+          sourceFrameID, accessUnitSeq, this.streamEpoch)
+        : await session.sendSourceRecoveryAnchorAndVideo(recovery, item.bytes, item.keyframe,
+          item.ptsUs, sourceFrameID, accessUnitSeq, this.streamEpoch);
+      if (!this.active || this.session !== session) { return; }
       if (recovery !== null && sent) {
         mediaRecovery?.localSubmitted(recovery);
       }

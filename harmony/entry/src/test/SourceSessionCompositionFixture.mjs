@@ -45,11 +45,11 @@ const nativeCmake = readFileSync(join(ets, '..', 'cpp', 'CMakeLists.txt'), 'utf8
 function runtimeJavaScript(source) {
   const types = [
     'boolean', 'number', 'string', 'void', 'Object', 'Error', 'Uint8Array',
-    'ProductCapabilityProfileV2', 'SourceConnectionHooks', 'AuthGate',
+    'ProductCapabilityProfileV2', 'SourceConnectionHooks', 'AuthGate', 'SourceConnectionOwner',
     'SourceTcpSocketOwner', 'Session', 'SourceVideoWorkQueue',
     'SourceConnectionRecoveryDriver', 'SourceNetworkPathOwner',
     'SourceMediaRecoveryDriver', 'SourceBackgroundTaskOwner', 'SourceRecoveryEndpoint',
-    'SourceCaptureEvent', 'SourceVideoWorkItem', 'RecoveryAnchorIdentity',
+    'SourceCaptureEvent', 'SourceVideoWorkItem\\[\\]', 'SourceVideoWorkItem', 'RecoveryAnchorIdentity',
     'KeyframeRequestReason', 'Promise<(?:void|boolean)>', 'common\\.UIAbilityContext',
     'SourceBackgroundTaskCancelled', 'Want', 'wantAgent\\.WantAgentInfo', 'WantAgent',
     'backgroundTaskManager\\.ContinuousTaskRequest',
@@ -62,10 +62,11 @@ function runtimeJavaScript(source) {
     .replace(/^export type .*;\s*$/gm, '')
     .replace(/\b(?:private|public|protected|readonly)\s+/g, '')
     .replace(/:\s*\(\([^)]*\)\s*=>\s*void\)\s*\|\s*null(?=\s*[=;])/g, '')
-    .replace(/:\s*\([^)]*\)\s*=>\s*(?:void|Promise<void>)/g, '')
+    .replace(/:\s*\([^)]*\)\s*=>\s*(?:void|boolean|Promise<void>)/g, '')
     .replace(new RegExp(':\\s*(?:' + types + ')(?:\\s*\\|\\s*(?:null|undefined))?'
       + '(?=\\s*[,)=;{])', 'g'), '')
     .replace(/new Promise<(?:void|boolean)>/g, 'new Promise')
+    .replace(/\s+as\s+SourceVideoWorkItem/g, '')
     .replace(/\s+as\s+Record<string,\s*Object>/g, '');
 }
 
@@ -296,10 +297,16 @@ export const wantAgent = {
 const sourceOwnerWork = mkdtempSync(join(tmpdir(), 'sc-harmony-source-owner-stop-race-'));
 try {
   writeRuntimeModule(join(sourceOwnerWork, 'Superconnect.mjs'), `
-export const state = { capture: null, starts: 0, stops: 0 };
+export const state = { capture: null, registered: null, starts: 0, stops: 0, throwOnStart: false };
 const sc = {
   startSourceCapture: (_width, _height, generation, callback) => {
-    state.starts += 1; state.capture = { generation, callback }; return 0;
+    // Mirror ensureThreadsafeCallback in SourceCaptureNapi.cpp. Registration is
+    // process-wide, while the workspace disposes and replaces AppEnvironment.
+    if (state.registered && state.registered !== callback) return -1002;
+    state.registered = callback;
+    state.starts += 1; state.capture = { generation, callback };
+    if (state.throwOnStart) throw new Error('binding failed after allocating the picker');
+    return 0;
   },
   stopSourceCapture: () => { state.stops += 1; state.capture = null; },
   requestSourceKeyframe: () => true,
@@ -322,9 +329,28 @@ export class ProductCapabilityProfileV2 { static create(value) { return value; }
 export const CoreSessionSide = { Initiator: 1, Responder: 2 };
 export const CoreSessionMediaRole = { Host: 1, Receiver: 2 };
 `);
-  writeRuntimeModule(join(sourceOwnerWork, 'SourceVideoWorkQueue.mjs'), `
-export class SourceVideoWorkQueue { constructor(_ready, _failed) {} enqueue(_item) {} close() {} }
-`);
+  writeRuntimeModule(join(sourceOwnerWork, 'SourceVideoWorkQueue.mjs'), workQueue);
+  const { SourceVideoWorkQueue } = await import(join(sourceOwnerWork, 'SourceVideoWorkQueue.mjs'));
+  let staleInvocations = 0;
+  const retiredBytes = new Uint8Array([1, 2, 3]);
+  const retiredQueue = new SourceVideoWorkQueue(
+    async () => { staleInvocations++; }, () => { staleInvocations++; });
+  retiredQueue.enqueue({ bytes: retiredBytes, generation: 1, ptsUs: 1, keyframe: true });
+  retiredQueue.close();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(staleInvocations, 0, 'queue dispatched after retirement');
+  assert.deepEqual(retiredBytes, new Uint8Array(3));
+  let finishFailure = null;
+  const pendingBytes = new Uint8Array([4, 5, 6]);
+  const pendingQueue = new SourceVideoWorkQueue(
+    () => new Promise((_, reject) => { finishFailure = reject; }), () => { staleInvocations++; });
+  pendingQueue.enqueue({ bytes: pendingBytes, generation: 1, ptsUs: 1, keyframe: true });
+  await Promise.resolve();
+  pendingQueue.close();
+  finishFailure(new Error('retired source send completed late'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(staleInvocations, 0, 'retired writer failure reached the new session');
+  assert.deepEqual(pendingBytes, new Uint8Array(3));
   writeRuntimeModule(join(sourceOwnerWork, 'SourceNetworkPathOwner.mjs'), `
 export class SourceNetworkPathOwner { constructor(_hooks) {} start() { return true; } stop() {} }
 `);
@@ -372,7 +398,7 @@ export class SourceTcpSocketOwner {
 }
 `);
   writeRuntimeModule(join(sourceOwnerWork, 'Session.mjs'), `
-export const state = { sessions: 0, disposed: 0 };
+export const state = { sessions: 0, disposed: 0, configResolvers: [], delayConfig: false, received: 0 };
 export class Session {
   constructor(_send, _sendCompleted, _log, _side, _role, _sendMedia) {
     state.sessions += 1; this.ready = false; this.disposed = false;
@@ -382,7 +408,10 @@ export class Session {
   setOwnerId() {} setClientLocalhost() {}
   isSourceReady() { return this.ready && !this.disposed; }
   peerMediaRecoveryVersion() { return 0; }
-  sendSourceVideoConfig() { return Promise.resolve(true); }
+  sendSourceVideoConfig() {
+    return state.delayConfig ? new Promise(resolve => state.configResolvers.push(resolve)) : Promise.resolve(true);
+  }
+  onBytes() { state.received += 1; }
   sendVideoAccessUnit() { return Promise.resolve(true); }
   sendSourceRecoveryAnchorAndVideo() { return Promise.resolve(true); }
   dispose() { this.disposed = true; state.disposed += 1; }
@@ -481,7 +510,8 @@ export const wantAgent = {
   // merely awaiting the first Promise would leave the retry socket alive after Stop.
   const raceOwner = new SourceConnectionOwner(
     {}, { status: () => {}, log: () => {} }, null);
-  assert.equal(await raceOwner.start('192.0.2.20', 8888, 1920, 1080), true);
+  assert.equal(await raceOwner.start('192.0.2.20', 8888, 1920, 1080), true,
+    'new AppEnvironment must retain the native callback object across roles');
   fakeSocket.state.delayClose = true;
   const closesBeforeRace = fakeSocket.state.closes;
   const firstTransportClose = raceOwner.closeTransport();
@@ -499,6 +529,70 @@ export const wantAgent = {
   await Promise.all([firstTransportClose, secondTransportClose]);
   fakeSocket.state.delayClose = false;
   await raceOwner.stop();
+
+  // Native video_config completion can arrive well after Stop and a fresh authenticated dial.
+  // The old completion must never reopen the picker or close the replacement.
+  const events = [];
+  const lifecycle = new SourceConnectionOwner(
+    {}, { status: (state, detail) => events.push({ state, detail }), log: () => {} }, null);
+  fakeSession.state.delayConfig = true;
+  const delayed = lifecycle.start('192.0.2.30', 8888, 1080, 1920);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fakeSession.state.configResolvers.length, 1);
+  const retiredSocket = lifecycle.socket;
+  const retiredSession = lifecycle.session;
+  const beforeStop = fakeSc.state.starts;
+  await lifecycle.stop();
+  fakeSession.state.configResolvers.shift()(true);
+  assert.equal(await delayed, false, 'a late video_config completion cannot authorize capture');
+  assert.equal(fakeSc.state.starts, beforeStop, 'the picker was reopened after Stop');
+
+  fakeSession.state.delayConfig = false;
+  assert.equal(await lifecycle.start('192.0.2.31', 8888, 1920, 1080), true);
+  const activeCapture = fakeSc.state.capture;
+  const currentSession = lifecycle.session;
+  const receivedBefore = fakeSession.state.received;
+  const beforeLateCallbacks = events.length;
+  retiredSocket.hooks.bytes(new Uint8Array([1, 2, 3]));
+  retiredSocket.hooks.connected();
+  retiredSession.onSessionReady();
+  retiredSession.onCloseRequested();
+  assert.equal(lifecycle.session, currentSession);
+  assert.equal(fakeSession.state.received, receivedBefore, 'retired bytes reached the new session');
+  assert.equal(events.length, beforeLateCallbacks, 'retired session changed the new screen');
+  const staleFrame = new Uint8Array([7, 8, 9]);
+  activeCapture.callback({ generation: activeCapture.generation - 1, type: 'video',
+    data: staleFrame.buffer, keyframe: false, ptsUs: 1 });
+  assert.deepEqual(staleFrame, new Uint8Array(3), 'late video remained in the NAPI buffer');
+  const stopsBeforeExpiry = fakeSc.state.stops;
+  lifecycle.connectionRecovery.hooks.terminal(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fakeSc.state.stops, stopsBeforeExpiry + 1, 'recovery expiry left sharing active');
+  assert.equal(lifecycle.active, false);
+  assert.equal(lifecycle.session, null);
+  assert.equal(events.at(-1).state, 'error', 'cleanup overwrote the actionable terminal state');
+  const eventCount = events.length;
+  activeCapture.callback({ generation: activeCapture.generation, type: 'state', state: 'started', code: 0 });
+  assert.equal(events.length, eventCount, 'late capture status changed a stopped session');
+  fakeSc.state.throwOnStart = true;
+  assert.equal(await lifecycle.start('192.0.2.32', 8888, 1080, 1920), false);
+  assert.equal(fakeSc.state.capture, null, 'throwing binding leaked an allocated picker');
+  assert.equal(lifecycle.active, false);
+  fakeSc.state.throwOnStart = false;
+  const next = new SourceConnectionOwner(
+    {}, { status: (state, detail) => events.push({ state, detail }), log: () => {} }, null);
+  assert.equal(await next.start('192.0.2.33', 8888, 1080, 1920), true);
+  const nextCapture = fakeSc.state.capture;
+  const currentEvents = events.length;
+  assert.equal(nextCapture.callback, activeCapture.callback, 'process callback changed after role switch');
+  assert.ok(nextCapture.generation > activeCapture.generation);
+  activeCapture.callback({ type: 'state', generation: activeCapture.generation, state: 'error', code: 2 });
+  const oldBuffer = new Uint8Array([1, 2, 3]);
+  activeCapture.callback({ type: 'video', generation: activeCapture.generation, data: oldBuffer.buffer });
+  assert.deepEqual(oldBuffer, new Uint8Array(3));
+  assert.equal(events.length, currentEvents);
+  assert.equal(next.active, true, 'stale TSFN event stopped the replacement owner');
+  await next.stop();
 } finally {
   rmSync(sourceOwnerWork, { recursive: true, force: true });
 }

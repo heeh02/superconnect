@@ -421,6 +421,8 @@ node --experimental-transform-types --no-warnings \
 node --experimental-transform-types --no-warnings \
   "$ROOT/harmony/entry/src/test/SessionTeardownFixture.mjs"
 node --experimental-transform-types --no-warnings \
+  "$ROOT/harmony/entry/src/test/FullscreenNotificationFixture.mjs"
+node --experimental-transform-types --no-warnings \
   "$ROOT/harmony/entry/src/test/TcpPeerAuthenticationFixture.mjs"
 node --experimental-transform-types --no-warnings \
   "$ROOT/harmony/entry/src/test/UdpVideoWorkerOutboundFixture.mjs"

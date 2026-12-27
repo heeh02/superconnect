@@ -5,6 +5,7 @@ harmony/entry/src/test/ControlEnvelopeRuntimeFixture.mjs
 harmony/entry/src/test/CoreReceiverPresentationRuntimeFixture.mjs
 harmony/entry/src/test/ExperienceCopyFixture.mjs
 harmony/entry/src/test/FinalAckWriteCompletionFixture.mjs
+harmony/entry/src/test/FullscreenNotificationFixture.mjs
 harmony/entry/src/test/HarmonyPairingTransactionFixture.mjs
 harmony/entry/src/test/HarmonySecretLifecycleFixture.mjs
 harmony/entry/src/test/HarmonyUiApi18Fixture.mjs

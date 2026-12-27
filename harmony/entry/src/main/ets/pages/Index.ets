@@ -88,23 +88,44 @@ struct Index {
   private receiverProgressUiAtMs: number = 0;
   private receiverTeardown: Promise<void> | null = null;
   private readonly port: number = 8888;
+  private attached: boolean = false;
+  private sourceBinding: ((state: string, detail: string) => void) | null = null;
   aboutToAppear(): void {
-    productVersion().then((version: string): void => { this.version = version; });
+    this.attached = true;
+    productVersion().then((version: string): void => { if (this.attached) { this.version = version; } });
     this.prepareEnvironment();
   }
+  aboutToDisappear(): void {
+    this.attached = false;
+    if (this.env !== null && this.env.onSourceChanged === this.sourceBinding) {
+      if (this.pairingVisible) { this.respondPairing(false); }
+      this.manager?.setCaptureEnabled(false, 'page_detached');
+      this.kbd?.reset();
+      if (this.displayMode === DisplayMode.Fullscreen) { this.windowCtl?.exitFullscreen(); }
+      this.env.detachView();
+    }
+    this.sourceBinding = null; this.manager = null; this.env = null;
+    this.inputAvailable = false; this.inputDisabled = true;
+    this.displayMode = DisplayMode.Windowed;
+  }
   private prepareEnvironment(): void {
-    if (this.env !== null || this.receiverTeardown !== null) { return; }
+    if (!this.attached || this.env !== null || this.receiverTeardown !== null) { return; }
     const ctx: common.UIAbilityContext | undefined = uiAbilityHostContext(this.getUIContext().getHostContext());
     if (ctx === undefined) { this.appendLog('UIAbility host context unavailable'); return; }
-    this.windowCtl = new WindowController(ctx, (m: string): void => { this.appendLog(m); });
-    this.windowCtl.start();
+    if (this.windowCtl === null) {
+      this.windowCtl = new WindowController(ctx, (m: string): void => { this.appendLog(m); });
+      this.windowCtl.start();
+    }
     try { this.uiPrefs = preferences.getPreferencesSync(ctx, { name: 'sc_ui' }); }
     catch (e) { this.appendLog('uiPrefs ' + JSON.stringify(e)); }
     this.env = AppEnvironment.current ?? new AppEnvironment(this.port, ctx);
     this.sourceStatus = { state: this.env.sourceState, detail: this.env.sourceDetail };
     this.env.onSourceChanged = (state: string, detail: string): void => { this.sourceStatus = { state, detail }; };
+    this.sourceBinding = this.env.onSourceChanged;
     const mgr: ConnectionManager = this.env.manager;
     this.manager = mgr;
+    this.listening = this.env.listening;
+    this.presentation = mgr.currentPresentation();
     this.wirelessOn = this.env.wireless.enabled();
     this.wifiIp = this.env.wireless.wifiIpv4();
     this.env.wireless.onPairingRequest = (peerId: string, deviceName: string, promptId: number): void => {
@@ -201,7 +222,11 @@ struct Index {
 
   private refocusIme(): void {
     if (!receiverFullscreen(this.presentation, this.displayMode)) { return; }
-    setTimeout((): void => { focusControl.requestFocus(ImeCatcher.ID); }, 50);
+    setTimeout((): void => {
+      if (this.attached && receiverFullscreen(this.presentation, this.displayMode)) {
+        focusControl.requestFocus(ImeCatcher.ID);
+      }
+    }, 50);
   }
 
   private exitFullscreen(): void {
@@ -383,7 +408,8 @@ struct Index {
     const switching: boolean = page === 'receiver' ? !sourceStateIsInactive(this.sourceStatus.state) : this.listening;
     if (switching) {
       confirmRoleSwitch(this.getUIContext(), (): void => {
-        this.endSession().then((): void => { this.navigate(page); });
+        this.endSession().then((): void => { if (this.attached) { this.navigate(page); } })
+          .catch((): void => { this.appendLog('switch session failed'); });
       });
     } else { this.navigate(page); }
   }
@@ -394,9 +420,13 @@ struct Index {
     if (this.manager === null) { return; }
     this.manager.start();
     this.listening = true;
+    if (this.env !== null) { this.env.listening = true; }
   }
 
-  private stopSession(): void { this.endSession().then((): void => { this.navigate('devices'); }); }
+  private stopSession(): void {
+    this.endSession().then((): void => { if (this.attached) { this.navigate('devices'); } })
+      .catch((): void => { this.appendLog('stop session failed'); });
+  }
 
   private async endSession(): Promise<void> {
     this.exitFullscreen();

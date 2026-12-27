@@ -27,7 +27,7 @@ function sourceStateLabel(state: string): string {
   switch (state) {
     case 'idle': return '待机';
     case 'connecting': return '连接中';
-    case 'tcp_connected': return 'TCP 已连接，等待就绪';
+    case 'tcp_connected': return '正在验证接收设备';
     case 'authenticating': return '认证中';
     case 'ready': return '准备投屏';
     case 'awaiting_picker': return '等待屏幕授权';
@@ -73,7 +73,6 @@ export struct SourceSharePanel {
   @Prop sourceState: string = 'idle';
   @Prop sourceDetail: string = '';
   onLog?: (message: string) => void;
-  @State private active: boolean = false;
   @State private addressError: string = '';
   @State private portError: string = '';
   @State private address: string = '';
@@ -98,26 +97,26 @@ export struct SourceSharePanel {
     Column({ space: 10 }) {
       Text('本机 → 接收设备').fontSize(20).fontWeight(FontWeight.Bold)
         .fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
-      Text('完成安全连接后，系统会请求屏幕选择；不会录制麦克风。')
+      Text('在两台设备上确认配对，再按系统提示选择要共享的屏幕。不录制麦克风。')
         .fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.secondaryTextDark : Theme.secondaryText)).width('100%')
       Text('镜像本机屏幕 · ' + experienceText(Copy.viewOnly)).fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText))
-      Text('找不到设备？手动连接').fontSize(18).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText))
+      Text('输入接收设备上显示的地址').fontSize(18).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText))
       Text('接收端 IPv4 地址').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
       Row({ space: 8 }) {
         TextInput({ placeholder: '接收端 IPv4 地址', text: this.address })
-          .id('source-address').type(InputType.URL).layoutWeight(1).height(Theme.controlMinHeight)
+          .id('source-address').enabled(sourceStateIsInactive(this.sourceState)).type(InputType.URL).layoutWeight(1).height(Theme.controlMinHeight)
           .onChange((value: string): void => { this.address = value.trim(); this.validateEndpoint(); })
       }.width('100%')
       if (this.addressError !== '') { Text(this.addressError).fontSize(14).fontColor(this.dark ? Theme.accentDark : Theme.busy).width('100%') }
       Text('端口').fontSize(Theme.bodyMobile).fontColor((this.dark ? Theme.primaryTextDark : Theme.primaryText)).width('100%')
       Row() {
         TextInput({ placeholder: '端口', text: this.portText })
-          .id('source-port').type(InputType.Number).width('100%').height(Theme.controlMinHeight).maxLength(5)
+          .id('source-port').enabled(sourceStateIsInactive(this.sourceState)).type(InputType.Number).width('100%').height(Theme.controlMinHeight).maxLength(5)
           .onChange((value: string): void => { this.portText = value.trim(); this.validateEndpoint(); })
       }.width('100%')
       if (this.portError !== '') { Text(this.portError).fontSize(14).fontColor(this.dark ? Theme.accentDark : Theme.busy).width('100%') }
       Row({ space: 8 }) {
-      if (!sourceStateIsInactive(this.sourceState)) {
+        if (!sourceStateIsInactive(this.sourceState)) {
           Button(experienceText(Copy.stop)).layoutWeight(1).height(Theme.controlMinHeight)
             .onClick((): void => { this.stop(); })
         } else {
@@ -129,11 +128,11 @@ export struct SourceSharePanel {
       }.width('100%')
       if (this.sourceDetail !== '') {
         Text(this.sourceDetail).fontSize(Theme.small)
-          .fontColor((this.dark ? Theme.supportTextDark : Theme.supportText)).width('100%').maxLines(2)
+          .fontColor((this.dark ? Theme.supportTextDark : Theme.supportText)).width('100%')
       }
     }
     .width('100%').padding(16).backgroundColor($r('app.color.px_surface')).borderRadius(Theme.radius)
-    .border({ width: 1, color: Theme.outline })
+    .border({ width: 1, color: this.dark ? Theme.neutral : Theme.outline })
   }
 
   private start(): void {
@@ -152,11 +151,8 @@ export struct SourceSharePanel {
     } catch (error) {
       this.onLog?.('source display geometry unavailable; using bounded fallback');
     }
-    this.active = true;
-    owner.start(this.address, port, size.width, size.height).then((started: boolean): void => {
-      if (!started) { this.active = false; }
-    }).catch((error: Object): void => {
-      this.active = false; this.onLog?.('source start failed');
+    owner.start(this.address, port, size.width, size.height).catch((error: Object): void => {
+      if (this.owner === owner) { this.onLog?.('source start failed'); }
     });
   }
 

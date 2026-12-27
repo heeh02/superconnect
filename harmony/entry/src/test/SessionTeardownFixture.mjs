@@ -26,14 +26,15 @@ const sourceStop = deferred();
 const managerStop = deferred();
 let instances = 0;
 const context = {
-  sourceStop, console, Date,
+  sourceStop, console, Date, DisplayMode: { Fullscreen: 1, Windowed: 0 },
   uiAbilityHostContext: x => x,
   preferences: { getPreferencesSync: () => ({}) },
-  WindowController: class { start() {} }, KeyboardHandler: class {}, InputRouter: class {},
+  WindowController: class { start() {} }, KeyboardHandler: class { reset() { this.resetCalled = true; } }, InputRouter: class {},
   createResources() {
     const id = ++instances;
-    return { sourceState: 'started', source: {stop: () => id === 1 ? sourceStop.promise : Promise.resolve()},
-      manager: {stopped: false, starts: 0, start() { this.starts++; }, async stop() {
+    return { sourceState: 'started', listening: false, source: {stop: () => id === 1 ? sourceStop.promise : Promise.resolve()},
+      manager: {stopped: false, starts: 0, currentPresentation: () => ({ generation: 0 }),
+        setCaptureEnabled(state) { this.input = state; }, start() { this.starts++; }, async stop() {
         this.stopped = true;
         if (id === 1) await managerStop.promise;
       }, sender() {}},
@@ -54,15 +55,17 @@ const code = `
 class AppEnvironment {
   static current = null;
   constructor() { Object.assign(this, createResources()); AppEnvironment.current = this; }
+  ${method(env, 'detachView')}
   ${method(env, 'dispose')}
 }
 class Page {
-  listening = false; receiverTeardown = null;
+  listening = false; receiverTeardown = null; attached = true; windowCtl = null;
   env = new AppEnvironment(); manager = this.env.manager;
   getUIContext() { return {getHostContext: () => ({})}; }
   appendLog() {}
   ${method(index, 'prepareEnvironment')}
   ${method(index, 'stopReceiver')}
+  ${method(index, 'aboutToDisappear')}
   ${method(index, 'beginReceiving')}
 }
 globalThis.page = new Page(); globalThis.old = page.env;
@@ -96,4 +99,23 @@ context.page.beginReceiving();
 context.page.beginReceiving();
 assert.equal(context.page.manager.starts, 1, 'start only after request, once');
 assert.equal(context.page.listening, true);
+const live = context.page.env;
+assert.equal(live.listening, true);
+context.page.aboutToDisappear();
+assert.equal(live.onSourceChanged, null);
+assert.equal(live.wireless.onPairingRequest, null);
+assert.equal(live.manager.onStreamInfo, undefined);
+assert.equal(live.manager.input, false);
+assert.equal(live.manager.stopped, false, 'view disappearance stopped a user-owned session');
+context.page.prepareEnvironment();
+assert.equal(context.page.env, null, 'a detached view rebound application resources');
+context.page.attached = true;
+context.page.prepareEnvironment();
+assert.equal(context.page.env, live);
+assert.equal(context.page.listening, true);
+const lateStop = context.page.stopReceiver();
+context.page.aboutToDisappear();
+await lateStop;
+assert.equal(context.page.env, null);
+assert.equal(instances, 2, 'late stop opened a fresh owner for a disappeared page');
 console.log('PASS session stop, synchronous detach, serial teardown, one explicit listener start');
