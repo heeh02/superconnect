@@ -91,6 +91,9 @@ set(presentation_authority_files
     "${cmake_source}"
     "${main}" "${product_bootstrap}" "${runtime}" "${runtime_header}"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_source_monitor.cpp"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_source_picker.cpp"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_source_picker.hpp"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_source_controller.cpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_source_runtime.hpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_identity.cpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_identity.hpp"
@@ -110,6 +113,7 @@ set(presentation_authority_files
     "${progress_driver}" "${progress_driver_header}"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/rust_receiver_presentation_active_tests.cpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/windows_device_home_tests.cpp"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/windows_source_picker_lab.cpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/windows_gui_projection_tests.cpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/windows_mirror_geometry_tests.cpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/windows_phone_control_tests.cpp"
@@ -224,7 +228,7 @@ endif()
 # addresses only on demand and rejects unsupported geometry before role handoff.
 # Seal the address provider and shared display validation alongside the native
 # controls, DPI-aware mirror actions and the existing presentation graph.
-set(expected_presentation_authority_seal "ca7202ac60db72655ce0516c11b29241e467e2b8122f86299c976385c034ec55")
+set(expected_presentation_authority_seal "e508bb6c3c9058ef777902c79cac526a9beeeaa23bf798de6dfbe484e8c47c53")
 if(NOT presentation_authority_seal STREQUAL expected_presentation_authority_seal)
     message(FATAL_ERROR "windows_presentation_authority_seal:${presentation_authority_seal}")
 endif()

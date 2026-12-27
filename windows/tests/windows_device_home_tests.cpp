@@ -1,8 +1,12 @@
 #include "win/windows_device_home.hpp"
 #include "win/windows_mirror_window.hpp"
 #include "win/windows_source_view.hpp"
+#include "win/windows_source_frame_copy.hpp"
+#include "win/windows_source_capture_device.hpp"
 #include "win/windows_receiver_identity.hpp"
 #include <atomic>
+#include <cstring>
+#include <vector>
 #include <chrono>
 #include <future>
 #include <thread>
@@ -11,7 +15,81 @@
 
 using namespace superconnect;
 void require(bool value,const char* reason) { if(!value) { std::cerr<<"FAIL: "<<reason<<'\n'; std::exit(1); } }
-int main() {
+void check_picker_lifetime() {
+    WindowsPickTicket closed;
+    require(closed.close() && !closed.finish(WindowsPickState::selected)
+            && closed.state() == WindowsPickState::closed, "close before publication wins");
+    WindowsPickTicket retired;
+    require(retired.retire() == WindowsPickState::pending
+            && !retired.finish(WindowsPickState::selected) && !retired.close(),
+            "a late picker completion cannot revive a retired operation");
+    WindowsPickTicket cancelled;
+    require(cancelled.finish(WindowsPickState::cancelled)
+            && !cancelled.finish(WindowsPickState::selected), "cancel is final for this picker");
+    WindowsPickTicket accepted;
+    require(accepted.finish(WindowsPickState::selected) && accepted.close()
+            && !accepted.finish(WindowsPickState::selected), "closed target cannot be selected again");
+    WindowsSourceCapture capture;
+    require(!capture.start_picked({}, 1, [](WindowsSourceFrame) {}) && !capture.running(),
+            "a missing system item never selects the default monitor");
+}
+
+void check_odd_window_copy() {
+    using Microsoft::WRL::ComPtr;
+    constexpr WindowsPickedSize raw{641, 361};
+    static_assert(raw.encoded_width() == 640 && raw.encoded_height() == 360);
+    static_assert(raw != WindowsPickedSize{640, 360});
+    static_assert(!WindowsPickedSize{1, 2}.valid() && !WindowsPickedSize{640, 0}.valid());
+    static_assert(!WindowsPickedSize{16385, 2}.valid());
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    const bool hardware = create_windows_source_capture_device(device, context);
+    if (!hardware) {
+        require(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr,
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
+            &device, nullptr, &context)), "a D3D11 fixture device is available");
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = raw.width;
+    desc.Height = raw.height;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.ArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    std::vector<std::uint32_t> pixels(raw.width * raw.height, 0xffee7711U);
+    for (unsigned y = 0; y < raw.encoded_height(); ++y) {
+        for (unsigned x = 0; x < raw.encoded_width(); ++x) {
+            pixels[y * raw.width + x] = 0xff000000U | (y << 12) | x;
+        }
+    }
+    D3D11_SUBRESOURCE_DATA data{pixels.data(), raw.width * 4U, 0};
+    ComPtr<ID3D11Texture2D> source, output, staging;
+    require(SUCCEEDED(device->CreateTexture2D(&desc, &data, &source)), "odd test texture");
+    WindowsSourceFrameCopy copy;
+    require(copy.copy(device.Get(), context.Get(), source.Get(), raw.encoded_width(),
+                      raw.encoded_height(), output), "copy an odd-size view-only target");
+    output->GetDesc(&desc);
+    require(desc.Width == 640 && desc.Height == 360, "NV12 canvas uses the even interior");
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    require(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &staging)), "readback texture");
+    context->CopyResource(staging.Get(), output.Get());
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    require(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)), "map readback");
+    for (unsigned y = 0; y < desc.Height; ++y) {
+        const auto* row = static_cast<const std::uint8_t*>(mapped.pData)
+            + static_cast<std::size_t>(y) * mapped.RowPitch;
+        require(std::memcmp(row, pixels.data() + y * raw.width, desc.Width * 4) == 0,
+                "all origin-aligned pixels survive and odd right/bottom padding is omitted");
+    }
+    context->Unmap(staging.Get(), 0);
+    std::cout << "PICKER_COPY hardware=" << hardware << " input=641x361 output=640x360" << std::endl;
+}
+
+namespace superconnect { int windows_source_picker_lab(std::string_view mode); }
+int main(int argc, char** argv) {
+    if (argc != 1) return argc == 2 ? windows_source_picker_lab(argv[1]) : 1;
+    check_picker_lifetime();
+    check_odd_window_copy();
     HWND main=CreateWindowExW(WS_EX_CONTROLPARENT,L"STATIC",L"Device home fixture",WS_OVERLAPPEDWINDOW,
         0,0,960,680,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     require(main!=nullptr,"main HWND created");
@@ -61,6 +139,23 @@ int main() {
     require(intent->monitor.monitor == monitors[0].monitor && intent->monitor.width == monitors[0].width
         && intent->monitor.height == monitors[0].height && intent->monitor.rotation == monitors[0].rotation,
         "friendly monitor label preserves the actual native capture selection");
+    // This fixture has a deliberately hidden owner. No system picker or
+    // capture is opened in unattended CTest. A failed choice must retire
+    // the previous monitor and require an explicit new selection.
+    const auto pick = GetDlgItem(home.send_panel(), WindowsSourceView::pickerControl);
+    require(pick && IsWindowEnabled(pick) && !IsWindowVisible(main), "system picker action exists");
+    require(source.handle_command(MAKEWPARAM(WindowsSourceView::pickerControl, BN_CLICKED)),
+            "failed picker invocation handled");
+    source.update_controls({}, false);
+    require(!source.selected_intent() && SendMessageW(combo, CB_GETCURSEL, 0, 0) == CB_ERR
+            && !IsWindowEnabled(GetDlgItem(home.send_panel(), WindowsSourceView::shareControl)),
+            "no implicit screen after a failed picker");
+    require(source.handle_command(MAKEWPARAM(WindowsSourceView::pickerWake, BN_CLICKED))
+            && source.handle_command(MAKEWPARAM(WindowsSourceView::shareControl, BN_CLICKED))
+            && !shares, "late wake and disabled Share cannot send a previous selection");
+    SendMessageW(combo, CB_SETCURSEL, 0, 0);
+    require(source.handle_command(MAKEWPARAM(WindowsSourceView::monitorControl, CBN_SELCHANGE))
+            && source.selected_intent().has_value(), "explicit monitor choice restores the target");
     auto replacement = monitors.front();
     replacement.deviceName += L"-different";
     require(!WindowsSourceView::monitor_available(replacement), "reject a reused monitor handle");

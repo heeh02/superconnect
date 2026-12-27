@@ -1,11 +1,12 @@
 #include "win/windows_source_capture.hpp"
 #include "win/windows_source_capture_device.hpp"
+#include "win/windows_source_capture_targets.hpp"
+#include "win/windows_source_picker.hpp"
 #include "win/windows_source_frame_copy.hpp"
 
 #ifdef _WIN32
 
 #include <d3d11.h>
-#include <windows.graphics.capture.interop.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Graphics.Capture.h>
@@ -27,39 +28,6 @@ namespace foundation = winrt::Windows::Foundation;
 using NativeDxgiInterfaceAccess =
     ::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess;
 
-struct MonitorOrientation {
-    DXGI_MODE_ROTATION rotation = DXGI_MODE_ROTATION_IDENTITY;
-};
-
-std::optional<MonitorOrientation> monitor_orientation(HMONITOR monitor) {
-    if (monitor == nullptr) return std::nullopt;
-    MONITORINFOEXW monitorInfo{};
-    monitorInfo.cbSize = sizeof(monitorInfo);
-    if (!GetMonitorInfoW(monitor, &monitorInfo)) return std::nullopt;
-    DEVMODEW displayMode{};
-    displayMode.dmSize = sizeof(displayMode);
-    MonitorOrientation result;
-    if (EnumDisplaySettingsW(
-            monitorInfo.szDevice, ENUM_CURRENT_SETTINGS, &displayMode)
-        && (displayMode.dmFields & DM_DISPLAYORIENTATION) != 0) {
-        switch (displayMode.dmDisplayOrientation) {
-        case DMDO_90:
-            result.rotation = DXGI_MODE_ROTATION_ROTATE90;
-            break;
-        case DMDO_180:
-            result.rotation = DXGI_MODE_ROTATION_ROTATE180;
-            break;
-        case DMDO_270:
-            result.rotation = DXGI_MODE_ROTATION_ROTATE270;
-            break;
-        default:
-            result.rotation = DXGI_MODE_ROTATION_IDENTITY;
-            break;
-        }
-    }
-    return result;
-}
-
 template<typename WinrtObject>
 void close_if_supported(WinrtObject const& object) noexcept {
     if (!object) return;
@@ -68,36 +36,6 @@ void close_if_supported(WinrtObject const& object) noexcept {
         if (closable) closable.Close();
     } catch (...) {
     }
-}
-
-capture::GraphicsCaptureItem capture_item_for_monitor(HMONITOR monitor) {
-    auto factory = winrt::get_activation_factory<capture::GraphicsCaptureItem>();
-    auto interop = factory.as<IGraphicsCaptureItemInterop>();
-    capture::GraphicsCaptureItem item{nullptr};
-    winrt::check_hresult(interop->CreateForMonitor(
-        monitor,
-        winrt::guid_of<capture::GraphicsCaptureItem>(),
-        reinterpret_cast<void**>(winrt::put_abi(item))
-    ));
-    return item;
-}
-
-capture::GraphicsCaptureItem capture_item_for_owned_window(HWND window) {
-    const auto valid = [window] {
-        DWORD process = 0;
-        return window && GetWindowThreadProcessId(window, &process)
-            && process == GetCurrentProcessId() && GetAncestor(window, GA_ROOT) == window
-            && IsWindowVisible(window) && !IsIconic(window);
-    };
-    if (!valid()) return nullptr;
-    const auto factory = winrt::get_activation_factory<capture::GraphicsCaptureItem>();
-    const auto interop = factory.as<IGraphicsCaptureItemInterop>();
-    capture::GraphicsCaptureItem item{nullptr};
-    winrt::check_hresult(interop->CreateForWindow(
-        window, winrt::guid_of<capture::GraphicsCaptureItem>(),
-        reinterpret_cast<void**>(winrt::put_abi(item))));
-    if (!valid()) return nullptr;
-    return item;
 }
 
 direct3d::IDirect3DDevice graphics_device_from_d3d11(
@@ -134,6 +72,8 @@ struct WindowsSourceCapture::Impl : std::enable_shared_from_this<Impl> {
     std::uint64_t nextFrameId = 0;
     std::uint32_t currentWidth = 0;
     std::uint32_t currentHeight = 0;
+    std::uint32_t outputWidth = 0;
+    std::uint32_t outputHeight = 0;
     DXGI_MODE_ROTATION rotation = DXGI_MODE_ROTATION_IDENTITY;
     FrameCallback callback;
     TerminalCallback terminalCallback;
@@ -157,9 +97,10 @@ struct WindowsSourceCapture::Impl : std::enable_shared_from_this<Impl> {
         std::uint64_t requestedGeneration,
         FrameCallback handler,
         TerminalCallback terminalHandler,
-        std::uint32_t maximumRate
+        std::uint32_t maximumRate,
+        const std::shared_ptr<WindowsSourcePicker>& picked = {}
     ) {
-        if ((monitor == nullptr) == (ownedWindow == nullptr)
+        if ((monitor != nullptr) + (ownedWindow != nullptr) + (picked != nullptr) != 1
             || requestedGeneration == 0 || !handler) return false;
         {
             std::scoped_lock lock(mutex);
@@ -167,19 +108,22 @@ struct WindowsSourceCapture::Impl : std::enable_shared_from_this<Impl> {
         }
 
         try {
-            const auto orientation = ownedWindow ? std::optional{MonitorOrientation{}}
-                                                 : monitor_orientation(monitor);
+            const auto orientation = monitor ? capture_targets::monitor_orientation(monitor)
+                : std::optional{capture_targets::MonitorOrientation{}};
             if (!orientation) return false;
 
             Microsoft::WRL::ComPtr<ID3D11Device> localDevice;
             Microsoft::WRL::ComPtr<ID3D11DeviceContext> localContext;
             if (!create_windows_source_capture_device(localDevice, localContext)) return false;
             auto localGraphicsDevice = graphics_device_from_d3d11(localDevice.Get());
-            auto localItem = ownedWindow ? capture_item_for_owned_window(ownedWindow)
-                                         : capture_item_for_monitor(monitor);
+            auto localItem = picked ? picked->item()
+                : ownedWindow ? capture_targets::capture_item_for_owned_window(ownedWindow)
+                              : capture_targets::capture_item_for_monitor(monitor);
             if (!localItem) return false;
             const auto size = localItem.Size();
             if (size.Width <= 0 || size.Height <= 0) return false;
+            const WindowsPickedSize nativeSize{size.Width, size.Height};
+            if (picked && (!nativeSize.valid() || picked->size() != nativeSize)) return false;
             auto localPool = FramePool::CreateFreeThreaded(
                 localGraphicsDevice,
                 winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
@@ -212,6 +156,8 @@ struct WindowsSourceCapture::Impl : std::enable_shared_from_this<Impl> {
                 nextFrameId = 0;
                 currentWidth = static_cast<std::uint32_t>(size.Width);
                 currentHeight = static_cast<std::uint32_t>(size.Height);
+                outputWidth = picked ? nativeSize.encoded_width() : currentWidth;
+                outputHeight = picked ? nativeSize.encoded_height() : currentHeight;
                 rotation = orientation->rotation;
                 callback = std::move(handler);
                 terminalCallback = std::move(terminalHandler);
@@ -239,6 +185,10 @@ struct WindowsSourceCapture::Impl : std::enable_shared_from_this<Impl> {
                 );
                 stopping = false;
                 running = true;
+            }
+            if (picked && !picked->available()) {
+                stop_and_drain();
+                return false;
             }
             session.StartCapture();
             return true;
@@ -327,8 +277,7 @@ struct WindowsSourceCapture::Impl : std::enable_shared_from_this<Impl> {
             Microsoft::WRL::ComPtr<ID3D11Texture2D> ownedTexture;
             if (!frameCopy.copy(
                     d3dDevice.Get(), d3dContext.Get(), sourceTexture.Get(),
-                    static_cast<std::uint32_t>(contentSize.Width),
-                    static_cast<std::uint32_t>(contentSize.Height), ownedTexture)) {
+                    outputWidth, outputHeight, ownedTexture)) {
                 report_terminal();
                 return;
             }
@@ -349,8 +298,8 @@ struct WindowsSourceCapture::Impl : std::enable_shared_from_this<Impl> {
                 handler = callback;
                 result.generation = generation;
                 result.sourceFrameId = ++nextFrameId;
-                result.width = currentWidth;
-                result.height = currentHeight;
+                result.width = outputWidth;
+                result.height = outputHeight;
                 result.rotation = rotation;
                 result.systemRelativeTime100ns = compositorTime;
                 result.texture = std::move(ownedTexture);
@@ -424,6 +373,8 @@ struct WindowsSourceCapture::Impl : std::enable_shared_from_this<Impl> {
             d3dDevice.Reset();
             currentWidth = 0;
             currentHeight = 0;
+            outputWidth = 0;
+            outputHeight = 0;
             nextFrameId = 0;
             rotation = DXGI_MODE_ROTATION_IDENTITY;
             terminalReported = false;
@@ -463,6 +414,17 @@ bool WindowsSourceCapture::start(
     return impl_->start(
         monitor, nullptr, generation, std::move(callback), std::move(terminal), maximumRate
     );
+}
+
+bool WindowsSourceCapture::start_picked(
+    const std::shared_ptr<WindowsSourcePicker>& picked,
+    std::uint64_t generation,
+    FrameCallback callback,
+    TerminalCallback terminal,
+    std::uint32_t maximumRate
+) {
+    return picked && impl_->start(nullptr, nullptr, generation, std::move(callback),
+        std::move(terminal), maximumRate, picked);
 }
 
 bool WindowsSourceCapture::start_owned_window(
