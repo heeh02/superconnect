@@ -224,7 +224,7 @@ endif()
 # addresses only on demand and rejects unsupported geometry before role handoff.
 # Seal the address provider and shared display validation alongside the native
 # controls, DPI-aware mirror actions and the existing presentation graph.
-set(expected_presentation_authority_seal "ca7202ac60db72655ce0516c11b29241e467e2b8122f86299c976385c034ec55")
+set(expected_presentation_authority_seal "179dba159101e10f3a89b83512196930349517580ea968b56793c4d791689e8d")
 if(NOT presentation_authority_seal STREQUAL expected_presentation_authority_seal)
     message(FATAL_ERROR "windows_presentation_authority_seal:${presentation_authority_seal}")
 endif()

@@ -51,6 +51,7 @@ superconnect::WindowsPairingPrompt gPairingPrompt;
 std::atomic<HWND> gWindow{nullptr};
 std::atomic<bool> gReceiverStopCompleted{false};
 bool gClosePromptOpen = false;
+bool gRolePromptOpen = false;
 std::jthread gReceiverStopWorker;
 std::mutex gPresentationMutex;
 std::deque<superconnect::ReceiverPresentationEvent> gPresentationMailbox;
@@ -221,10 +222,37 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         gHome.theme_changed();
         break;
     case WM_COMMAND:
+        if (LOWORD(wParam) == superconnect::WindowsDeviceHome::stopCurrentCommand) {
+            gPairingPrompt.dismiss();
+            release_remote_input("user_stop");
+            if (gSourceController) gSourceController->request_stop();
+            if (gServer && gVideo) {
+                if (const auto generation = gServer->ready_generation()) gVideo->end_session(*generation);
+            }
+            if (gMirror.hwnd()) SendMessageW(gMirror.hwnd(), WM_CLOSE, 0, 0);
+            reconcile_roles();
+            return 0;
+        }
         if (LOWORD(wParam) == superconnect::WindowsDeviceHome::mirrorCommand) { gMirror.show(); return 0; }
         if (gHome.command(LOWORD(wParam))) {
             if (gSourceController) gSourceController->layout_controls();
             return 0;
+        }
+        if (gRolePromptOpen) return 0;
+        if (LOWORD(wParam) == superconnect::WindowsSourceView::shareControl
+            && HIWORD(wParam) == BN_CLICKED && gSourceController && gPresentation
+            && gSourceController->has_valid_share_request()
+            && superconnect::windows_receiver_session_in_progress(gPresentation->snapshot())) {
+            const auto generation = gPresentation->snapshot().generation;
+            gRolePromptOpen = true;
+            const auto answer = MessageBoxW(window,
+                L"这台电脑正在接收画面。开始投出将断开当前接收会话。是否继续？",
+                L"切换为投出本机", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2);
+            gRolePromptOpen = false;
+            if (answer != IDYES || !IsWindow(window) || !gSourceController || !gPresentation) return 0;
+            const auto current = gPresentation->snapshot();
+            if (superconnect::windows_receiver_session_in_progress(current)
+                && current.generation != generation) return 0;
         }
         if (gSourceController && gSourceController->handle_command(wParam)) {
             reconcile_roles();
@@ -290,7 +318,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         gHome.paint(dc); EndPaint(window,&paint); return 0;
     }
     case WM_CLOSE:
-        if (gClosePromptOpen) return 0;
+        if (gClosePromptOpen || gRolePromptOpen) return 0;
         if (gMirror.active() || (gSourceController && gSourceController->source_active())) {
             gClosePromptOpen = true;
             const int answer=MessageBoxW(window,L"退出将停止当前投屏。确定退出？",L"退出 Superconnect",

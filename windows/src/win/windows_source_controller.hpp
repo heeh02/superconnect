@@ -24,6 +24,7 @@ public:
     void update_controls();
     void set_receiver_fullscreen(bool fullscreen);
     [[nodiscard]] bool handle_command(WPARAM wParam);
+    [[nodiscard]] bool has_valid_share_request() const;
     void request_stop();
 
     [[nodiscard]] bool needs_receiver_stopped() const noexcept;

@@ -38,7 +38,33 @@ int main() {
     home.refresh(receiving, WindowsSourceRuntimeState::streaming);
     require(std::wstring_view(home.summary_text()) == L"正在投屏 · 仅查看",
         "send summary projects actual Source streaming fact");
+    const auto stopCurrent = GetDlgItem(main, WindowsDeviceHome::stopCurrentCommand);
+    require(stopCurrent != nullptr, "global Stop is a real native button");
+    for (const auto page : {WindowsDeviceHome::devicesCommand, WindowsDeviceHome::sendCommand,
+             WindowsDeviceHome::receiveCommand, WindowsDeviceHome::helpCommand}) {
+        home.command(page);
+        require((GetWindowLongPtrW(stopCurrent, GWL_STYLE) & WS_VISIBLE)
+                && IsWindowEnabled(stopCurrent), "global Stop remains reachable on every page while sending");
+    }
+    home.refresh(receiving, WindowsSourceRuntimeState::stopping);
+    require(!IsWindowEnabled(stopCurrent), "stop already requested is shown without repeated actions");
+    home.refresh(receiving, WindowsSourceRuntimeState::recovering);
+    require(IsWindowEnabled(stopCurrent), "source recovery can always be stopped");
+    for (const auto phase : {ReceiverPhase::authenticating, ReceiverPhase::awaitingApproval,
+             ReceiverPhase::preparingMedia, ReceiverPhase::awaitingAnchor, ReceiverPhase::streaming,
+             ReceiverPhase::recovering, ReceiverPhase::degraded}) {
+        receiving.phase = phase;
+        home.refresh(receiving, WindowsSourceRuntimeState::idle);
+        require(IsWindowEnabled(stopCurrent), "pending, connected and recovering receiver can be stopped");
+    }
+    receiving.phase = ReceiverPhase::awaitingApproval;
     home.refresh(receiving, WindowsSourceRuntimeState::idle);
+    home.command(WindowsDeviceHome::sendCommand);
+    require(std::wstring_view(home.summary_text()).find(L"连接请求") != std::wstring_view::npos,
+        "opening Send does not hide a pending receiver connection");
+    receiving.phase = ReceiverPhase::listening;
+    home.refresh(receiving, WindowsSourceRuntimeState::idle);
+    require(!IsWindowEnabled(stopCurrent), "an idle listener is not presented as an active shared session");
     source.update_controls({}, false);
     require(IsWindowEnabled(GetDlgItem(home.send_panel(), WindowsSourceView::shareControl)),
         "Share is enabled on the first launch");
@@ -179,6 +205,12 @@ int main() {
         GetWindowRect(GetDlgItem(home.send_panel(),WindowsSourceView::endpointControl),&field);
         MapWindowPoints(nullptr,home.send_panel(),reinterpret_cast<POINT*>(&field),2);
         require(field.left>=0 && field.right<=panel.right,"home Source field fits at supported widths");
+        RECT client{},stopBounds{};
+        GetClientRect(main,&client); GetWindowRect(stopCurrent,&stopBounds);
+        MapWindowPoints(nullptr,main,reinterpret_cast<POINT*>(&stopBounds),2);
+        require(stopBounds.left>=0 && stopBounds.right<=client.right
+                && stopBounds.top>=0 && stopBounds.bottom<=client.bottom,
+            "global Stop fits within the native window at supported sizes");
     }
     require(source.handle_command(MAKEWPARAM(WindowsSourceView::shareControl,BN_CLICKED)),
         "the Share button handles validation locally");

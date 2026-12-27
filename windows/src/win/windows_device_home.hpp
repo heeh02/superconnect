@@ -8,12 +8,15 @@
 
 namespace superconnect {
 enum class WindowsHomePage { devices, send, receive, help };
+// Native UI projection only; the shared session owner remains authoritative.
+bool windows_receiver_session_in_progress(const ReceiverPresentationSnapshot&) noexcept;
 class WindowsDeviceHome final {
 public:
     static constexpr int devicesCommand = 6100, sendCommand = 6101, receiveCommand = 6102;
     static constexpr int helpCommand = 6103, mirrorCommand = 6104;
     static constexpr int quickSendCommand = 6105, quickReceiveCommand = 6106;
     static constexpr int refreshCommand = 6107, addressControl = 6108, summaryControl = 6109;
+    static constexpr int stopCurrentCommand = 6110;
     bool create(HWND window);
     void destroy();
     void layout();
@@ -31,6 +34,7 @@ private:
     static LRESULT CALLBACK panel_proc(HWND, UINT, WPARAM, LPARAM);
     void update_fonts();
     void update_summary();
+    void update_stop();
     void refresh_addresses();
     struct Palette {
         COLORREF canvas, sidebar, surface, text, secondary, accent, onAccent, outline, selected;
@@ -39,6 +43,7 @@ private:
     std::array<HWND, 8> buttons_{};
     HWND sendPanel_ = nullptr;
     HWND addresses_ = nullptr, summary_ = nullptr;
+    HWND stopCurrent_ = nullptr;
     HFONT body_ = nullptr, title_ = nullptr, heading_ = nullptr, icon_ = nullptr;
     HBRUSH canvas_ = nullptr, surface_ = nullptr;
     unsigned dpi_ = 0;
