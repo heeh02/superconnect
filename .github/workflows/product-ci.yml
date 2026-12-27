@@ -1,0 +1,159 @@
+name: Product build and tests
+
+# Public, disposable build hosts. These jobs have no signing/deployment secrets and do not
+# certify physical-device interoperability or replace the separately reviewed release gates.
+# Toolchain authority: release/TOOLCHAINS.lock.json
+on:
+  push:
+    branches: [main, 'codex/product-*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: product-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    name: Rust and portable contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Record host and install pinned Rust
+        run: |
+          printf 'source=%s image=%s/%s\n' "$GITHUB_SHA" "$ImageOS" "$ImageVersion"
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt,clippy,llvm-tools-preview
+          rustc --version --verbose
+      - name: Check public source and CI policy
+        run: |
+          python3 tools/check-free-source.py
+          python3 tools/check-toolchain-lock.py
+          python3 tools/tests/test_product_ci.py
+      - name: Test Core, transport and C ABI
+        run: |
+          cargo fmt --manifest-path core/Cargo.toml -- --check
+          cargo fmt --manifest-path transport/Cargo.toml -- --check
+          cargo test --locked --manifest-path core/Cargo.toml --all-features
+          cargo test --locked --manifest-path transport/Cargo.toml --all-features
+          bash transport/tests/abi-smoke.sh
+          cargo test --locked --manifest-path linux/Cargo.toml --no-default-features --lib
+      - name: Validate shared platform declarations
+        run: |
+          python3 tools/check_cross_platform_capabilities.py
+          python3 -m unittest tools.tests.test_cross_platform_capabilities
+
+  windows:
+    name: Windows x64 native build and tests
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Record host and install pinned Rust
+        shell: pwsh
+        run: |
+          Write-Output "source=$env:GITHUB_SHA image=$env:ImageOS/$env:ImageVersion"
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt,clippy,llvm-tools-preview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup target add x86_64-pc-windows-msvc --toolchain 1.97.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Configure native Windows product
+        run: cmake -S windows -B build/windows -G "Visual Studio 17 2022" -A x64
+      - name: Build native Windows product and tests
+        run: cmake --build build/windows --config Release --parallel 2
+      - name: Run native tests
+        run: ctest --test-dir build/windows -C Release --output-on-failure --timeout 240
+      - name: Upload unsigned development executable
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-x64-unsigned-${{ github.sha }}
+          path: build/windows/Release/superconnect.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS ${{ matrix.runner }} build and host tests
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Record host and install pinned Rust
+        run: |
+          printf 'source=%s image=%s/%s\n' "$GITHUB_SHA" "$ImageOS" "$ImageVersion"
+          xcodebuild -version
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt,clippy,llvm-tools-preview
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin --toolchain 1.97.1
+          RG_ROOT="$RUNNER_TEMP/superconnect-ripgrep"
+          tools/install-pinned-ripgrep.sh "$RG_ROOT"
+          printf '%s\n' "$RG_ROOT" >> "$GITHUB_PATH"
+      - name: Build canonical host Core archive
+        run: |
+          archive="$(bash tools/build-mac-core-ffi.sh --host)"
+          printf 'SC_MAC_CORE_FFI_LIBRARY_PATH=%s\n' "$archive" >> "$GITHUB_ENV"
+      - name: Build native app and run host tests
+        run: |
+          tools/with-apple-toolchain.sh xcrun swift build --package-path mac --product superconnect-app-standard -j 2
+          bash mac/test-core-active.sh -j 2 --filter 'SuperconnectCoreTests|SuperconnectMacPlatformTests|SuperconnectAppTests'
+      - name: Assemble universal development app
+        if: matrix.runner == 'macos-15'
+        env:
+          SC_APP_PATH: ${{ runner.temp }}/Superconnect.app
+          SC_CODESIGN_IDENTITY: '-'
+        run: |
+          archive="$(bash tools/build-mac-core-ffi.sh --universal)"
+          export SC_MAC_CORE_FFI_LIBRARY_PATH="$archive"
+          zsh mac/build-standard-app.sh
+          codesign --verify --deep --strict "$SC_APP_PATH"
+          ditto -c -k --keepParent "$SC_APP_PATH" "$RUNNER_TEMP/Superconnect-macOS-universal-development.zip"
+      - name: Upload development app (not notarized)
+        if: matrix.runner == 'macos-15'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: macOS-universal-development-${{ github.sha }}
+          path: ${{ runner.temp }}/Superconnect-macOS-universal-development.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android native APK and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Record host and install pinned native tools
+        run: |
+          printf 'source=%s image=%s/%s\n' "$GITHUB_SHA" "$ImageOS" "$ImageVersion"
+          java -version
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt,clippy,llvm-tools-preview
+          rustup target add aarch64-linux-android --toolchain 1.97.1
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Build APK with verified dependencies and run unit tests
+        run: |
+          ./android/gradlew --no-daemon --dependency-verification strict -p android :protocol:test :app:testStandardDebugUnitTest :app:assembleStandardDebug
+      - name: Upload debug APK (not a release signature)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-arm64-debug-${{ github.sha }}
+          path: android/app/build/outputs/apk/standard/debug/app-standard-debug.apk
+          if-no-files-found: error
+          retention-days: 14

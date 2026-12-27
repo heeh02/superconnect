@@ -1,4 +1,5 @@
 .github/workflows/ci.yml
+.github/workflows/product-ci.yml
 qa/contracts/android-device-evidence-v2.schema.json
 qa/contracts/core-abi-behavior-v1.schema.json
 qa/contracts/core-abi-behavior-v1.vector.json
@@ -246,6 +247,7 @@ tools/tests/test_optical_presentation_evidence.py
 tools/tests/test_platform_capability_matrix.py
 tools/tests/test_privacy_support_pack.py
 tools/tests/test_private_project_panel.py
+tools/tests/test_product_ci.py
 tools/tests/test_release_manifest.py
 tools/tests/test_release_manifest_direct_v4.py
 tools/tests/test_release_manifest_v2.py

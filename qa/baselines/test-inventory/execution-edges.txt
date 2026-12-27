@@ -161,6 +161,50 @@ ci-run|.github/workflows/ci.yml|windows-receiver|Sign physical Windows Standard 
 ci-run|.github/workflows/ci.yml|windows-receiver|Verify signed Windows Standard artifact contract|$thumbprint = (Get-Content build/windows/ci-signer-thumbprint.txt -Raw).Trim()
 ci-run|.github/workflows/ci.yml|windows-receiver|Verify signed Windows Standard artifact contract|& ./windows/tests/check_product_artifacts.ps1 -StandardExe build/windows/Release/superconnect.exe -StandardMap build/windows/Release/superconnect.map -ExpectedSignerThumbprint $thumbprint
 ci-run|.github/workflows/ci.yml|windows-receiver|Verify signed Windows Standard artifact contract|if ($LASTEXITCODE -ne 0) { throw 'signed Windows Standard artifact contract failed' }
+ci-run|.github/workflows/product-ci.yml|android|Build APK with verified dependencies and run unit tests|./android/gradlew --no-daemon --dependency-verification strict -p android :protocol:test :app:testStandardDebugUnitTest :app:assembleStandardDebug
+ci-run|.github/workflows/product-ci.yml|android|Record host and install pinned native tools|"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+ci-run|.github/workflows/product-ci.yml|android|Record host and install pinned native tools|java -version
+ci-run|.github/workflows/product-ci.yml|android|Record host and install pinned native tools|printf 'source=%s image=%s/%s\n' "$GITHUB_SHA" "$ImageOS" "$ImageVersion"
+ci-run|.github/workflows/product-ci.yml|android|Record host and install pinned native tools|rustup target add aarch64-linux-android --toolchain 1.97.1
+ci-run|.github/workflows/product-ci.yml|android|Record host and install pinned native tools|rustup toolchain install 1.97.1 --profile minimal --component rustfmt,clippy,llvm-tools-preview
+ci-run|.github/workflows/product-ci.yml|macos|Assemble universal development app|archive="$(bash tools/build-mac-core-ffi.sh --universal)"
+ci-run|.github/workflows/product-ci.yml|macos|Assemble universal development app|codesign --verify --deep --strict "$SC_APP_PATH"
+ci-run|.github/workflows/product-ci.yml|macos|Assemble universal development app|ditto -c -k --keepParent "$SC_APP_PATH" "$RUNNER_TEMP/Superconnect-macOS-universal-development.zip"
+ci-run|.github/workflows/product-ci.yml|macos|Assemble universal development app|export SC_MAC_CORE_FFI_LIBRARY_PATH="$archive"
+ci-run|.github/workflows/product-ci.yml|macos|Assemble universal development app|zsh mac/build-standard-app.sh
+ci-run|.github/workflows/product-ci.yml|macos|Build canonical host Core archive|archive="$(bash tools/build-mac-core-ffi.sh --host)"
+ci-run|.github/workflows/product-ci.yml|macos|Build canonical host Core archive|printf 'SC_MAC_CORE_FFI_LIBRARY_PATH=%s\n' "$archive" >> "$GITHUB_ENV"
+ci-run|.github/workflows/product-ci.yml|macos|Build native app and run host tests|bash mac/test-core-active.sh -j 2 --filter 'SuperconnectCoreTests|SuperconnectMacPlatformTests|SuperconnectAppTests'
+ci-run|.github/workflows/product-ci.yml|macos|Build native app and run host tests|tools/with-apple-toolchain.sh xcrun swift build --package-path mac --product superconnect-app-standard -j 2
+ci-run|.github/workflows/product-ci.yml|macos|Record host and install pinned Rust|RG_ROOT="$RUNNER_TEMP/superconnect-ripgrep"
+ci-run|.github/workflows/product-ci.yml|macos|Record host and install pinned Rust|printf '%s\n' "$RG_ROOT" >> "$GITHUB_PATH"
+ci-run|.github/workflows/product-ci.yml|macos|Record host and install pinned Rust|printf 'source=%s image=%s/%s\n' "$GITHUB_SHA" "$ImageOS" "$ImageVersion"
+ci-run|.github/workflows/product-ci.yml|macos|Record host and install pinned Rust|rustup target add aarch64-apple-darwin x86_64-apple-darwin --toolchain 1.97.1
+ci-run|.github/workflows/product-ci.yml|macos|Record host and install pinned Rust|rustup toolchain install 1.97.1 --profile minimal --component rustfmt,clippy,llvm-tools-preview
+ci-run|.github/workflows/product-ci.yml|macos|Record host and install pinned Rust|tools/install-pinned-ripgrep.sh "$RG_ROOT"
+ci-run|.github/workflows/product-ci.yml|macos|Record host and install pinned Rust|xcodebuild -version
+ci-run|.github/workflows/product-ci.yml|portable|Check public source and CI policy|python3 tools/check-free-source.py
+ci-run|.github/workflows/product-ci.yml|portable|Check public source and CI policy|python3 tools/check-toolchain-lock.py
+ci-run|.github/workflows/product-ci.yml|portable|Check public source and CI policy|python3 tools/tests/test_product_ci.py
+ci-run|.github/workflows/product-ci.yml|portable|Record host and install pinned Rust|printf 'source=%s image=%s/%s\n' "$GITHUB_SHA" "$ImageOS" "$ImageVersion"
+ci-run|.github/workflows/product-ci.yml|portable|Record host and install pinned Rust|rustc --version --verbose
+ci-run|.github/workflows/product-ci.yml|portable|Record host and install pinned Rust|rustup toolchain install 1.97.1 --profile minimal --component rustfmt,clippy,llvm-tools-preview
+ci-run|.github/workflows/product-ci.yml|portable|Test Core, transport and C ABI|bash transport/tests/abi-smoke.sh
+ci-run|.github/workflows/product-ci.yml|portable|Test Core, transport and C ABI|cargo fmt --manifest-path core/Cargo.toml -- --check
+ci-run|.github/workflows/product-ci.yml|portable|Test Core, transport and C ABI|cargo fmt --manifest-path transport/Cargo.toml -- --check
+ci-run|.github/workflows/product-ci.yml|portable|Test Core, transport and C ABI|cargo test --locked --manifest-path core/Cargo.toml --all-features
+ci-run|.github/workflows/product-ci.yml|portable|Test Core, transport and C ABI|cargo test --locked --manifest-path linux/Cargo.toml --no-default-features --lib
+ci-run|.github/workflows/product-ci.yml|portable|Test Core, transport and C ABI|cargo test --locked --manifest-path transport/Cargo.toml --all-features
+ci-run|.github/workflows/product-ci.yml|portable|Validate shared platform declarations|python3 -m unittest tools.tests.test_cross_platform_capabilities
+ci-run|.github/workflows/product-ci.yml|portable|Validate shared platform declarations|python3 tools/check_cross_platform_capabilities.py
+ci-run|.github/workflows/product-ci.yml|windows|Build native Windows product and tests|cmake --build build/windows --config Release --parallel 2
+ci-run|.github/workflows/product-ci.yml|windows|Configure native Windows product|cmake -S windows -B build/windows -G "Visual Studio 17 2022" -A x64
+ci-run|.github/workflows/product-ci.yml|windows|Record host and install pinned Rust|Write-Output "source=$env:GITHUB_SHA image=$env:ImageOS/$env:ImageVersion"
+ci-run|.github/workflows/product-ci.yml|windows|Record host and install pinned Rust|if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ci-run|.github/workflows/product-ci.yml|windows|Record host and install pinned Rust|if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ci-run|.github/workflows/product-ci.yml|windows|Record host and install pinned Rust|rustup target add x86_64-pc-windows-msvc --toolchain 1.97.1
+ci-run|.github/workflows/product-ci.yml|windows|Record host and install pinned Rust|rustup toolchain install 1.97.1 --profile minimal --component rustfmt,clippy,llvm-tools-preview
+ci-run|.github/workflows/product-ci.yml|windows|Run native tests|ctest --test-dir build/windows -C Release --output-on-failure --timeout 240
 cmake-register|windows/CMakeLists.txt|add_superconnect_windows_composition_test( superconnect_windows_standard_composition_tests src/product/standard_composition.cpp )
 cmake-register|windows/CMakeLists.txt|add_test( NAME superconnect_windows_admission_vectors_current COMMAND "${CMAKE_COMMAND}" "-DNODE_EXECUTABLE=${SUPERCONNECT_NODE_EXECUTABLE}" "-DGENERATOR=${CMAKE_CURRENT_SOURCE_DIR}/../shared/lifecycle/generate-session-admission-cpp.mjs" "-DEXPECTED=${SUPERCONNECT_WINDOWS_ADMISSION_VECTORS}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/SessionAdmissionVectors.checked.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/admission_vector_fixture.cmake" )
 cmake-register|windows/CMakeLists.txt|add_test( NAME superconnect_windows_android_lab_tests COMMAND superconnect_windows_android_lab_tests )

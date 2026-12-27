@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Toolchain authority: release/TOOLCHAINS.lock.json
-# GitHub-hosted execution is forbidden. This owned-machine gate preserves the governance and
+# Formal release acceptance remains local. This owned-machine gate preserves the governance and
 # release-fixture coverage retained in the inert .github/workflows/ci.yml reference.
 set -euo pipefail
 

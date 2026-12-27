@@ -42,10 +42,61 @@ def file_mode(path: str) -> int:
     return stat.S_IMODE(os.stat(ROOT / path, follow_symlinks=False).st_mode)
 
 
+def validate_product_workflow(workflow: str, action_pins: dict[str, str]) -> None:
+    """Check the deliberately narrow public build recipe, independently of release acceptance."""
+    active = "\n".join(line for line in workflow.splitlines() if not line.lstrip().startswith("#"))
+    permissions = re.search(r"^permissions:\n((?:[ \t]+[^\n]*\n|\n)*)", active, re.MULTILINE)
+    require(permissions is not None and permissions.group(1).strip() == "contents: read",
+            "product-ci-read-only-permissions-required")
+    require(not re.search(r"^[ \t]+permissions:", active, re.MULTILINE),
+            "product-ci-job-permissions-override")
+    require(not re.search(r"\b(?:write-all|pull_request_target|self-hosted|secrets)\b|continue-on-error:", active),
+            "product-ci-privileged-or-ignored-failure-path")
+    require(not re.search(r"^\s+(?:contents|actions|id-token|packages|deployments):\s*write\b", active, re.MULTILINE),
+            "product-ci-write-permission-forbidden")
+    runners = re.findall(r"^[ \t]+runs-on:[ \t]*(.+)$", active, re.MULTILINE)
+    require(runners == ["ubuntu-24.04", "windows-2022", "${{ matrix.runner }}", "ubuntu-24.04"] and
+            re.findall(r"^[ \t]+runner:[ \t]*(.+)$", active, re.MULTILINE) == ["[macos-15, macos-15-intel]"],
+            "product-ci-runner-allowlist")
+    triggers = re.search(r"^on:\n(.*?)(?=^[A-Za-z][A-Za-z-]*:|\Z)", active, re.MULTILINE | re.DOTALL)
+    require(triggers is not None and
+            re.findall(r"^  ([A-Za-z_]+):", triggers.group(1), re.MULTILINE) == ["push", "pull_request", "workflow_dispatch"],
+            "product-ci-trigger-allowlist")
+    require(re.search(r"^on:\n  push:\n    branches: \[main, 'codex/product-\*'\]\n"
+                      r"  pull_request:\n    branches: \[main\]\n  workflow_dispatch:\s*\n", active, re.MULTILINE) is not None,
+            "product-ci-event-scope")
+    used_actions = re.findall(r"^\s*-?\s*uses:\s*([^\s#]+)", active, re.MULTILINE)
+    require(bool(used_actions), "product-ci-actions-missing")
+    for action in used_actions:
+        require(re.fullmatch(r"[^@]+@[0-9a-f]{40}", action) is not None,
+                f"product-ci-action-not-pinned:{action}")
+        name, digest = action.rsplit("@", 1)
+        require(action_pins.get(name) == digest, f"product-ci-action-lock-drift:{name}")
+    checkouts = sum(action.startswith("actions/checkout@") for action in used_actions)
+    require(checkouts == 4 and active.count("persist-credentials: false") == checkouts,
+            "product-ci-checkout-credentials")
+    require("-latest" not in active and "install stable" not in active,
+            "product-ci-moving-toolchain")
+    require(active.count("timeout-minutes:") == 4, "product-ci-job-timeouts")
+    for command in (
+        "cargo test --locked --manifest-path core/Cargo.toml --all-features",
+        "cargo test --locked --manifest-path transport/Cargo.toml --all-features",
+        "bash transport/tests/abi-smoke.sh",
+        "cargo test --locked --manifest-path linux/Cargo.toml --no-default-features --lib",
+        "ctest --test-dir build/windows -C Release --output-on-failure --timeout 240",
+        "bash mac/test-core-active.sh",
+        "--dependency-verification strict",
+        ":app:testStandardDebugUnitTest",
+        ":app:assembleStandardDebug",
+    ):
+        require(command in active, f"product-ci-missing-consumer:{command}")
+
+
 def discover_entrypoints() -> set[str]:
     """Discover convention-bound build/release entrypoints instead of trusting a hand list."""
     paths = {
         ".github/workflows/ci.yml",
+        ".github/workflows/product-ci.yml",
         "tools/gates/gate_local_environment.py",
         "tools/core_ffi_receipt.py",
         "tools/build-harmony-release.py",
@@ -95,14 +146,15 @@ def main() -> None:
         require(component.get("releaseGateStatus") == "NOT_EXECUTED",
                 f"{name}-must-be-not-executed")
     github_actions = components["githubActions"]
-    require(github_actions.get("status") == "INERT_REFERENCE" and
-            github_actions.get("execution") == "FORBIDDEN",
-            "github-actions-must-be-inert-reference")
+    require(github_actions.get("status") == "PINNED" and
+            github_actions.get("execution") == "PUBLIC_BUILD_TEST_ONLY" and
+            github_actions.get("authority") == ".github/workflows/product-ci.yml",
+            "github-actions-public-build-policy")
     runner_images = components["githubRunnerImages"]
-    require(runner_images.get("status") == "RETIRED_REFERENCE" and
-            runner_images.get("execution") == "FORBIDDEN" and
-            runner_images.get("releaseGateStatus") == "NOT_APPLICABLE",
-            "github-runner-images-must-be-retired")
+    require(runner_images.get("status") == "EXTERNAL" and
+            runner_images.get("execution") == "BUILD_TEST_ONLY" and
+            runner_images.get("releaseGateStatus") == "NOT_EXECUTED",
+            "github-runner-images-must-not-claim-release-acceptance")
 
     rust = components["rust"]
     require(rust.get("status") == "PINNED" and rust.get("version") == "1.97.1",
@@ -209,11 +261,13 @@ def main() -> None:
         require(action_pins.get(name) == digest, f"github-action-lock-drift:{name}")
     require(set(action_pins) == {action.rsplit("@", 1)[0] for action in used_actions},
             "github-action-set-drift")
-    require(runner_images.get("labels") == ["macos-15", "ubuntu-24.04", "windows-2022"],
+    product_workflow = read(".github/workflows/product-ci.yml")
+    validate_product_workflow(product_workflow, action_pins)
+    require(runner_images.get("labels") == ["macos-15", "macos-15-intel", "ubuntu-24.04", "windows-2022"],
             "github-runner-labels-drift")
     require("-latest" not in workflow, "github-runner-latest-label-forbidden")
     for label in runner_images["labels"]:
-        require(label in workflow, f"github-runner-label-missing:{label}")
+        require(label in workflow + product_workflow, f"github-runner-label-missing:{label}")
     require(workflow.count('test -n "${ImageOS:-}" && test -n "${ImageVersion:-}"') == 4,
             "github-runner-image-receipt-count")
     require(workflow.count("runner_image os=%s version=%s") == 8,
@@ -318,6 +372,7 @@ def main() -> None:
         ROOT / "ipados" / "README.md",
         ROOT / "windows" / "CMakeLists.txt",
         ROOT / ".github" / "workflows" / "ci.yml",
+        ROOT / ".github" / "workflows" / "product-ci.yml",
     ]
     moving_patterns = (
         re.compile(r"\+stable(?:\b|-)") ,

@@ -27,8 +27,10 @@ Use one writer per module in isolated worktrees. Return scoped commits; do not c
 another contributor's WIP. Before final gates, freeze the candidate so parallel writers cannot
 invalidate the clean-source check.
 
-GitHub-hosted execution is disabled. Untrusted contributions are tested on disposable owned
-environments without production secrets. Core/ABI/auth/record/security/release changes require
+Public build and host tests run in `.github/workflows/product-ci.yml` on disposable GitHub-hosted
+environments with read-only repository access and no signing or deployment secrets. The historical
+`ci.yml` remains an inert reference for the separate local release gates. Hosted build success does
+not establish device interoperability, permission behavior or release readiness. Core/ABI/auth/record/security/release changes require
 independent human review before protected merge/release. AI review supplements that obligation;
 the author cannot be the sole closer of a P0/P1 issue.
 
