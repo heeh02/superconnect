@@ -1,0 +1,48 @@
+name: Bug report / 问题报告
+description: Report a reproducible problem with a specific Superconnect build.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please report security concerns privately using SECURITY.md. Remove private screen contents, account details, keys, tokens and device serial numbers from attachments.
+        安全问题请按 SECURITY.md 私下报告。截图与日志请去除私人画面、账号、密钥、令牌和设备序列号。
+  - type: input
+    id: version
+    attributes:
+      label: Build / 软件版本
+      description: Release tag and package filename, or the exact Git commit for a source build.
+      placeholder: v0.3.0-preview.3 / package name / Git SHA
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: Devices and direction / 设备与方向
+      description: Sender and receiver OS/version, architecture, physical device or emulator, resolution and DPI. Do not include device serials.
+      placeholder: "Sender: Windows 11 x64, 1920×1080, 150%. Receiver: Android 15 emulator."
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection / 连接方式
+      options:
+        - Same LAN / 同一局域网
+        - USB forwarding / USB 转发
+        - Same host loopback / 本机回环
+        - Other / 其他（请在下文说明）
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps, expected and observed result / 操作步骤、预期与实际结果
+      description: Include pairing/permission choices, whether it happens after reconnect or rotation, and how often it occurs.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized evidence / 脱敏证据
+      description: Relevant error text, app-only screenshot or short logs. For performance, include codec, resolution, network, duration and measurement method. Do not paste a whole private desktop or unfiltered system log.

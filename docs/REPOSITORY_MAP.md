@@ -12,7 +12,7 @@ in [PROPOSAL.md](PROPOSAL.md). Directory ownership does not itself start or resu
 |---|---|---|
 | `core/` | Portable Rust decisions, codecs, crypto, recovery and versioned C ABI | OS frameworks, GUI, installer configuration |
 | `transport/` | Shared Rust TCP socket effects and separate versioned transport C ABI | Wire/auth/session policy, capture, product admission |
-| `linux/` | Private WSL Rust application and X11/FFmpeg native effects | Stable Linux availability, full-desktop WSL claims, shadow protocol |
+| `linux/` | Experimental Linux/WSL Rust application and X11/FFmpeg native effects | Stable Linux availability, full-desktop WSL claims, shadow protocol |
 | `proto/` | Wire specifications and canonical vectors | Platform orchestration |
 | `shared/` | Existing cross-language fixtures and interoperability support | Second production protocol implementation |
 | `mac/` | Swift/AppKit/ScreenCaptureKit/VideoToolbox/Network app and effects | Other platforms or portable policy |
@@ -30,7 +30,8 @@ in [PROPOSAL.md](PROPOSAL.md). Directory ownership does not itself start or resu
 GUI sends intent to composition; composition connects native effects to Rust's public API.
 Pairing, session consent and OS permissions limit available effects. The site reflects verified releases.
 
-Platform activation follows PROPOSAL, including its bounded Windows–WSL development scope.
+Platform activation follows the current productization scope in PROPOSAL; the Windows–WSL
+development composition remains a separate laboratory path from consumer platform acceptance.
 Each changed module has one explicit owner; the successor may delegate bounded implementation
 and independent review. Cross-platform candidate assembly and test execution belong to the
 integration-test owner. Keep native, Core and website changes with the appropriate module
