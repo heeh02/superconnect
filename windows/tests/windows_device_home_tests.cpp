@@ -38,11 +38,77 @@ int main() {
     home.refresh(receiving, WindowsSourceRuntimeState::streaming);
     require(std::wstring_view(home.summary_text()) == L"正在投屏 · 仅查看",
         "send summary projects actual Source streaming fact");
+    const auto stopCurrent = GetDlgItem(main, WindowsDeviceHome::stopCurrentCommand);
+    require(stopCurrent != nullptr, "global Stop is a real native button");
+    const auto settings = GetDlgItem(main, WindowsDeviceHome::settingsCommand);
+    const auto forget = GetDlgItem(main, WindowsDeviceHome::forgetAllCommand);
+    require(settings && forget && (GetWindowLongPtrW(forget, GWL_STYLE) & WS_TABSTOP),
+            "privacy settings and forget control are native keyboard-accessible buttons");
+    require(home.command(WindowsDeviceHome::settingsCommand)
+            && home.page() == WindowsHomePage::settings
+            && (GetWindowLongPtrW(forget, GWL_STYLE) & WS_VISIBLE),
+            "settings exposes the explicit local pairing reset action");
+    require(!home.command(WindowsDeviceHome::forgetAllCommand),
+            "page navigation alone cannot reset trust or bypass the application confirmation");
+    for (const auto page : {WindowsDeviceHome::devicesCommand, WindowsDeviceHome::sendCommand,
+             WindowsDeviceHome::receiveCommand, WindowsDeviceHome::helpCommand,
+             WindowsDeviceHome::settingsCommand}) {
+        home.command(page);
+        require((GetWindowLongPtrW(stopCurrent, GWL_STYLE) & WS_VISIBLE)
+                && IsWindowEnabled(stopCurrent), "global Stop remains reachable on every page while sending");
+    }
+    home.refresh(receiving, WindowsSourceRuntimeState::stopping);
+    require(!IsWindowEnabled(stopCurrent), "stop already requested is shown without repeated actions");
+    home.refresh(receiving, WindowsSourceRuntimeState::recovering);
+    require(IsWindowEnabled(stopCurrent), "source recovery can always be stopped");
+    RustReceiverPresentation retry(false);
+    require(retry.available(), "Rust listener projection is available");
+    for (const bool anotherRoute : {false, true}) {
+        require(retry.apply({ReceiverPresentationFact::listenerRetryScheduled, 0, 500, 0, anotherRoute}).accepted,
+            "real listener retry event is accepted");
+        const auto snapshot = retry.snapshot();
+        home.refresh(snapshot, WindowsSourceRuntimeState::idle);
+        require(snapshot.generation == 0 && snapshot.phase == ReceiverPhase::recovering
+                && snapshot.listenerReady == anotherRoute && !windows_receiver_session_in_progress(snapshot)
+                && !IsWindowEnabled(stopCurrent),
+            "listener recovery without a peer cannot expose Stop or trigger role confirmation");
+        require(std::wstring_view(home.summary_text()).find(anotherRoute ? L"其他地址" : L"接收服务")
+                != std::wstring_view::npos, "listener retry describes available routes and never a lost stream");
+    }
+    receiving.generation = 42;
+    for (const auto phase : {ReceiverPhase::authenticating, ReceiverPhase::awaitingApproval,
+             ReceiverPhase::preparingMedia, ReceiverPhase::awaitingAnchor, ReceiverPhase::streaming,
+             ReceiverPhase::recovering, ReceiverPhase::degraded}) {
+        receiving.phase = phase;
+        home.refresh(receiving, WindowsSourceRuntimeState::idle);
+        require(IsWindowEnabled(stopCurrent), "pending, connected and recovering receiver can be stopped");
+    }
+    receiving.phase = ReceiverPhase::awaitingApproval;
     home.refresh(receiving, WindowsSourceRuntimeState::idle);
+    home.command(WindowsDeviceHome::sendCommand);
+    require(std::wstring_view(home.summary_text()).find(L"连接请求") != std::wstring_view::npos,
+        "opening Send does not hide a pending receiver connection");
+    receiving.generation = 0;
+    receiving.phase = ReceiverPhase::listening;
+    home.refresh(receiving, WindowsSourceRuntimeState::idle);
+    require(!IsWindowEnabled(stopCurrent), "an idle listener is not presented as an active shared session");
+    home.refresh(receiving, WindowsSourceRuntimeState::idle, true);
+    require(IsWindowEnabled(stopCurrent)
+            && std::wstring_view(home.summary_text()).find(L"准备投出") != std::wstring_view::npos,
+        "pending role handoff or queued source start exposes Stop before the runtime leaves idle");
+    home.refresh(receiving, WindowsSourceRuntimeState::idle, false);
+    require(!IsWindowEnabled(stopCurrent), "retired pending source leaves the listener available");
     source.update_controls({}, false);
     require(IsWindowEnabled(GetDlgItem(home.send_panel(), WindowsSourceView::shareControl)),
         "Share is enabled on the first launch");
     const auto edit = GetDlgItem(home.send_panel(), WindowsSourceView::endpointControl);
+    const auto lookup = GetDlgItem(home.send_panel(), WindowsSourceView::discoveryControl);
+    require(lookup && IsWindowEnabled(lookup) && (GetWindowLongPtrW(lookup, GWL_STYLE) & WS_TABSTOP),
+        "Standard has an explicit keyboard-accessible device lookup");
+    source.update_controls({}, true);
+    require(!IsWindowEnabled(lookup) && !IsWindowEnabled(edit),
+        "a pending handoff locks both forms of address selection");
+    source.update_controls({}, false);
     std::cout << "address style=" << std::hex << GetWindowLongPtrW(edit, GWL_STYLE)
         << " exstyle=" << GetWindowLongPtrW(edit, GWL_EXSTYLE) << std::dec << std::endl;
     require((GetWindowLongPtrW(edit, GWL_EXSTYLE) & WS_EX_CLIENTEDGE) != 0,
@@ -179,7 +245,42 @@ int main() {
         GetWindowRect(GetDlgItem(home.send_panel(),WindowsSourceView::endpointControl),&field);
         MapWindowPoints(nullptr,home.send_panel(),reinterpret_cast<POINT*>(&field),2);
         require(field.left>=0 && field.right<=panel.right,"home Source field fits at supported widths");
+        RECT lookupBounds{};
+        GetWindowRect(lookup, &lookupBounds);
+        MapWindowPoints(nullptr, home.send_panel(), reinterpret_cast<POINT*>(&lookupBounds), 2);
+        require(field.right <= lookupBounds.left && lookupBounds.right <= panel.right
+                && lookupBounds.right > lookupBounds.left,
+            "lookup is next to the address field and in bounds");
+        RECT client{},stopBounds{};
+        GetClientRect(main,&client); GetWindowRect(stopCurrent,&stopBounds);
+        MapWindowPoints(nullptr,main,reinterpret_cast<POINT*>(&stopBounds),2);
+        require(stopBounds.left>=0 && stopBounds.right<=client.right
+                && stopBounds.top>=0 && stopBounds.bottom<=client.bottom,
+            "global Stop fits within the native window at supported sizes");
     }
+    for (const int height : {400, 420, 440, 520}) {
+        const auto dpi = GetDpiForWindow(main);
+        RECT requested{0, 0, MulDiv(720, dpi, 96), MulDiv(height, dpi, 96)};
+        AdjustWindowRectExForDpi(&requested, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_CONTROLPARENT, dpi);
+        SetWindowPos(main, nullptr, 0, 0, requested.right - requested.left,
+            requested.bottom - requested.top, SWP_NOMOVE | SWP_NOZORDER);
+        home.command(WindowsDeviceHome::settingsCommand);
+        RECT client{}, settingsBounds{}, stopBounds{};
+        GetClientRect(main, &client);
+        for (const auto control : {settings, stopCurrent, forget}) {
+            RECT bounds{};
+            GetWindowRect(control, &bounds);
+            MapWindowPoints(nullptr, main, reinterpret_cast<POINT*>(&bounds), 2);
+            require(bounds.left >= 0 && bounds.right <= client.right && bounds.top >= 0
+                    && bounds.bottom <= client.bottom,
+                    "settings, reset and global Stop fit a short high-DPI work area");
+        }
+        GetWindowRect(settings, &settingsBounds);
+        GetWindowRect(stopCurrent, &stopBounds);
+        require(settingsBounds.bottom <= stopBounds.top, "compact settings navigation does not overlap Stop");
+    }
+    home.command(WindowsDeviceHome::sendCommand);
+    source.layout_controls();
     require(source.handle_command(MAKEWPARAM(WindowsSourceView::shareControl,BN_CLICKED)),
         "the Share button handles validation locally");
     wchar_t error[256]{};
@@ -204,9 +305,14 @@ int main() {
             && GetNextDlgTabItem(main, quickReceive, TRUE) == quickSend
             && GetNextDlgTabItem(main, quickReceive, FALSE) == mirrorButton,
             "native forward and reverse tab order follows visible task cards");
+    require(!(GetWindowLongPtrW(forget, GWL_STYLE) & WS_VISIBLE)
+            && GetNextDlgTabItem(main, GetDlgItem(main, WindowsDeviceHome::helpCommand), FALSE) == settings,
+            "settings follows Help in the navigation and reset stays off other pages");
     require(home.command(WindowsDeviceHome::sendCommand)
-            && GetNextDlgTabItem(main, edit, FALSE) == combo
-            && GetNextDlgTabItem(main, combo, TRUE) == edit,
+            && GetNextDlgTabItem(main, edit, FALSE) == lookup
+            && GetNextDlgTabItem(main, lookup, FALSE) == combo
+            && GetNextDlgTabItem(main, combo, TRUE) == lookup
+            && GetNextDlgTabItem(main, lookup, TRUE) == edit,
             "keyboard navigation enters the nested send form");
     mirror.show(); SendMessageW(mirror.hwnd(),WM_CLOSE,0,0);
     require(stops==1 && IsWindow(main) && !IsWindowVisible(mirror.hwnd()),"mirror close stops peer once and preserves home");

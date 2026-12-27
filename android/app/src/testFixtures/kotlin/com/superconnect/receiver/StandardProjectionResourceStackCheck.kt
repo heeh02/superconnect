@@ -34,7 +34,7 @@ private class TransitionEncoder(
     }
 }
 
-private class TransitionTimeout(private val action: () -> Unit) {
+private class TransitionTimeout(val delayMs: Long, private val action: () -> Unit) {
     private val live = AtomicBoolean(true)
     fun fire(): Boolean {
         if (!live.compareAndSet(true, false)) return false
@@ -53,8 +53,8 @@ private fun transitionOwner(
     StandardProjectionEncoderTransitionOwner(
         execute = { task -> executor.execute(task) },
         post = posts::add,
-        schedule = { _, action ->
-            val timeout = TransitionTimeout(action)
+        schedule = { delayMs, action ->
+            val timeout = TransitionTimeout(delayMs, action)
             timeouts?.add(timeout)
             timeout::cancel
         },
@@ -81,7 +81,95 @@ private fun pumpOwnerUntil(
     drainOwnerPosts(posts)
 }
 
+private fun cancellationBetweenPhysicalEncoderCalls() {
+    val stages = listOf("create", "configure", "surface", "start")
+    fun probe(blockAt: String, expire: Boolean) {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val calls = ConcurrentLinkedQueue<String>()
+        val threads = ConcurrentLinkedQueue<Thread>()
+        fun call(name: String) {
+            calls.add(name)
+            threads.add(Thread.currentThread())
+            if (name == blockAt) {
+                entered.countDown()
+                check(release.await(3, TimeUnit.SECONDS))
+            }
+        }
+        val executor = Executors.newSingleThreadExecutor()
+        val posts = ConcurrentLinkedQueue<() -> Unit>()
+        val timeouts = ConcurrentLinkedQueue<TransitionTimeout>()
+        val failures = mutableListOf<String>()
+        val results = mutableListOf<Boolean>()
+        val gate = StandardSourceEncoderGenerationGate(401)
+        val completion = StandardProjectionEncoderCompletion(results::add)
+        val owner = StandardProjectionEncoderTransitionOwner<
+            StandardSourceEncoderGenerationGate, StandardProjectionEncoderResources<String, String>, String>(
+            execute = { task -> executor.execute(task) },
+            post = posts::add,
+            schedule = { delay, action -> TransitionTimeout(delay, action).also(timeouts::add)::cancel },
+            sameKey = { left, right -> left === right },
+            invalidate = StandardSourceEncoderGenerationGate::cancel,
+            stopping = { false },
+            fatal = failures::add,
+        )
+        val resources = StandardProjectionEncoderResources<String, String>(
+            { call("stop") }, { call("release codec") }, { call("release surface") },
+        )
+        owner.prepare(StandardProjectionTransitionPrepare(
+            gate, gate.token, gate::isCurrent, { resources }, { owned ->
+                try {
+                    owned.prepare(
+                        pending = { !completion.isResolved() && !gate.isCancelled() },
+                        create = { call("create"); "codec" },
+                        configure = { call("configure") },
+                        inputSurface = { call("surface"); "surface" },
+                        start = { call("start") },
+                        stage = {},
+                    ).second
+                } catch (error: Throwable) {
+                    check(owned.closeAndReport())
+                    throw error
+                }
+            }, completion,
+        ))
+        val before = stages.take(stages.indexOf(blockAt) + 1)
+        try {
+            check(entered.await(2, TimeUnit.SECONDS))
+            val timeout = timeouts.single()
+            check(timeout.delayMs == 10_000L)
+            if (expire) check(timeout.fire()) else owner.abort()
+            check(!timeout.fire() && gate.isCancelled() && results == listOf(false))
+            check(calls.toList() == before && !owner.acceptsOutput(gate.token)) {
+                "stop released a codec while its physical worker was still blocked"
+            }
+        } finally {
+            release.countDown()
+            executor.shutdown()
+        }
+        check(executor.awaitTermination(2, TimeUnit.SECONDS))
+        drainOwnerPosts(posts)
+        val cleanup = buildList {
+            if (blockAt == "start") add("stop")
+            add("release codec")
+            if (blockAt == "surface" || blockAt == "start") add("release surface")
+        }
+        check(calls.toList() == before + cleanup && threads.distinct().size == 1) {
+            "a cancelled generation entered another codec stage or released resources twice"
+        }
+        check(results == listOf(false) && !owner.acceptsOutput(gate.token))
+        if (expire) check(failures == listOf("H.264 encoder prepare timed out"))
+        else check(failures.isEmpty())
+        check(resources.isDrained() && owner.closeAndReport())
+        owner.clearAfterDrain()
+    }
+    for (stage in stages) probe(stage, expire = false)
+    probe("create", expire = true)
+}
+
 fun main() {
+    cancellationBetweenPhysicalEncoderCalls()
+    println("ok: initial codec deadline, blocked prepare cancellation and same-worker release")
     val drainCalls = mutableListOf<String>()
     val drainCompletions = StandardProjectionDrainCompletionOwner()
     check(drainCompletions.await { drainCalls += "driversDrained" })
@@ -351,7 +439,8 @@ fun main() {
         val posts = ConcurrentLinkedQueue<() -> Unit>()
         val failures = mutableListOf<String>()
         val executor = Executors.newSingleThreadExecutor()
-        val owner = transitionOwner(executor, posts, failures)
+        val timers = ConcurrentLinkedQueue<TransitionTimeout>()
+        val owner = transitionOwner(executor, posts, failures, timers)
         val retireStarted = CountDownLatch(1); val releaseRetire = CountDownLatch(1)
         val old = TransitionKey(31); val oldPrepared = mutableListOf<Boolean>()
         owner.prepare(StandardProjectionTransitionPrepare(
@@ -380,6 +469,9 @@ fun main() {
         owner.activate(fresh, fresh.token, { fresh.current },
             StandardProjectionEncoderCompletion(freshActive::add), TransitionEncoder::synchronize) { true }
         pumpOwnerUntil(posts, "old retirement did not block") { retireStarted.count == 0L }
+        check(timers.map { it.delayMs } == listOf(10_000L, 2_000L, 2_000L, 2_000L, 2_000L)) {
+            "the initial codec allowance changed activation, replacement or retirement deadlines"
+        }
         drainOwnerPosts(posts)
         check(freshActive.isEmpty()) {
             "new generation reported success before old encoder retirement proof"

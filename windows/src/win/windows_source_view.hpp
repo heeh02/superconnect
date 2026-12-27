@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -18,9 +19,10 @@ const wchar_t* windows_source_state_text(WindowsSourceRuntimeState state) noexce
 
 using WindowsSourceMonitorOption = WindowsSourceMonitorSelection;
 
-/// The native Source controls only collect a receiver host and an explicitly selected monitor.
-/// They never enumerate the network or run capture, codec or socket work. The controller owns the
-/// receiver-stop barrier before a share intent reaches WindowsSourceRuntime.
+class WindowsDiscoveryWindow;
+
+/// Manual entry and a user-selected DNS-SD hint both feed the same edit control.
+/// Only the explicit Share command crosses the controller's receiver-stop barrier.
 class WindowsSourceView final {
 public:
     static constexpr int endpointControl = 5201;
@@ -28,6 +30,10 @@ public:
     static constexpr int shareControl = 5203;
     static constexpr int stopControl = 5204;
     static constexpr int statusControl = 5205;
+    static constexpr int discoveryControl = 5207;
+
+    WindowsSourceView();
+    ~WindowsSourceView();
 
     using ShareHandler = std::function<void(WindowsSourceShareIntent)>;
     using StopHandler = std::function<void()>;
@@ -54,6 +60,8 @@ private:
     HWND parent_ = nullptr;
     HWND endpointLabel_ = nullptr;
     HWND endpointEdit_ = nullptr;
+    HWND discoveryButton_ = nullptr;
+    std::unique_ptr<WindowsDiscoveryWindow> discovery_;
     HWND monitorLabel_ = nullptr;
     HWND monitorCombo_ = nullptr;
     HWND shareButton_ = nullptr;
@@ -63,6 +71,7 @@ private:
     StopHandler stopHandler_;
     bool receiverFullscreen_ = false;
     bool invalidEndpoint_ = false;
+    bool lookupFailed_ = false;
     std::vector<WindowsSourceMonitorOption> monitors_;
 };
 

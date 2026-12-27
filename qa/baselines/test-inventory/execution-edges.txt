@@ -232,6 +232,7 @@ cmake-register|windows/CMakeLists.txt|add_test( NAME superconnect_windows_source
 cmake-register|windows/CMakeLists.txt|add_test( NAME superconnect_windows_source_runtime_tests COMMAND superconnect_windows_source_runtime_tests )
 cmake-register|windows/CMakeLists.txt|add_test( NAME superconnect_windows_source_session_active_tests COMMAND superconnect_windows_source_session_active_tests )
 cmake-register|windows/CMakeLists.txt|add_test( NAME superconnect_windows_video_buffer_wipe_tests COMMAND superconnect_windows_video_buffer_wipe_tests )
+cmake-register|windows/CMakeLists.txt|add_test(NAME ${fixture} COMMAND ${fixture})
 cmake-register|windows/CMakeLists.txt|add_test(NAME ${target} COMMAND ${target})
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_android_receiver_lab_tests COMMAND superconnect_windows_android_receiver_lab_tests)
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_capability_intent_profile_v2_wire_shared_vectors COMMAND "${CMAKE_COMMAND}" "-DCODEC_EXECUTABLE=$<TARGET_FILE:superconnect_windows_capability_intent_profile_v2_wire_tests>" "-DVECTOR_FILE=${CMAKE_CURRENT_SOURCE_DIR}/../proto/capability-intent-profile-v2-vectors.json" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/capability_intent_profile_v2_vector_fixture.cmake")
@@ -240,6 +241,7 @@ cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_capabil
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_core_abi_observer_command_tests COMMAND superconnect_windows_core_abi_observer_command_tests)
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_core_tests COMMAND superconnect_windows_core_tests)
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_device_home_tests COMMAND superconnect_windows_device_home_tests)
+cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_discovery_catalog_tests COMMAND superconnect_windows_discovery_catalog_tests)
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_g1_mac_peer_internal_admission_tests COMMAND superconnect_windows_g1_mac_peer_internal_admission_tests)
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_g1_mac_peer_internal_artifacts COMMAND "${SUPERCONNECT_POWERSHELL_EXECUTABLE}" -NoProfile -ExecutionPolicy Bypass -File "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_g1_mac_peer_internal_artifacts.ps1" -InternalExe "$<TARGET_FILE:superconnect_windows_g1_mac_peer_internal>" -InternalMap "$<TARGET_FILE_DIR:superconnect_windows_g1_mac_peer_internal>/$<TARGET_FILE_BASE_NAME:superconnect_windows_g1_mac_peer_internal>.map" -StandardExe "$<TARGET_FILE:superconnect_windows_standard>" -StandardMap "$<TARGET_FILE_DIR:superconnect_windows_standard>/$<TARGET_FILE_BASE_NAME:superconnect_windows_standard>.map")
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_g1_mac_peer_internal_composition_tests COMMAND superconnect_windows_g1_mac_peer_internal_composition_tests)
@@ -253,6 +255,7 @@ cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_phone_c
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_presentation_product_fixture COMMAND "${CMAKE_COMMAND}" "-DSUPERCONNECT_WINDOWS_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/presentation_product_fixture.cmake")
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_receiver_app_stop_tests COMMAND superconnect_windows_receiver_stop_tests app)
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_receiver_cancel_tests COMMAND superconnect_windows_receiver_stop_tests cancel)
+cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_receiver_eof_tests COMMAND superconnect_windows_receiver_eof_tests)
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_receiver_session_inspector_tests COMMAND superconnect_windows_receiver_session_inspector_tests)
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_removed_code_link_map_fixture COMMAND "${CMAKE_COMMAND}" "-DSUPERCONNECT_POWERSHELL_EXECUTABLE=${SUPERCONNECT_POWERSHELL_EXECUTABLE}" "-DARTIFACT_GATE=${CMAKE_CURRENT_SOURCE_DIR}/tests/check_product_artifacts.ps1" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/removed_code_link_map_fixture.cmake")
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_session_inspector_product_fixture COMMAND "${CMAKE_COMMAND}" "-DSUPERCONNECT_WINDOWS_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/session_inspector_product_fixture.cmake")
@@ -360,6 +363,7 @@ gradle-register|android/app/build.gradle.kts|val checkReleaseSigningBoundaries =
 gradle-register|android/app/build.gradle.kts|val validateReleaseSigning = tasks.register<Exec>("validateReleaseSigning") {
 shell-bind|android/build-apk.sh|SC_ANDROID_AAPT2|tools/check-android-product-compositions.sh
 shell-bind|android/build-apk.sh|SC_ANDROID_AAPT2|tools/check-android-product-compositions.sh
+shell-bind|android/build-apk.sh|SC_ANDROID_AAPT2|tools/check-android-product-compositions.sh
 shell-bind|android/build-apk.sh|TOOLCHAIN_LOCK|release/TOOLCHAINS.lock.json
 shell-bind|harmony/build-app-store.sh|TOOLCHAIN_LOCK|release/TOOLCHAINS.lock.json
 shell-bind|ipados/build-app-store.sh|TOOLCHAIN_LOCK|release/TOOLCHAINS.lock.json
@@ -394,8 +398,8 @@ shell-bind|tools/check-secure-connection-runtime.sh|PYTHONDONTWRITEBYTECODE|tool
 shell-bind|tools/gate-platform-products.sh|SC_DEVECO_HOME|tools/gates/run-harmony-hap.sh
 shell-bind|tools/gates/run-android-integration.sh|SC_ANDROID_AAPT2|tools/check-android-product-compositions.sh
 shell-exec|android/build-apk.sh|tools/check-android-mac-view-only-contract.sh|"$ROOT/tools/check-android-mac-view-only-contract.sh"
-shell-exec|android/build-apk.sh|tools/check-android-manifest-flavors.sh|"$ROOT/tools/check-android-manifest-flavors.sh"
-shell-exec|android/build-apk.sh|tools/check-android-product-policy.sh|"$ROOT/tools/check-android-product-policy.sh"
+shell-exec|android/build-apk.sh|tools/check-android-manifest-flavors.sh|zsh "$ROOT/tools/check-android-manifest-flavors.sh"
+shell-exec|android/build-apk.sh|tools/check-android-product-policy.sh|zsh "$ROOT/tools/check-android-product-policy.sh"
 shell-exec|android/build-apk.sh|tools/check-android-standard-source-workspace.sh|"$ROOT/tools/check-android-standard-source-workspace.sh"
 shell-exec|android/build-apk.sh|tools/check-toolchain-lock.py|python3 "$ROOT/tools/check-toolchain-lock.py"
 shell-exec|tools/check-android-admission-active.sh|android/app/src/testFixtures/kotlin/com/superconnect/receiver/AdmissionNativeParityCheck.kt|"$KOTLINC" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/AdmissionNative.kt" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/SessionAdmission.kt" "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/AdmissionNativeParityCheck.kt" -include-runtime -d "$TMP/admission-parity.jar"
@@ -418,7 +422,7 @@ shell-exec|tools/check-android-intent-v2-active.sh|android/core-wire/tests/core_
 shell-exec|tools/check-android-listener-active.sh|android/app/src/testFixtures/kotlin/com/superconnect/receiver/ListenerLifecycleNativeCheck.kt|"$KOTLINC" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ListenerNative.kt" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ListenerLifecycle.kt" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverListenerRuntime.kt" "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/ListenerLifecycleNativeCheck.kt" -include-runtime -d "$TMP/listener-parity.jar"
 shell-exec|tools/check-android-listener-active.sh|android/core-wire/tests/core_listener_lifecycle_bridge_test.cpp|"${CXX:-clang++}" -std=c++17 -Wall -Wextra -Werror -I"$ROOT/core/include" -I"$ROOT/android/core-wire/include" "$ROOT/android/core-wire/src/AndroidListenerLifecycleBridge.cpp" "$ROOT/android/core-wire/tests/core_listener_lifecycle_bridge_test.cpp" "$ROOT/.build/core-ffi/$target/ffi-release/libsuperconnect_core.a" "${link_args[@]}" -o "$TMP/core-listener-bridge-test"
 shell-exec|tools/check-android-product-compositions.sh|tools/check-android-admission-boundary.sh|"$ROOT/tools/check-android-admission-boundary.sh"
-shell-exec|tools/check-android-product-compositions.sh|tools/check-android-manifest-flavors.sh|"$ROOT/tools/check-android-manifest-flavors.sh"
+shell-exec|tools/check-android-product-compositions.sh|tools/check-android-manifest-flavors.sh|zsh "$ROOT/tools/check-android-manifest-flavors.sh"
 shell-exec|tools/check-android-product-compositions.sh|tools/check-android-wire-boundary.sh|"$ROOT/tools/check-android-wire-boundary.sh"
 shell-exec|tools/check-android-receiver-presentation-active.sh|android/app/src/testFixtures/kotlin/com/superconnect/receiver/ReceiverPresentationNativeCheck.kt|"$KOTLINC" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverProgressNative.kt" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverProgressRuntime.kt" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/InputOwnershipNative.kt" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/InputOwnershipRuntime.kt" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverPresentationNative.kt" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverPresentationRuntime.kt" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverPresentationCopy.kt" "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/AndroidReceiverPresentationOwner.kt" "$ROOT/android/app/src/testFixtures/kotlin/com/superconnect/receiver/ReceiverPresentationNativeCheck.kt" -include-runtime -d "$TMP/receiver-presentation.jar"
 shell-exec|tools/check-android-receiver-presentation-active.sh|android/core-wire/tests/core_receiver_presentation_bridge_test.cpp|"${CXX:-clang++}" -std=c++17 -Wall -Wextra -Werror -I"$ROOT/core/include" -I"$ROOT/android/core-wire/include" "$ROOT/android/core-wire/src/AndroidReceiverPresentationBridge.cpp" "$ROOT/android/core-wire/tests/core_receiver_presentation_bridge_test.cpp" "$ROOT/.build/core-ffi/$target/ffi-release/libsuperconnect_core.a" "${link_args[@]}" -o "$TMP/core-receiver-presentation-bridge-test"

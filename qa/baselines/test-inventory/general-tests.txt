@@ -21,6 +21,7 @@ qa/gates/release-v1.json
 qa/gates/trust/independent-reviewers-v1.json
 qa/gates/trust/windows-hosts-v1.json
 release/TOOLCHAINS.lock.json
+release/dependencies/rust-20261228.json
 release/publication/foss-v022-dmg-downloads-20261005.json
 release/submission/mac-harmony/harmony/media-manifest-v1.template.json
 release/submission/mac-harmony/harmony/media-spec-authority-receipt-v1.json

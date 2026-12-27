@@ -178,6 +178,9 @@ file(READ
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/core/receiver_session_ingress.cpp"
     receiver_session_ingress_source)
 file(READ
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/core/receiver_session_output.cpp"
+    receiver_session_output_source)
+file(READ
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/core/receiver_staged_ingress.cpp"
     receiver_staged_ingress_source)
 file(READ
@@ -196,6 +199,7 @@ file(READ
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/core/receiver_session_capability_intent_v2.cpp"
     receiver_capability_intent_v2_source)
 string(APPEND receiver_session_source
+    "\n${receiver_session_output_source}"
     "\n${receiver_session_effects_source}\n${receiver_session_ingress_source}"
     "\n${receiver_staged_ingress_source}\n${rust_session_source}"
     "\n${rust_secure_connection_source}"

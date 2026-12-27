@@ -38,9 +38,12 @@ internal class StandardSourceEncoderGenerationGate(
 ) {
     private var current = true
     private var activated = false
+    val activity = StandardSourceEncoderActivity()
+    @Synchronized fun isActive(): Boolean = activated && current && remainsCurrent()
     init { require(token > 0) }
     @Synchronized fun cancel() { current = false }
     @Synchronized fun isCurrent(): Boolean = current && remainsCurrent()
+    @Synchronized fun isCancelled(): Boolean = !current
     @Synchronized fun activate(swap: () -> Unit): Boolean {
         if (!current || activated || !remainsCurrent()) return false
         return runCatching { swap(); activated = true; true }.getOrDefault(false)
@@ -302,6 +305,7 @@ internal class StandardSourceRecoveryCancellationSlots(
 internal class StandardSourceConnectionRecoveryMediaOwner(
     private val executor: StandardSourceRecoveryExecutor,
     private val firstFrameTimeoutMs: Long,
+    private val mediaProgress: StandardSourceMediaProgressWatchdog,
     private val cancellationSlots: StandardSourceRecoveryCancellationSlots,
     private val mediaRoute: StandardSourceRecoveryMediaRoute,
     private val binding: () -> StandardSourceRecoveryBinding?,
@@ -364,7 +368,11 @@ internal class StandardSourceConnectionRecoveryMediaOwner(
                 syncEvidence(); requestFreshKeyframe(current); publish()
             } }
         } }
-        if (accepted) oldGate.cancel()
+        if (accepted) {
+            oldGate.cancel()
+            // A grace timer armed against the old Surface must not terminate its replacement.
+            if (current.mediaWatchdogStarted) mediaProgress.start(current, checkNotNull(current.streamEpoch))
+        }
         if (!accepted) {
             current.reconfiguring = false
             nextGate.cancel()

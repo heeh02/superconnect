@@ -209,6 +209,7 @@ add_library(superconnect_windows_core
     src/core/receiver_session_error_wire.cpp
     src/core/receiver_session_handshake_timer.cpp
     src/core/receiver_session_ingress.cpp
+    src/core/receiver_session_output.cpp
     src/core/receiver_staged_ingress.cpp
     src/core/source_session.cpp
     src/core/source_session_auth.cpp
@@ -309,6 +310,24 @@ else()
 endif()
 add_test(NAME superconnect_windows_source_endpoint_text_tests
     COMMAND superconnect_windows_source_endpoint_text_tests)
+
+add_executable(superconnect_windows_discovery_catalog_tests
+    tests/windows_discovery_catalog_tests.cpp
+    src/win/windows_discovery_catalog.cpp
+    src/win/windows_source_endpoint_text.cpp)
+target_include_directories(superconnect_windows_discovery_catalog_tests PRIVATE src)
+target_compile_features(superconnect_windows_discovery_catalog_tests PRIVATE cxx_std_20)
+if(WIN32)
+    target_link_libraries(superconnect_windows_discovery_catalog_tests PRIVATE ws2_32)
+endif()
+if(MSVC)
+    target_compile_options(superconnect_windows_discovery_catalog_tests PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(superconnect_windows_discovery_catalog_tests PRIVATE
+        -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME superconnect_windows_discovery_catalog_tests
+    COMMAND superconnect_windows_discovery_catalog_tests)
 
 add_test(
     NAME superconnect_windows_shared_transport_product_fixture
@@ -817,6 +836,7 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         src/win/windows_session_inspector_mailbox.cpp
         src/win/windows_session_inspector_view.cpp
         src/win/windows_video_pipeline.cpp
+        src/win/windows_video_pipeline_worker.cpp
         src/win/windows_video_input_geometry.cpp
         src/win/windows_window_controller.cpp
         src/win/windows_device_home.cpp
@@ -866,6 +886,10 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         src/win/source_bgra_to_nv12.cpp
         src/win/windows_source_capture.cpp
         src/win/windows_source_capture_device.cpp
+        src/win/windows_discovery_browser.cpp
+        src/win/windows_discovery_catalog.cpp
+        src/win/windows_discovery_network.cpp
+        src/win/windows_discovery_window.cpp
         src/win/windows_source_controller.cpp
         src/win/windows_source_endpoint_text.cpp
         src/win/windows_source_frame_copy.cpp
@@ -893,7 +917,10 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         bcrypt
         crypt32
         d3d11
+        dnsapi
         dxgi
+        gdi32
+        iphlpapi
         mf
         mfplat
         mfuuid
@@ -995,12 +1022,14 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
     add_executable(superconnect_windows_device_home_tests tests/windows_device_home_tests.cpp)
     add_executable(superconnect_windows_product_mirror_pipeline_tests
         tests/windows_product_mirror_pipeline_tests.cpp)
+    add_executable(superconnect_windows_receiver_eof_tests tests/windows_receiver_eof_tests.cpp)
     add_executable(superconnect_windows_phone_control_tests tests/windows_phone_control_tests.cpp)
     add_executable(superconnect_windows_mirror_geometry_tests tests/windows_mirror_geometry_tests.cpp)
     foreach(fixture IN ITEMS
             superconnect_windows_android_receiver_lab_tests
             superconnect_windows_device_home_tests
             superconnect_windows_product_mirror_pipeline_tests
+            superconnect_windows_receiver_eof_tests
             superconnect_windows_phone_control_tests
             superconnect_windows_mirror_geometry_tests)
         target_sources(${fixture} PRIVATE
@@ -1012,12 +1041,36 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         endif()
     endforeach()
     target_link_libraries(superconnect_windows_device_home_tests PRIVATE superconnect_windows_source_native)
+    add_executable(superconnect_windows_discovery_native_tests
+        tests/windows_discovery_native_tests.cpp
+        src/product/standard_composition.cpp
+        src/product/standard_source_composition.cpp)
+    add_executable(superconnect_windows_discovery_owned_service
+        tests/windows_discovery_owned_service.cpp)
+    foreach(fixture IN ITEMS
+            superconnect_windows_discovery_native_tests
+            superconnect_windows_discovery_owned_service)
+        target_compile_definitions(${fixture} PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
+            WINVER=0x0A00 _WIN32_WINNT=0x0A00)
+        target_link_libraries(${fixture} PRIVATE superconnect_windows_source_native)
+        if(MSVC)
+            target_compile_options(${fixture} PRIVATE /W4 /permissive- /utf-8)
+        endif()
+        add_test(NAME ${fixture} COMMAND ${fixture})
+    endforeach()
+    target_link_libraries(superconnect_windows_discovery_native_tests PRIVATE
+        superconnect_windows_receiver_baseline)
+    set_tests_properties(superconnect_windows_discovery_native_tests PROPERTIES TIMEOUT 20)
+    set_tests_properties(superconnect_windows_discovery_owned_service
+        PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 40)
     target_link_libraries(superconnect_windows_product_mirror_pipeline_tests PRIVATE superconnect_windows_source_native)
     add_test(NAME superconnect_windows_android_receiver_lab_tests COMMAND superconnect_windows_android_receiver_lab_tests)
     set_tests_properties(superconnect_windows_android_receiver_lab_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 210)
     add_test(NAME superconnect_windows_device_home_tests COMMAND superconnect_windows_device_home_tests)
     add_test(NAME superconnect_windows_phone_control_tests COMMAND superconnect_windows_phone_control_tests)
     add_test(NAME superconnect_windows_mirror_geometry_tests COMMAND superconnect_windows_mirror_geometry_tests)
+    add_test(NAME superconnect_windows_receiver_eof_tests COMMAND superconnect_windows_receiver_eof_tests)
+    set_tests_properties(superconnect_windows_receiver_eof_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 45)
 
     add_executable(superconnect_windows_source_runtime_tests
         tests/windows_source_runtime_tests.cpp
@@ -1038,10 +1091,14 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
 
     add_executable(superconnect_windows_source_transport_tests
         tests/windows_source_transport_tests.cpp
+        tests/windows_name_lookup_tests.cpp
     )
     target_link_libraries(superconnect_windows_source_transport_tests PRIVATE
         superconnect_windows_source_native)
     target_compile_features(superconnect_windows_source_transport_tests PRIVATE cxx_std_20)
+    target_compile_definitions(superconnect_windows_source_transport_tests PRIVATE
+        UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
+        WINVER=0x0A00 _WIN32_WINNT=0x0A00)
     if(MSVC)
         target_compile_options(superconnect_windows_source_transport_tests PRIVATE
             /W4 /permissive- /utf-8)

@@ -33,7 +33,7 @@ public:
 
     WindowsVideoPipeline(
         HWND window,
-        std::function<void()> requestKeyframe,
+        std::function<void(std::uint64_t)> requestKeyframe,
         std::function<void(
             std::uint64_t sessionGeneration,
             const ReceiverProgressProjection&
@@ -67,6 +67,10 @@ public:
         std::uint64_t streamEpoch
     );
     void resize();
+    // Fence decoded output before the UI publishes a closed session. Native
+    // decoder/GPU destruction remains on the worker; a stale close cannot
+    // cancel a replacement session and late configuration cannot revive it.
+    [[nodiscard]] bool end_session(std::uint64_t generation);
     void stop();
     [[nodiscard]] bool input_geometry_current(std::uint64_t session, int width, int height);
     [[nodiscard]] std::uint64_t input_geometry_revision(std::uint64_t session, int width, int height);
@@ -95,6 +99,7 @@ private:
     };
 
     void worker_loop(std::stop_token token);
+    [[nodiscard]] bool fail_current_media(std::uint64_t session, std::uint64_t progress);
     void publish_progress_feedback(std::uint64_t decoderGeneration);
     [[nodiscard]] bool current_decoder_fact(const DecoderFrameFact& fact) const noexcept;
     void advance_media_recovery(
@@ -109,7 +114,7 @@ private:
     }
 
     HWND window_;
-    std::function<void()> requestKeyframe_;
+    std::function<void(std::uint64_t)> requestKeyframe_;
     std::function<void(std::uint64_t, const ReceiverProgressProjection&)> onProgress_;
     std::function<void(std::uint64_t, const ScReceiverProgressSnapshotV1&)>
         onInspectorSnapshot_;
@@ -135,11 +140,13 @@ private:
     bool waitingForKeyframe_ = true;
     bool decoderPriming_ = true;
     bool pendingResize_ = false;
+    bool pendingReset_ = false;
     std::uint64_t presentedGeometryGeneration_ = 0;
     int presentedClientWidth_ = 0;
     int presentedClientHeight_ = 0;
     bool stopped_ = false;
     std::uint64_t requestedGeneration_ = 0;
+    std::uint64_t lastEndedSession_ = 0;
     std::uint64_t requestedProgressGeneration_ = 0;
     std::uint64_t activeGeneration_ = 0;
     std::uint64_t activeProgressGeneration_ = 0;

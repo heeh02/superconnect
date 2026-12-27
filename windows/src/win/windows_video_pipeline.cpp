@@ -11,7 +11,7 @@ namespace superconnect {
 
 WindowsVideoPipeline::WindowsVideoPipeline(
     HWND window,
-    std::function<void()> requestKeyframe,
+    std::function<void(std::uint64_t)> requestKeyframe,
     std::function<void(std::uint64_t, const ReceiverProgressProjection&)> onProgress,
     std::function<void(
         std::uint64_t,
@@ -36,8 +36,12 @@ WindowsVideoPipeline::WindowsVideoPipeline(
     progress_(
         ReceiverProgressDriverCallbacks{
             .projectionChanged = [this](const ReceiverProgressProjection& value) {
-                if (value.generation != progressCallbackGeneration_.load()) return;
-                const auto session = progressCallbackSession_.load();
+                std::uint64_t session = 0;
+                {
+                    std::scoped_lock lock(mutex_);
+                    if (stopped_ || value.generation != requestedProgressGeneration_) return;
+                    session = requestedGeneration_;
+                }
                 if (session != 0 && onProgress_) onProgress_(session, value);
                 const auto snapshot = progress_.snapshot();
                 if (session != 0 && snapshot
@@ -110,7 +114,8 @@ WindowsVideoPipeline::WindowsVideoPipeline(
             if (!current_decoder_fact(fact)) return;
             {
                 std::scoped_lock lock(mutex_);
-                if (frames_.size() <= kMaxEncodedFrames) decoderPriming_ = false;
+                if (current_decoder_fact(fact) && frames_.size() <= kMaxEncodedFrames)
+                    decoderPriming_ = false;
             }
             progress_.decoder_output(fact.generation, fact.sourceFrameId);
             advance_media_recovery(ReceiverMediaRecoveryStage::decoderOutput, fact);
@@ -133,7 +138,8 @@ void WindowsVideoPipeline::configure(std::uint64_t generation, VideoConfig confi
     std::uint64_t progressGeneration = 0;
     {
         std::scoped_lock lock(mutex_);
-        if (stopped_) return;
+        if (stopped_ || generation == 0 || generation <= lastEndedSession_
+            || generation < requestedGeneration_) return;
         if (nextProgressGeneration_ == std::numeric_limits<std::uint64_t>::max()) return;
         progressGeneration = ++nextProgressGeneration_;
         requestedGeneration_ = generation;
@@ -274,7 +280,7 @@ void WindowsVideoPipeline::submit(
     if (request) {
         progress_.recovery_started(progressGeneration);
         publish_progress_feedback(progressGeneration);
-        if (requestKeyframe_) requestKeyframe_();
+        if (requestKeyframe_) requestKeyframe_(generation);
     }
     if (queued) ready_.notify_one();
 }
@@ -283,10 +289,37 @@ void WindowsVideoPipeline::resize() {
     // D3D objects are owned by the worker thread. A same-size reconfigure safely rebuilds the
     // swap-chain processor there instead of racing WM_SIZE against Present.
     std::scoped_lock lock(mutex_);
-    if (stopped_) return;
+    if (stopped_ || requestedGeneration_ == 0) return;
     pendingResize_ = true;
     presentedGeometryGeneration_ = 0;
     ready_.notify_one();
+}
+
+bool WindowsVideoPipeline::end_session(std::uint64_t generation) {
+    {
+        std::scoped_lock lock(mutex_);
+        if (stopped_ || generation == 0 || requestedGeneration_ != generation) return false;
+        // The same mutex guards the final check immediately before Present.
+        // On return, no further decoded output from this session may render.
+        progressCallbackGeneration_ = 0;
+        progressCallbackSession_ = 0;
+        lastEndedSession_ = generation;
+        requestedGeneration_ = 0;
+        requestedProgressGeneration_ = 0;
+        clear_frames_locked();
+        pendingConfig_.reset();
+        pendingRecovery_.reset();
+        requestedConfig_.reset();
+        recoveryTracker_.reset();
+        waitingForKeyframe_ = true;
+        pendingResize_ = false;
+        presentedGeometryGeneration_ = 0;
+        presentedClientWidth_ = 0;
+        presentedClientHeight_ = 0;
+        pendingReset_ = true;
+    }
+    ready_.notify_one();
+    return true;
 }
 
 void WindowsVideoPipeline::stop() {
@@ -294,6 +327,13 @@ void WindowsVideoPipeline::stop() {
         std::scoped_lock lock(mutex_);
         if (stopped_) return;
         stopped_ = true;
+        progressCallbackGeneration_ = 0;
+        progressCallbackSession_ = 0;
+        requestedGeneration_ = 0;
+        requestedProgressGeneration_ = 0;
+        pendingReset_ = false;
+        pendingResize_ = false;
+        presentedGeometryGeneration_ = 0;
         clear_frames_locked();
         pendingConfig_.reset();
         pendingRecovery_.reset();
@@ -326,6 +366,7 @@ void WindowsVideoPipeline::advance_media_recovery(
     std::optional<ReceiverMediaRecoveryIdentity> effect;
     {
         std::scoped_lock lock(mutex_);
+        if (!current_decoder_fact(fact)) return;
         effect = recoveryTracker_.advance(stage, {
             fact.generation, fact.streamEpoch, fact.recoveryId,
             fact.sourceFrameId, fact.anchor,
@@ -363,137 +404,6 @@ void WindowsVideoPipeline::publish_progress_feedback(
     );
 }
 
-void WindowsVideoPipeline::worker_loop(std::stop_token token) {
-    const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    const bool rendererReady = renderer_.initialize(window_);
-    while (!token.stop_requested()) {
-        std::optional<PendingConfiguration> config;
-        std::optional<PendingRecovery> recovery;
-        std::optional<EncodedFrame> frame;
-        bool resize = false;
-        {
-            std::unique_lock lock(mutex_);
-            ready_.wait(lock, token, [this] {
-                return stopped_ || pendingConfig_.has_value() || pendingRecovery_.has_value()
-                    || pendingResize_ || !frames_.empty();
-            });
-            if (token.stop_requested() || stopped_) break;
-            if (pendingRecovery_) {
-                recovery = std::move(pendingRecovery_);
-                pendingRecovery_.reset();
-            } else if (pendingConfig_) {
-                config = std::move(pendingConfig_);
-                pendingConfig_.reset();
-            } else if (pendingResize_) {
-                pendingResize_ = false;
-                resize = true;
-            } else if (!frames_.empty()) {
-                frame = std::move(frames_.front());
-                frames_.pop_front();
-                queuedEncodedBytes_ -= frame->bytes.size();
-            }
-        }
-        WindowsVideoScopedByteWipe poppedFrameWipe(frame ? &frame->bytes : nullptr);
-        if (recovery) {
-            activeGeneration_ = recovery->sessionGeneration;
-            activeProgressGeneration_ = recovery->progressGeneration;
-            decoder_.reset();
-            if (!rendererReady
-                || !renderer_.configure(recovery->config.width, recovery->config.height)
-                || !decoder_.configure(recovery->config, renderer_.device())) {
-                {
-                    std::scoped_lock lock(mutex_);
-                    waitingForKeyframe_ = true;
-                    clear_frames_locked();
-                }
-                progress_.fatal(
-                    activeProgressGeneration_, ReceiverMediaFatalReason::decoder
-                );
-                publish_progress_feedback(activeProgressGeneration_);
-            }
-            continue;
-        }
-        if (resize) {
-            renderer_.resize();
-            continue;
-        }
-        if (config) {
-            activeGeneration_ = config->generation;
-            activeProgressGeneration_ = config->progressGeneration;
-            if (!rendererReady
-                || !renderer_.configure(config->value.width, config->value.height)) {
-                {
-                    std::scoped_lock lock(mutex_);
-                    waitingForKeyframe_ = true;
-                    clear_frames_locked();
-                }
-                progress_.fatal(
-                    activeProgressGeneration_, ReceiverMediaFatalReason::renderer
-                );
-                publish_progress_feedback(activeProgressGeneration_);
-            } else if (!decoder_.configure(config->value, renderer_.device())) {
-                {
-                    std::scoped_lock lock(mutex_);
-                    waitingForKeyframe_ = true;
-                    clear_frames_locked();
-                }
-                progress_.fatal(
-                    activeProgressGeneration_, ReceiverMediaFatalReason::decoder
-                );
-                publish_progress_feedback(activeProgressGeneration_);
-            }
-            continue;
-        }
-        if (frame && frame->generation == activeGeneration_
-            && frame->progressGeneration == activeProgressGeneration_
-            && frame->sourceFrameId != 0
-            && !decoder_.submit(
-                frame->bytes,
-                frame->keyframe,
-                DecoderFrameFact{
-                    .sessionGeneration = frame->generation,
-                    .generation = frame->progressGeneration,
-                    .sourceFrameId = frame->sourceFrameId,
-                    .anchor = frame->keyframe,
-                    .streamEpoch = frame->streamEpoch,
-                    .recoveryId = frame->recoveryId,
-                }
-            )) {
-            {
-                std::scoped_lock lock(mutex_);
-                waitingForKeyframe_ = true;
-                clear_frames_locked();
-            }
-            const auto snapshot = progress_.snapshot();
-            const bool fatal = snapshot
-                && snapshot->session_generation == activeProgressGeneration_
-                && snapshot->phase == SC_RECEIVER_PROGRESS_PHASE_FATAL;
-            if (!fatal) {
-                progress_.recovery_started(activeProgressGeneration_);
-                publish_progress_feedback(activeProgressGeneration_);
-                if (requestKeyframe_) requestKeyframe_();
-            }
-        } else if (frame && frame->generation == activeGeneration_
-                   && frame->progressGeneration == activeProgressGeneration_
-                   && frame->sourceFrameId == 0) {
-            // Legacy peers remain decodable, but without a trustworthy source
-            // identity they cannot claim receiver-progress stages.
-            static_cast<void>(decoder_.submit(
-                frame->bytes,
-                frame->keyframe,
-                DecoderFrameFact{
-                    .sessionGeneration = frame->generation,
-                    .generation = frame->progressGeneration,
-                    .anchor = frame->keyframe,
-                    .streamEpoch = frame->streamEpoch,
-                }
-            ));
-        }
-    }
-    decoder_.reset();
-    renderer_.reset();
-    if (SUCCEEDED(com)) CoUninitialize();
-}
 
 }  // namespace superconnect
 

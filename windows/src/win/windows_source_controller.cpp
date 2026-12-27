@@ -57,6 +57,10 @@ bool WindowsSourceController::handle_command(WPARAM wParam) {
     return handled;
 }
 
+bool WindowsSourceController::has_valid_share_request() const {
+    return !source_active() && view_.selected_intent().has_value();
+}
+
 void WindowsSourceController::request_stop() {
     pendingShare_.reset();
     static_cast<void>(runtime_.stop());

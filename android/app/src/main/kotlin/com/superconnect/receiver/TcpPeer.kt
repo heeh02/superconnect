@@ -71,11 +71,13 @@ class TcpPeer internal constructor(
 
     private val reading = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
-    private enum class OutboundClass { Reliable, ReceiverProgress }
+    // Only an unsealed sample is replaceable. The session will seal and enqueue it as a
+    // reliable record when the writer is idle. Never invoke its callback under queueLock.
+    private class ProgressDraft(val bytes: ByteArray, val submit: (ByteArray) -> Boolean)
+    private var pendingProgress: ProgressDraft? = null
     private data class Outbound(
         val operation: WriteOperationId,
         val bytes: ByteArray,
-        val classification: OutboundClass,
         val binding: WriteCompletionBinding? = null,
         val completion: ((WriteCompletion) -> Unit)? = null,
         val closeAfter: Boolean = false,
@@ -129,7 +131,7 @@ class TcpPeer internal constructor(
         }
     }
 
-    fun send(bytes: ByteArray): WriteOperationId? = enqueue(bytes, OutboundClass.Reliable)
+    fun send(bytes: ByteArray): WriteOperationId? = enqueue(bytes)
 
     override fun send(
         bytes: ByteArray,
@@ -139,7 +141,7 @@ class TcpPeer internal constructor(
         require((binding == null) == (completion == null)) {
             "write completion binding and callback must be supplied together"
         }
-        return enqueue(bytes, OutboundClass.Reliable, binding = binding, completion = completion)
+        return enqueue(bytes, binding = binding, completion = completion)
     }
 
     /** True means the exact bytes were admitted to this peer's ordered writer. */
@@ -147,16 +149,27 @@ class TcpPeer internal constructor(
         return send(bytes) != null
     }
 
-    /**
-     * Reliable but replaceable diagnostics lane. At most one unsent progress record exists and the
-     * writer always drains reliable CONTROL/INPUT before it, so telemetry cannot delay user input.
-     */
-    internal fun trySendReceiverProgress(bytes: ByteArray): Boolean {
-        return enqueue(bytes, OutboundClass.ReceiverProgress) != null
+    /** A pending sample has no record number yet. Only one sample may wait behind reliable work. */
+    internal fun trySendReceiverProgress(payload: ByteArray, submit: (ByteArray) -> Boolean): Boolean {
+        if (closed.get()) return false
+        val draft = ProgressDraft(payload.copyOf(), submit)
+        var replaced: ProgressDraft? = null
+        val accepted = queueLock.withLock {
+            if (closed.get() || nextWriteOperation <= 0 || outbound.size >= PROGRESS_SOFT_QUEUE_LIMIT) {
+                return@withLock false
+            }
+            replaced = pendingProgress
+            pendingProgress = draft
+            queueReady.signalAll()
+            true
+        }
+        if (!accepted) releaseOwnedBytes(draft.bytes)
+        replaced?.let { releaseOwnedBytes(it.bytes) }
+        return accepted
     }
 
     internal fun sendAndClose(bytes: ByteArray) {
-        if (enqueue(bytes, OutboundClass.Reliable, closeAfter = true) == null) finish()
+        if (enqueue(bytes, closeAfter = true) == null) finish()
     }
 
     internal fun closeAfterWrites() {
@@ -168,7 +181,7 @@ class TcpPeer internal constructor(
                 exhausted = true
                 return@withLock
             }
-            outbound.addLast(Outbound(operation, ByteArray(0), OutboundClass.Reliable,
+            outbound.addLast(Outbound(operation, ByteArray(0),
                 closeAfter = true, closeOnly = true))
             queueReady.signalAll()
         }
@@ -177,7 +190,6 @@ class TcpPeer internal constructor(
 
     private fun enqueue(
         bytes: ByteArray,
-        classification: OutboundClass,
         binding: WriteCompletionBinding? = null,
         completion: ((WriteCompletion) -> Unit)? = null,
         closeAfter: Boolean = false,
@@ -185,28 +197,14 @@ class TcpPeer internal constructor(
         if (closed.get()) return null
         val owned = bytes.copyOf()
         var admitted = false
-        val replaced = ArrayList<Outbound>(1)
         var result: WriteOperationId? = null
         try {
             result = queueLock.withLock {
                 if (closed.get()) return@withLock null
-                if (classification == OutboundClass.ReceiverProgress) {
-                    // Replacement moves the newest sample behind all reliable work already admitted.
-                    val iterator = outbound.iterator()
-                    while (iterator.hasNext()) {
-                        val pending = iterator.next()
-                        if (pending.classification == OutboundClass.ReceiverProgress) {
-                            iterator.remove()
-                            replaced.add(pending)
-                        }
-                    }
-                    if (outbound.size >= PROGRESS_SOFT_QUEUE_LIMIT) return@withLock null
-                }
                 val operation = allocateWriteOperationLocked() ?: return@withLock null
                 outbound.addLast(Outbound(
                     operation = operation,
                     bytes = owned,
-                    classification = classification,
                     binding = binding,
                     completion = completion,
                     closeAfter = closeAfter,
@@ -217,7 +215,6 @@ class TcpPeer internal constructor(
             }
         } finally {
             if (!admitted) releaseOwnedBytes(owned)
-            replaced.forEach(::releaseBytes)
         }
         return result
     }
@@ -231,12 +228,32 @@ class TcpPeer internal constructor(
 
     private fun writeLoop() {
         while (true) {
+            var draft: ProgressDraft? = null
             val item = queueLock.withLock {
-                while (!closed.get() && outbound.isEmpty()) {
+                while (!closed.get() && outbound.isEmpty() && pendingProgress == null) {
                     try { queueReady.await() } catch (_: InterruptedException) {}
                 }
-                if (closed.get()) null else takeNextLocked().also { inFlight = it }
-            } ?: return
+                if (closed.get()) return
+                // Every record in this queue is final. Neither priority nor replacement can
+                // change its order relative to another sealed record.
+                if (outbound.isNotEmpty()) outbound.removeFirst().also { inFlight = it }
+                else {
+                    draft = pendingProgress
+                    pendingProgress = null
+                    null
+                }
+            }
+            if (item == null) {
+                val sample = checkNotNull(draft)
+                try {
+                    if (!closed.get()) sample.submit(sample.bytes)
+                } catch (error: Throwable) {
+                    safeLog("peer $id progress submission failed: $error")
+                } finally {
+                    releaseOwnedBytes(sample.bytes)
+                }
+                continue
+            }
             val result = try {
                 if (!item.closeOnly) {
                     val override = writeOverride
@@ -275,31 +292,21 @@ class TcpPeer internal constructor(
         }
     }
 
-    /** Preserve reliable order while allowing diagnostics to wait behind every reliable record. */
-    private fun takeNextLocked(): Outbound {
-        val iterator = outbound.iterator()
-        while (iterator.hasNext()) {
-            val item = iterator.next()
-            if (item.classification == OutboundClass.Reliable) {
-                iterator.remove()
-                return item
-            }
-        }
-        return outbound.removeFirst()
-    }
-
     fun close() {
         finish()
     }
 
     private fun finish() {
         if (!closed.compareAndSet(false, true)) return
+        val discarded: ProgressDraft?
         val cancelled = queueLock.withLock {
             // The writer alone releases in-flight bytes after write/flush has actually returned.
             // Clearing them here would race a native socket write or a test writeOverride.
             val pending = ArrayList<Outbound>(outbound.size)
             pending.addAll(outbound)
             outbound.clear()
+            discarded = pendingProgress
+            pendingProgress = null
             queueReady.signalAll()
             pending
         }
@@ -308,6 +315,7 @@ class TcpPeer internal constructor(
         // after its write/flush call has actually returned or thrown.
         try { socket.close() } catch (_: Exception) {}
         if (Thread.currentThread() !== writer) writer.interrupt()
+        discarded?.let { releaseOwnedBytes(it.bytes) }
         cancelled.forEach { retire(it, WriteCompletionResult.Closed) }
         invokeLifecycle("finished") { onFinished?.invoke(this) }
         invokeLifecycle("closed") { onClosed?.invoke() }

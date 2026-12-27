@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- AGP supplies the tested variant’s final application ID as targetPackage. -->
     <instrumentation
         android:name="com.superconnect.receiver.SecureMediaLabInstrumentation"
-        android:targetPackage="com.superconnect.receiver"
         android:label="Superconnect secure-media lab" />
 </manifest>

@@ -34,10 +34,11 @@ WindowsReceiverServer::~WindowsReceiverServer() {
     stop();
 }
 
-bool WindowsReceiverServer::request_keyframe() {
+bool WindowsReceiverServer::request_keyframe(std::uint64_t generation) {
     std::shared_ptr<ReceiverSession> session;
     {
         std::scoped_lock lock(sessionMutex_);
+        if (generation == 0 || generation != readyGeneration_.load()) return false;
         session = session_;
     }
     return session && session->request_keyframe();
@@ -51,10 +52,17 @@ bool WindowsReceiverServer::complete_media_recovery(
     std::shared_ptr<ReceiverSession> session;
     {
         std::scoped_lock lock(sessionMutex_);
+        if (generation == 0 || generation != readyGeneration_.load() || !session_)
+            return false;
         session = session_;
     }
-    return session && readyGeneration_.load() == generation
-        && session->complete_media_recovery(identity, stage);
+    if (session->complete_media_recovery(identity, stage)) return true;
+    // A failed reliable admission must end this peer on the network thread.
+    // A late worker must never stop a replacement connection.
+    std::scoped_lock lock(sessionMutex_);
+    if (session_ == session && readyGeneration_.load() == generation)
+        stopPeerOwner_.store(generation);
+    return false;
 }
 
 void WindowsReceiverServer::publish_receiver_progress(

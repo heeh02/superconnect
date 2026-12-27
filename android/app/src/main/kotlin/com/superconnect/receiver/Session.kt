@@ -31,13 +31,16 @@ class Session(
         SessionRuntimeBinding(remote, inputPolicy)
     }
 
-    internal fun sealApplicationFrame(channel: Int, flags: Int, payload: ByteArray): ByteArray? =
-        synchronized(lock) {
-            if (disposed || !ready) return@synchronized null
-            if (!reducer.snapshot().recordsActive) return@synchronized null
-            if (!receiverApplicationFrameAllowed(capabilityDriver.resolvedIntent()?.inputPolicy,
-                    channel, payload)) return@synchronized null
-            runCatching { reducer.sealFrame(channel, flags, payload) }.getOrNull()
+    /** Control, input and progress share a session. Hold its lock through ordered writer admission. */
+    internal fun sendApplicationFrame(
+        channel: Int, flags: Int, payload: ByteArray, current: () -> Boolean = { true },
+    ): Boolean = synchronized(lock) {
+        if (disposed || !ready || !current() || !reducer.snapshot().recordsActive) return@synchronized false
+        if (!receiverApplicationFrameAllowed(capabilityDriver.resolvedIntent()?.inputPolicy,
+                channel, payload)) return@synchronized false
+        val record = runCatching { reducer.sealFrame(channel, flags, payload) }.getOrNull()
+            ?: return@synchronized false
+        try { frameWriter.send(record, null, null) != null } finally { record.fill(0) }
     }
     var trustGate: ((peerId: String, deviceName: String, isLocalhost: Boolean, ownerId: Int,
                      hasMacEphPub: Boolean, onPromptStarted: () -> Unit,

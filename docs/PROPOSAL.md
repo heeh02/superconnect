@@ -5,6 +5,25 @@ app exposes all implemented capabilities subject to device support, explicit con
 authenticated peer negotiation. Existing public builds have their own signatures and scope.
 See [source scope](SOURCE.md) and [release requirements](RELEASING.md).
 
+## Productization scope (2026-12-28)
+
+The current engineering round focuses on Windows, macOS, Android and native HarmonyOS
+as connected products. Preserve Linux/WSL and iPadOS while prioritizing the shared
+protocol, real native lifecycle, explicit consent, low-latency media and usable device
+workflows. This expands the earlier Windows–WSL-only development slice without changing
+its authentication or authority boundaries. No platform gains a second protocol.
+
+Run available builds and tests on the authorized 5080 Windows/WSL workstation. Hosted
+Actions are manual-only and must not be dispatched for this round. Native Apple and
+Huawei SDK/device availability is recorded explicitly; host-side tests do not substitute
+for those environments. Keep unbuilt native changes in draft PRs.
+
+The dated [productization audit](audits/productization-20261228.md) owns this round's
+bug register, build evidence, directed interoperability results and external blockers.
+Only exact tested source/package identities support an acceptance claim. Historical
+decisions below continue to explain constraints, but historical evidence does not
+automatically validate a current build. A development snapshot is not a formal release.
+
 ## Reconnection pacing decision (2026-12-12)
 
 Approved for the free preview. With the Android Standard sender streaming to

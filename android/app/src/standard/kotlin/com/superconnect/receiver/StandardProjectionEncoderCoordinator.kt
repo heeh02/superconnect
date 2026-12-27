@@ -46,8 +46,11 @@ internal class StandardProjectionEncoderCoordinator(
             prepare = { encoder ->
                 trace("worker_start", null)
                 try {
-                    encoder.prepare { stage -> trace(stage, null) }
-                        .also { trace("worker_complete", true) }
+                    // Only consult synchronized cancellation state on the physical worker.
+                    encoder.prepare(
+                        pending = { !request.completion.isResolved() && !request.gate.isCancelled() },
+                        observe = { stage -> trace(stage, null) },
+                    ).also { trace("worker_complete", true) }
                 } catch (error: Throwable) {
                     trace("worker_complete", false)
                     throw error
@@ -92,6 +95,7 @@ internal class StandardProjectionEncoderCoordinator(
             configuration,
             (configuration.width.toLong() * configuration.height * 4L)
                 .coerceIn(2_000_000L, 12_000_000L).toInt(),
+            activity = request.gate.activity,
             output = { unit ->
                 if (accepts(request.lifecycleGeneration) &&
                     transition.acceptsOutput(unit.encoderGeneration)) {

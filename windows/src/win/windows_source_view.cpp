@@ -1,3 +1,4 @@
+#include "win/windows_discovery_window.hpp"
 #include "win/windows_source_view.hpp"
 #include "win/windows_source_endpoint_text.hpp"
 #include "product/windows_product_composition.hpp"
@@ -82,6 +83,9 @@ HWND create_child(
 
 }  // namespace
 
+WindowsSourceView::WindowsSourceView() = default;
+WindowsSourceView::~WindowsSourceView() = default;
+
 bool WindowsSourceView::create_controls(HWND parent, ShareHandler share, StopHandler stop) {
     if (parent == nullptr || endpointEdit_ != nullptr) return false;
     parent_ = parent;
@@ -98,6 +102,11 @@ bool WindowsSourceView::create_controls(HWND parent, ShareHandler share, StopHan
     endpointEdit_ = create_child(
         L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
         parent, endpointControl, WS_EX_CLIENTEDGE);
+    if (runtime.profile == WindowsRuntimeProfile::standard && !runtime.receiverLoopbackOnly) {
+        discoveryButton_ = create_child(L"BUTTON", L"查找设备",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, parent, discoveryControl);
+        if (!discoveryButton_) { destroy_controls(); return false; }
+    }
     monitorLabel_ = create_child(L"STATIC", L"共享的显示器 · 仅查看", WS_CHILD | WS_VISIBLE, parent, 0);
     monitorCombo_ = create_child(
         L"COMBOBOX", nullptr,
@@ -161,8 +170,9 @@ bool WindowsSourceView::update_monitors(std::vector<WindowsSourceMonitorOption> 
 }
 
 void WindowsSourceView::destroy_controls() noexcept {
+    discovery_.reset();
     const HWND controls[] = {
-        endpointLabel_, endpointEdit_, monitorLabel_, monitorCombo_,
+        endpointLabel_, endpointEdit_, discoveryButton_, monitorLabel_, monitorCombo_,
         shareButton_, stopButton_, statusStatic_,
     };
     for (const auto control : controls) {
@@ -170,6 +180,8 @@ void WindowsSourceView::destroy_controls() noexcept {
     }
     endpointLabel_ = nullptr;
     endpointEdit_ = nullptr;
+    discoveryButton_ = nullptr;
+    lookupFailed_ = false;
     monitorLabel_ = nullptr;
     monitorCombo_ = nullptr;
     shareButton_ = nullptr;
@@ -191,7 +203,13 @@ void WindowsSourceView::layout_controls() {
     const int margin = s(24);
     const int fieldWidth = std::max(1, clientWidth - margin * 2);
     MoveWindow(endpointLabel_, margin, s(12), fieldWidth, s(26), TRUE);
-    MoveWindow(endpointEdit_, margin, s(42), fieldWidth, s(34), TRUE);
+    const int lookupWidth = discoveryButton_ ? std::min(s(116), fieldWidth / 3) : 0;
+    const int editWidth = fieldWidth - (lookupWidth ? lookupWidth + s(theme::gap) : 0);
+    MoveWindow(endpointEdit_, margin, s(42), std::max(1, editWidth), s(34), TRUE);
+    if (discoveryButton_) {
+        MoveWindow(discoveryButton_, margin + fieldWidth - lookupWidth, s(37), lookupWidth, s(44), TRUE);
+        if (discovery_ && !IsWindowVisible(parent_)) discovery_->close();
+    }
     SendMessageW(endpointEdit_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
                  MAKELPARAM(s(8), s(8)));
     SendMessageW(monitorCombo_, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), s(28));
@@ -214,6 +232,8 @@ void WindowsSourceView::update_controls(
     const bool canShare = canEdit && !displayChanged_ && selected && selected->supported();
     EnableWindow(shareButton_, canShare ? TRUE : FALSE);
     EnableWindow(endpointEdit_, canEdit ? TRUE : FALSE);
+    if (discoveryButton_) EnableWindow(discoveryButton_, canEdit ? TRUE : FALSE);
+    if (!canEdit && discovery_) discovery_->close();
     EnableWindow(monitorCombo_, canEdit && !monitors_.empty() ? TRUE : FALSE);
     EnableWindow(
         stopButton_, (waitingReceiverStopped || !idle) ? TRUE : FALSE);
@@ -227,6 +247,8 @@ void WindowsSourceView::update_controls(
         SetWindowTextW(statusStatic_, windows_product_copy(receiver_display::copyKeyInvalidAddress));
     } else if (waitingReceiverStopped) {
         SetWindowTextW(statusStatic_, L"正在停止接收，随后开始投出本机");
+    } else if (idle && lookupFailed_) {
+        SetWindowTextW(statusStatic_, L"暂时无法查找设备。请手动输入接收地址。");
     } else if (idle) {
         SetWindowTextW(statusStatic_, L"将共享整个屏幕。请先关闭私人内容，锁屏或休眠会停止投屏。");
     } else {
@@ -236,9 +258,10 @@ void WindowsSourceView::update_controls(
 
 void WindowsSourceView::set_receiver_fullscreen(bool fullscreen) {
     receiverFullscreen_ = fullscreen;
+    if (fullscreen && discovery_) discovery_->close();
     const int visibility = fullscreen ? SW_HIDE : SW_SHOW;
     const HWND controls[] = {
-        endpointLabel_, endpointEdit_, monitorLabel_, monitorCombo_,
+        endpointLabel_, endpointEdit_, discoveryButton_, monitorLabel_, monitorCombo_,
         shareButton_, stopButton_, statusStatic_,
     };
     for (const auto control : controls) {
@@ -247,14 +270,32 @@ void WindowsSourceView::set_receiver_fullscreen(bool fullscreen) {
 }
 
 bool WindowsSourceView::handle_command(WPARAM wParam) {
-    if (LOWORD(wParam) == endpointControl && HIWORD(wParam) == EN_CHANGE) invalidEndpoint_ = false;
+    if (LOWORD(wParam) == endpointControl && HIWORD(wParam) == EN_CHANGE) {
+        invalidEndpoint_ = false;
+        lookupFailed_ = false;
+        if (discovery_) discovery_->close();
+    }
     if (LOWORD(wParam) == monitorControl && HIWORD(wParam) == CBN_SELCHANGE) {
         displayChanged_ = !selected_monitor().has_value();
         return true;
     }
     if (HIWORD(wParam) != BN_CLICKED) return false;
     switch (LOWORD(wParam)) {
+    case discoveryControl: {
+        if (!discoveryButton_ || !IsWindowEnabled(discoveryButton_)
+            || !IsWindowVisible(discoveryButton_) || !IsWindowEnabled(endpointEdit_)) return true;
+        lookupFailed_ = false;
+        try {
+            if (!discovery_) discovery_ = std::make_unique<WindowsDiscoveryWindow>();
+            if (discovery_->open(endpointEdit_)) return true;
+        } catch (...) {
+            discovery_.reset();
+        }
+        lookupFailed_ = true;
+        return true;
+    }
     case shareControl: {
+        if (discovery_) discovery_->close();
         if (!refresh_monitors()) {
             SetFocus(monitorCombo_);
             return true;
@@ -277,6 +318,7 @@ bool WindowsSourceView::handle_command(WPARAM wParam) {
         return true;
     }
     case stopControl:
+        if (discovery_) discovery_->close();
         if (stopHandler_) stopHandler_();
         return true;
     default:

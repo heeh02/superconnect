@@ -23,7 +23,7 @@ internal data class StandardSourceVideoConfiguration(
 
 internal data class StandardSourcePreparedRecovery(
     val identity: MediaRecoveryIdentity,
-    val control: ByteArray,
+    val payload: ByteArray,
 )
 
 /**
@@ -40,12 +40,15 @@ internal class StandardSourceMediaWriter(
     private val submitted: () -> Unit = {},
     private val recoveryAnchor: (Long) -> StandardSourcePreparedRecovery? = { null },
     private val recoverySubmitted: (MediaRecoveryIdentity) -> Unit = {},
+    private val sendControl: (ByteArray, ByteArray?) -> Boolean = { payload, video ->
+        withSourceControlFrame(payload, video, frame, send)
+    },
     private val beforeStart: () -> Unit = {},
     private val threadStarter: (Thread) -> Unit = Thread::start,
     private val ledgerCloser: (StandardSourceMediaLedger) -> Unit = { it.close() },
 ) : AutoCloseable {
     private sealed interface Work {
-        data class Configuration(val frame: ByteArray, val completion: (Boolean) -> Unit) : Work
+        data class Configuration(val payload: ByteArray, val completion: (Boolean) -> Unit) : Work
         data class AccessUnit(
             val token: Long,
             val frame: ByteArray,
@@ -82,24 +85,19 @@ internal class StandardSourceMediaWriter(
                 configuration.width, configuration.height, configuration.refreshRate,
                 lowLatency = false,
             )) ?: error("canonical video_config encode failed")
-            try {
-                Work.Configuration(frame(Channel.CONTROL.value, 0, payload), { sent ->
-                    if (sent) configured()
-                })
-            }
-            finally { payload.fill(0) }
+            Work.Configuration(payload) { sent -> if (sent) configured() }
         } catch (error: Throwable) {
             closing.set(true)
             throw error
         }
         try { threadStarter(worker) } catch (error: Throwable) {
             closing.set(true)
-            work.frame.fill(0)
+            work.payload.fill(0)
             throw error
         }
         val queued = synchronized(stateLock) { !closing.get() && queue.offer(work) }
         if (!queued) {
-            work.frame.fill(0)
+            work.payload.fill(0)
             fail("video_config queue unavailable")
             return false
         }
@@ -117,9 +115,7 @@ internal class StandardSourceMediaWriter(
                 configuration.width, configuration.height, configuration.refreshRate,
                 lowLatency = false,
             )) ?: error("canonical video_config encode failed")
-            try {
-                Work.Configuration(frame(Channel.CONTROL.value, 0, payload), configured)
-            } finally { payload.fill(0) }
+            Work.Configuration(payload, configured)
         } catch (error: Throwable) {
             fail("video_config reconfigure failed: ${error.javaClass.simpleName}")
             return false
@@ -135,7 +131,7 @@ internal class StandardSourceMediaWriter(
             }
         }
         if (!queued) {
-            work.frame.fill(0)
+            work.payload.fill(0)
             return false
         }
         return true
@@ -242,7 +238,7 @@ internal class StandardSourceMediaWriter(
                 awaitingKeyframe = true
             } finally {
                 withRecovery.frame.fill(0)
-                withRecovery.recovery?.control?.fill(0)
+                withRecovery.recovery?.payload?.fill(0)
             }
             false
         }
@@ -267,14 +263,14 @@ internal class StandardSourceMediaWriter(
                 when (work) {
                     is Work.Configuration -> {
                         try {
-                            val sent = !closing.get() && send(work.frame)
+                            val sent = !closing.get() && sendControl(work.payload, null)
                             work.completion(sent)
                             if (!sent) {
                                 synchronized(stateLock) { reconfigurationPending = false }
                                 fail("video_config write failed", StandardSourceSessionFailure.Network)
                             }
                         } finally {
-                            work.frame.fill(0)
+                            work.payload.fill(0)
                         }
                     }
                     is Work.AccessUnit -> {
@@ -302,7 +298,7 @@ internal class StandardSourceMediaWriter(
                             throw error
                         } finally {
                             work.frame.fill(0)
-                            work.recovery?.control?.fill(0)
+                            work.recovery?.payload?.fill(0)
                         }
                     }
                 }
@@ -325,14 +321,7 @@ internal class StandardSourceMediaWriter(
     /** One writer call keeps the recovery CONTROL immediately before its reliable IDR. */
     private fun sendMediaWork(work: Work.AccessUnit): Boolean {
         val recovery = work.recovery ?: return send(work.frame)
-        val combined = ByteArray(recovery.control.size + work.frame.size)
-        return try {
-            recovery.control.copyInto(combined)
-            work.frame.copyInto(combined, recovery.control.size)
-            send(combined)
-        } finally {
-            combined.fill(0)
-        }
+        return sendControl(recovery.payload, work.frame)
     }
 
     internal fun closeAndDrain(timeoutMs: Long): Boolean {
@@ -392,7 +381,7 @@ internal class StandardSourceMediaWriter(
             if (finalizationQueue == null) {
                 val remaining = mutableListOf<Work>()
                 queue.drainTo(remaining)
-                remaining.filterIsInstance<Work.Configuration>().forEach { it.frame.fill(0) }
+                remaining.filterIsInstance<Work.Configuration>().forEach { it.payload.fill(0) }
                 finalizationQueue = java.util.ArrayDeque(remaining.filterIsInstance<Work.AccessUnit>())
             }
             val retained = checkNotNull(finalizationQueue)
@@ -402,7 +391,7 @@ internal class StandardSourceMediaWriter(
                     ledger.dropped(work.token, StandardSourceMediaLedger.DROP_DISCONNECTED)
                 } finally {
                     work.frame.fill(0)
-                    work.recovery?.control?.fill(0)
+                    work.recovery?.payload?.fill(0)
                 }
                 retained.removeFirst()
             }

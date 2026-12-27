@@ -112,8 +112,8 @@ void start_windows_receiver_if_ready(
     }
     context.video = std::make_unique<WindowsVideoPipeline>(
         renderWindow,
-        [server] {
-            if (auto* target = server->load()) target->request_keyframe();
+        [server](std::uint64_t generation) {
+            if (auto* target = server->load()) target->request_keyframe(generation);
         },
         [post](std::uint64_t generation, const ReceiverProgressProjection& progress) {
             if (post) {
@@ -168,7 +168,11 @@ void start_windows_receiver_if_ready(
     auto* const video = context.video.get();
     auto pairingWindow = std::make_shared<WindowsPairingWindow>();
     WindowsReceiverCallbacks callbacks{
-        .onPresentation = [post](ReceiverPresentationEvent event) {
+        .onPresentation = [post, video](ReceiverPresentationEvent event) {
+            if (event.fact == ReceiverPresentationFact::sessionClosed
+                || event.fact == ReceiverPresentationFact::sessionFailed) {
+                static_cast<void>(video->end_session(event.generation));
+            }
             if (post) post(event);
         },
         .onLog = [](std::string value) {
@@ -191,7 +195,8 @@ void start_windows_receiver_if_ready(
         ) {
             return video->begin_media_recovery(generation, identity);
         },
-        .onDisconnected = [renderWindowValue](std::uint64_t generation) {
+        .onDisconnected = [renderWindowValue, video](std::uint64_t generation) {
+            static_cast<void>(video->end_session(generation));
             if (const HWND current = renderWindowValue->load(); current != nullptr) {
                 PostMessageW(current, WM_APP + 3, static_cast<WPARAM>(generation), 0);
             }

@@ -1,7 +1,6 @@
 #include "core/receiver_session.hpp"
 
 #include "superconnect_control_envelope.h"
-#include "superconnect_input_ownership.h"
 #include "superconnect_media_recovery.h"
 #include "superconnect_session.h"
 
@@ -15,10 +14,6 @@ namespace {
 
 std::string utf8(std::span<const std::uint8_t> bytes) {
     return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
-}
-
-std::vector<std::uint8_t> bytes(std::string_view value) {
-    return {value.begin(), value.end()};
 }
 
 std::uint64_t monotonic_micros() {
@@ -131,12 +126,12 @@ ReceiverSession::ReceiverSession(
     receiverProgressFeedback_ = std::make_unique<ReceiverProgressFeedbackPublisher>(
         ReceiverProgressFeedbackCallbacks{
             .sendReliableControl = [this](std::string json) {
-                if (state() != ReceiverSessionState::ready
-                    || !callbacks_.sendReceiverProgress) {
-                    return false;
-                }
-                const auto frame = seal_frame(Channel::control, 0, bytes(json));
-                return frame && callbacks_.sendReceiverProgress(*frame);
+                std::scoped_lock lock(outboundMutex_);
+                if (outboundClosed_ || state() != ReceiverSessionState::ready
+                    || !callbacks_.sendReceiverProgress) return false;
+                auto frame = seal_frame(Channel::control, 0, std::span(
+                    reinterpret_cast<const std::uint8_t*>(json.data()), json.size()));
+                return frame && callbacks_.sendReceiverProgress(std::move(*frame));
             },
         }
     );
@@ -160,56 +155,6 @@ bool ReceiverSession::records_active() const noexcept {
     ScSecureConnectionSnapshotV1 snapshot{};
     return sessionCore_ && sessionCore_->snapshot(snapshot) == SC_OK
         && snapshot.records_active == 1 && snapshot.invariants_hold == 1;
-}
-
-bool ReceiverSession::send_input(const InputEvent& event) {
-    if (state() != ReceiverSessionState::ready || !callbacks_.send) return false;
-    if (capabilityBinding_ && capabilityBinding_->intentV2 && capabilityBinding_->inputPolicy
-        == capability_intent_v2_wire::CapabilityIntentV2InputPolicy::view_only) return false;
-    const auto encoded = encode_input(event);
-    if (!encoded) return false;
-    const auto frame = seal_frame(Channel::input, 0, *encoded);
-    return frame && callbacks_.send(*frame, is_replaceable_input(event));
-}
-
-bool ReceiverSession::send_input_reset(std::string reason) {
-    const auto frame = seal_input_reset(reason);
-    return frame && callbacks_.send && callbacks_.send(*frame, false);
-}
-
-std::optional<std::vector<std::uint8_t>> ReceiverSession::seal_input_reset(std::string_view reason) {
-    if (state() != ReceiverSessionState::ready) return std::nullopt;
-    if (reason.size() > SC_INPUT_RESET_REASON_MAX_BYTES_V1) return std::nullopt;
-    ScInputResetWireV1 value{};
-    value.struct_size = sizeof(value);
-    value.api_version = SC_API_VERSION_V1;
-    value.reason_size = static_cast<std::uint32_t>(reason.size());
-    std::copy(reason.begin(), reason.end(), value.reason);
-    std::size_t needed = 0;
-    if (sc_input_reset_wire_encode_v1(&value, nullptr, 0, &needed) != SC_BUFFER_TOO_SMALL ||
-        needed == 0 || needed > 160) return std::nullopt;
-    std::vector<std::uint8_t> output(needed);
-    const auto capacity = needed;
-    if (sc_input_reset_wire_encode_v1(&value, output.data(), output.size(), &needed) != SC_OK ||
-        needed != capacity) return std::nullopt;
-    return seal_frame(Channel::control, 0, output);
-}
-
-bool ReceiverSession::request_keyframe() {
-    if (state() != ReceiverSessionState::ready) return false;
-    ScKeyframeRequestWireV1 value{};
-    value.struct_size = sizeof(value);
-    value.api_version = SC_API_VERSION_V1;
-    value.reason = SC_KEYFRAME_REQUEST_REASON_UNSPECIFIED;
-    std::size_t needed = 0;
-    if (sc_keyframe_request_wire_encode_v1(&value, nullptr, 0, &needed)
-            != SC_BUFFER_TOO_SMALL || needed == 0 || needed > 256) return false;
-    std::vector<std::uint8_t> output(needed);
-    const auto expected = needed;
-    if (sc_keyframe_request_wire_encode_v1(
-            &value, output.data(), output.size(), &needed) != SC_OK
-        || needed != expected) return false;
-    return send_control(utf8(std::span<const std::uint8_t>(output)));
 }
 
 #ifdef SUPERCONNECT_HAS_RUST_RECEIVER_PROGRESS
@@ -240,6 +185,7 @@ void ReceiverSession::handshake_timer_fired(ReceiverSessionTimerContext context)
 }
 
 void ReceiverSession::transport_closed() {
+    finish_outbound();
 #ifdef SUPERCONNECT_HAS_RUST_RECEIVER_PROGRESS
     if (receiverProgressFeedback_) receiverProgressFeedback_->disconnect(generation_);
 #endif
@@ -256,12 +202,9 @@ void ReceiverSession::close() {
     if (receiverProgressFeedback_) receiverProgressFeedback_->disconnect(generation_);
 #endif
 #ifdef SUPERCONNECT_HAS_RUST_SESSION
-    if (state() == ReceiverSessionState::ready) {
-        if (const auto wire = session_control(ScSessionControlWireV1{
-                .kind = SC_SESSION_CONTROL_KIND_BYE_V1}); wire) {
-            static_cast<void>(send_control(*wire));
-        }
-    }
+    ScSessionControlWireV1 bye{};
+    bye.kind = SC_SESSION_CONTROL_KIND_BYE_V1;
+    finish_outbound(state() == ReceiverSessionState::ready ? session_control(bye) : std::nullopt);
     apply_event(SC_SESSION_EVENT_CLOSE_REQUESTED);
 #else
     transition(ReceiverSessionState::closed);
@@ -457,31 +400,9 @@ void ReceiverSession::handle_auth(const ScAuthWireMessageV1& message) {
     remove_artifact(nonceArtifact);
 }
 
-bool ReceiverSession::send_control(std::string json) {
-    const auto frame = seal_frame(Channel::control, 0, bytes(json));
-    return frame && callbacks_.send && callbacks_.send(*frame, false);
-}
-
-bool ReceiverSession::send_final_ack(std::string json, std::uint64_t operation) {
-    const auto frame = seal_frame(Channel::control, 0, bytes(json));
-    return operation != 0 && frame && callbacks_.sendFinalAckAndWait
-        && callbacks_.sendFinalAckAndWait(*frame, operation, generation_);
-}
-
-std::optional<std::vector<std::uint8_t>> ReceiverSession::seal_frame(
-    Channel channel,
-    std::uint8_t flags,
-    std::span<const std::uint8_t> payload
-) {
-    std::vector<std::uint8_t> output;
-    if (!sessionCore_ || sessionCore_->seal_frame(
-            static_cast<std::uint8_t>(channel), flags, payload, output) != SC_OK) {
-        return std::nullopt;
-    }
-    return output;
-}
-
 void ReceiverSession::transition(ReceiverSessionState next) {
+    if (next == ReceiverSessionState::closed || next == ReceiverSessionState::failed)
+        finish_outbound();
     const auto previous = state_.exchange(next);
     if (previous != next && callbacks_.onState) callbacks_.onState(next);
 }

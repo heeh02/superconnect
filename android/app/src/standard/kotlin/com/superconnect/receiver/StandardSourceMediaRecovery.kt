@@ -1,6 +1,5 @@
 package com.superconnect.receiver
 
-import com.superconnect.protocol.Channel
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -188,7 +187,6 @@ internal class StandardSourceMediaRecoveryOwner(
     private val scheduler: ScheduledExecutorService,
     private val dispatch: ((() -> Unit) -> Unit),
     private val isTerminal: () -> Boolean,
-    private val sealFrame: (Int, Int, ByteArray) -> ByteArray,
     private val requestKeyframe: () -> Unit,
     private val log: (String) -> Unit,
 ) : AutoCloseable {
@@ -245,12 +243,8 @@ internal class StandardSourceMediaRecoveryOwner(
                 owned.routeUnavailable()
                 null
             } else {
-                try {
-                    StandardSourcePreparedRecovery(
-                        identity, sealFrame(Channel.CONTROL.value, 0, payload))
-                } finally {
-                    payload.fill(0)
-                }
+                // The writer owns this payload until its turn at the socket or queue retirement.
+                StandardSourcePreparedRecovery(identity, payload)
             }
         }
     }

@@ -42,6 +42,24 @@ constexpr UINT centered = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPS
 constexpr UINT row = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
 } // namespace
 
+bool windows_receiver_session_in_progress(const ReceiverPresentationSnapshot& receiver) noexcept {
+    // A listener retry also enters recovering. Only the Core owner assigns
+    // a nonzero generation to a peer that can be stopped or switched away.
+    if (receiver.generation == 0) return false;
+    switch (receiver.phase) {
+    case ReceiverPhase::authenticating:
+    case ReceiverPhase::awaitingApproval:
+    case ReceiverPhase::preparingMedia:
+    case ReceiverPhase::awaitingAnchor:
+    case ReceiverPhase::streaming:
+    case ReceiverPhase::recovering:
+    case ReceiverPhase::degraded:
+        return true;
+    default:
+        return false;
+    }
+}
+
 LRESULT CALLBACK WindowsDeviceHome::panel_proc(HWND panel, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_COMMAND || msg == WM_DRAWITEM || msg == WM_CTLCOLORSTATIC
         || msg == WM_CTLCOLORBTN || msg == WM_CTLCOLOREDIT || msg == WM_CTLCOLORLISTBOX)
@@ -80,7 +98,19 @@ bool WindowsDeviceHome::create(HWND window) {
             WS_CHILD | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0, window,
             control_id(devicesCommand + i), instance, nullptr);
         if (!buttons_[i]) { destroy(); return false; }
+        if (command == helpCommand) {
+            settings_ = CreateWindowExW(0, L"BUTTON", L"设置",
+                WS_CHILD | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0, window,
+                control_id(settingsCommand), instance, nullptr);
+            if (!settings_) { destroy(); return false; }
+        }
     }
+    stopCurrent_ = CreateWindowExW(0, L"BUTTON", L"停止当前会话",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0, window,
+        control_id(stopCurrentCommand), instance, nullptr);
+    forgetAll_ = CreateWindowExW(0, L"BUTTON", L"清除配对并退出",
+        WS_CHILD | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0, window,
+        control_id(forgetAllCommand), instance, nullptr);
     summary_ = CreateWindowExW(0, L"STATIC", summary_text(), WS_CHILD | WS_VISIBLE | SS_LEFT,
         0, 0, 0, 0, window, control_id(summaryControl), instance, nullptr);
     addresses_ = CreateWindowExW(0, L"EDIT", L"",
@@ -94,17 +124,19 @@ bool WindowsDeviceHome::create(HWND window) {
     RegisterClassW(&wc);
     sendPanel_ = CreateWindowExW(WS_EX_CONTROLPARENT, wc.lpszClassName, L"",
         WS_CHILD | WS_CLIPCHILDREN, 0, 0, 0, 0, window, nullptr, instance, nullptr);
-    if (!sendPanel_ || !summary_ || !addresses_ || !canvas_ || !surface_) {
+    if (!sendPanel_ || !summary_ || !addresses_ || !stopCurrent_ || !forgetAll_ || !canvas_ || !surface_) {
         destroy();
         return false;
     }
+    update_stop();
     layout();
     return true;
 }
 
 void WindowsDeviceHome::destroy() {
-    for (auto control : {sendPanel_, addresses_, summary_}) if (control) DestroyWindow(control);
-    sendPanel_ = addresses_ = summary_ = nullptr;
+    for (auto control : {sendPanel_, addresses_, summary_, stopCurrent_, settings_, forgetAll_})
+        if (control) DestroyWindow(control);
+    sendPanel_ = addresses_ = summary_ = stopCurrent_ = settings_ = forgetAll_ = nullptr;
     for (auto& button : buttons_) {
         if (button) DestroyWindow(button);
         button = nullptr;
@@ -167,7 +199,8 @@ void WindowsDeviceHome::update_fonts() {
     icon_ = font(22, FW_NORMAL, L"Segoe MDL2 Assets");
     dpi_ = dpi;
     for (auto button : buttons_) SendMessageW(button, WM_SETFONT, reinterpret_cast<WPARAM>(body_), FALSE);
-    SendMessageW(summary_, WM_SETFONT, reinterpret_cast<WPARAM>(body_), FALSE);
+    for (auto control : {summary_, stopCurrent_, settings_, forgetAll_})
+        SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(body_), FALSE);
     SendMessageW(addresses_, WM_SETFONT, reinterpret_cast<WPARAM>(heading_), FALSE);
     // Update all edit, label and combo handles before retiring the old font.
     EnumChildWindows(sendPanel_, [](HWND child, LPARAM value) -> BOOL {
@@ -187,9 +220,16 @@ void WindowsDeviceHome::layout() {
         SetWindowPos(control, nullptr, x, y, std::max(1, width), std::max(1, height),
             SWP_NOZORDER | SWP_NOACTIVATE | (visible ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
     };
+    const bool compact = client.bottom < s(480);
+    const int navigationTop = compact ? 84 : 106, navigationStep = compact ? 48 : 58;
     for (int i = 0; i <= helpCommand - devicesCommand; ++i) {
-        move(buttons_[i], s(14), s(106 + 58 * i), s(164), s(theme::controlMinHeight), true);
+        move(buttons_[i], s(14), s(navigationTop + navigationStep * i),
+             s(164), s(theme::controlMinHeight), true);
     }
+    move(settings_, s(14), s(navigationTop + navigationStep * 4),
+         s(164), s(theme::controlMinHeight), true);
+    move(stopCurrent_, s(14), std::max(0, static_cast<int>(client.bottom) - s(64)),
+         s(164), s(theme::controlMinHeight), true);
     const auto left = s(228);
     const int width = client.right - left - s(36);
     const auto gap = s(theme::gap);
@@ -204,6 +244,8 @@ void WindowsDeviceHome::layout() {
     move(buttons_[refreshCommand - devicesCommand], left + s(196), s(370), s(138), s(46), receive);
     move(addresses_, left + s(20), s(201), width - s(40), s(91), receive);
     move(sendPanel_, left + s(2), s(162), width - s(4), s(298), page_ == WindowsHomePage::send);
+    move(forgetAll_, left + s(20), s(330), std::min(width - s(40), s(220)),
+         s(theme::controlMinHeight), page_ == WindowsHomePage::settings);
     // The Source form is created after the panel and inherits its current DPI.
     if (const auto field = GetDlgItem(sendPanel_, WindowsSourceView::endpointControl);
         field && SendMessageW(field, WM_GETFONT, 0, 0) != reinterpret_cast<LRESULT>(body_)) {
@@ -218,10 +260,10 @@ void WindowsDeviceHome::refresh_addresses() {
     if (!addresses_ || page_ != WindowsHomePage::receive) return;
     const auto& runtime = windows_product_runtime_composition();
     std::wstring value;
-    if (source_ != WindowsSourceRuntimeState::idle) {
+    if (sourcePending_ || source_ != WindowsSourceRuntimeState::idle) {
         value = L"停止投出本机后即可接收";
     } else if (!receiver_.listenerReady) {
-        value = L"接收暂未就绪，请稍后刷新";
+        value = L"接收暂未就绪，请查看连接帮助";
     } else {
         value = windows_receiver_addresses(runtime.receiverPort, runtime.receiverLoopbackOnly);
         if (value.empty()) value = L"请在 Windows 网络设置中查看 IPv4 地址";
@@ -234,8 +276,9 @@ bool WindowsDeviceHome::command(int id) {
     const bool shortcut = id == quickSendCommand || id == quickReceiveCommand;
     if (id == quickSendCommand) id = sendCommand;
     if (id == quickReceiveCommand) id = receiveCommand;
-    if (id < devicesCommand || id > helpCommand) return false;
-    page_ = static_cast<WindowsHomePage>(id - devicesCommand);
+    if ((id < devicesCommand || id > helpCommand) && id != settingsCommand) return false;
+    page_ = id == settingsCommand ? WindowsHomePage::settings
+                                 : static_cast<WindowsHomePage>(id - devicesCommand);
     if (page_ != WindowsHomePage::receive) SetWindowTextW(addresses_, L"");
     layout();
     refresh_addresses();
@@ -252,13 +295,27 @@ void WindowsDeviceHome::update_summary() {
     InvalidateRect(window_, nullptr, FALSE);
 }
 
+void WindowsDeviceHome::update_stop() {
+    if (!stopCurrent_) return;
+    const bool stopping = source_ == WindowsSourceRuntimeState::stopping;
+    const bool sending = sourcePending_ || source_ != WindowsSourceRuntimeState::idle;
+    const bool receiving = windows_receiver_session_in_progress(receiver_);
+    SetWindowTextW(stopCurrent_, stopping ? L"正在停止…" : sending ? L"停止投出"
+        : receiving ? L"停止接收" : L"停止当前会话");
+    EnableWindow(stopCurrent_, !stopping && (sending || receiving));
+    InvalidateRect(stopCurrent_, nullptr, FALSE);
+}
+
 void WindowsDeviceHome::refresh(const ReceiverPresentationSnapshot& receiver,
-    WindowsSourceRuntimeState source) {
-    const bool readinessChanged = receiver_.listenerReady != receiver.listenerReady || source_ != source;
-    const bool changed = readinessChanged || receiver_.shows_video() != receiver.shows_video();
+    WindowsSourceRuntimeState source, bool sourcePending) {
+    const bool readinessChanged = receiver_.listenerReady != receiver.listenerReady
+        || source_ != source || sourcePending_ != sourcePending;
+    const bool changed = readinessChanged || receiver_.phase != receiver.phase
+        || receiver_.shows_video() != receiver.shows_video();
     receiver_ = receiver;
     source_ = source;
-    if (changed) update_summary();
+    sourcePending_ = sourcePending;
+    if (changed) { update_summary(); update_stop(); }
     if (readinessChanged) refresh_addresses();
 }
 
@@ -276,17 +333,20 @@ bool WindowsDeviceHome::draw_button(const DRAWITEMSTRUCT& item) const {
     if (item.CtlType != ODT_BUTTON || !item.hDC) return false;
     const auto id = static_cast<int>(item.CtlID);
     const bool sourceButton = id == WindowsSourceView::shareControl || id == WindowsSourceView::stopControl;
-    if (!sourceButton && (id < devicesCommand || id > refreshCommand)) return false;
-    const bool nav = id >= devicesCommand && id <= helpCommand;
-    const bool active = nav && id - devicesCommand == static_cast<int>(page_);
+    const bool stopCurrent = id == stopCurrentCommand;
+    if (!sourceButton && !stopCurrent && id != settingsCommand && id != forgetAllCommand
+        && (id < devicesCommand || id > refreshCommand)) return false;
+    const bool nav = (id >= devicesCommand && id <= helpCommand) || id == settingsCommand;
+    const int navIndex = id == settingsCommand ? 4 : id - devicesCommand;
+    const bool active = nav && navIndex == static_cast<int>(page_);
     const bool shortcut = id == quickSendCommand || id == quickReceiveCommand;
     const bool pressed = item.itemState & ODS_SELECTED;
     const bool disabled = item.itemState & ODS_DISABLED;
-    const bool primary = !disabled && sourceButton;
+    const bool primary = !disabled && (sourceButton || stopCurrent);
     const auto s = [this](int value) { return MulDiv(value, dpi_, 96); };
     const auto dc = item.hDC;
     const auto area = item.rcItem;
-    const auto bg = nav ? colors_.sidebar : sourceButton ? colors_.surface : colors_.canvas;
+    const auto bg = nav || stopCurrent ? colors_.sidebar : sourceButton ? colors_.surface : colors_.canvas;
     const auto face = pressed ? colors_.selected : primary ? colors_.accent
         : nav && !active ? bg : colors_.surface;
     const auto fg = primary && !pressed ? colors_.onAccent : disabled ? colors_.secondary
@@ -297,8 +357,8 @@ bool WindowsDeviceHome::draw_button(const DRAWITEMSTRUCT& item) const {
     wchar_t label[128]{};
     GetWindowTextW(item.hwndItem, label, static_cast<int>(std::size(label)));
     if (nav) {
-        constexpr const wchar_t* icons[]{L"\uE772", L"\uE74A", L"\uE896", L"\uE897"};
-        text(dc, icon_, {s(12), 0, s(48), area.bottom}, icons[id - devicesCommand], fg, centered);
+        constexpr const wchar_t* icons[]{L"\uE772", L"\uE74A", L"\uE896", L"\uE897", L"\uE713"};
+        text(dc, icon_, {s(12), 0, s(48), area.bottom}, icons[navIndex], fg, centered);
         text(dc, body_, {s(56), 0, area.right - s(8), area.bottom}, label, fg, row);
         if (active) box(dc, {s(1), s(12), s(5), area.bottom - s(12)}, colors_.accent, colors_.accent, s(4));
     } else if (shortcut) {
@@ -325,9 +385,19 @@ bool WindowsDeviceHome::draw_button(const DRAWITEMSTRUCT& item) const {
 }
 
 const wchar_t* WindowsDeviceHome::summary_text() const noexcept {
-    if (page_ == WindowsHomePage::send) return windows_source_state_text(source_);
+    if (sourcePending_ && source_ == WindowsSourceRuntimeState::idle) return L"正在准备投出本机，可随时停止。";
     if (source_ != WindowsSourceRuntimeState::idle) return windows_source_state_text(source_);
+    if (receiver_.phase == ReceiverPhase::authenticating) return L"正在验证连接，请核对对方设备。";
+    if (receiver_.phase == ReceiverPhase::awaitingApproval) return L"收到连接请求，请在配对提示中核对设备。";
+    if (receiver_.phase == ReceiverPhase::preparingMedia || receiver_.phase == ReceiverPhase::awaitingAnchor)
+        return L"设备已连接，正在等待画面。";
+    if (receiver_.phase == ReceiverPhase::recovering && receiver_.generation == 0)
+        return receiver_.listenerReady ? L"部分接收地址正在更新，仍可从其他地址连接。"
+                                       : L"接收服务暂未就绪，正在重试。";
+    if (receiver_.phase == ReceiverPhase::recovering) return L"接收画面中断，正在恢复。可随时停止接收。";
+    if (receiver_.phase == ReceiverPhase::degraded) return L"正在接收画面，传输暂不流畅。可查看镜像窗口或停止接收。";
     if (receiver_.shows_video()) return L"正在接收画面，可在独立镜像窗口中查看。";
+    if (page_ == WindowsHomePage::send) return windows_source_state_text(source_);
     return receiver_.listenerReady ? L"接收已就绪，等待其他设备连接。"
                                    : L"接收暂未就绪，请查看连接帮助。";
 }
@@ -337,6 +407,7 @@ void WindowsDeviceHome::paint(HDC dc) {
     RECT client{};
     GetClientRect(window_, &client);
     const auto s = [this](int value) { return MulDiv(value, dpi_, 96); };
+    const bool compact = client.bottom < s(480);
     const int saved = SaveDC(dc);
     FillRect(dc, &client, canvas_);
     const RECT side{0, 0, s(192), client.bottom};
@@ -351,7 +422,7 @@ void WindowsDeviceHome::paint(HDC dc) {
     }
     const auto left = s(228);
     const auto right = client.right - s(36);
-    const wchar_t* headings[]{L"连接设备", L"投出本机", L"接收画面", L"连接帮助"};
+    const wchar_t* headings[]{L"连接设备", L"投出本机", L"接收画面", L"连接帮助", L"设置"};
     text(dc, title_, {left,s(26),right,s(80)}, headings[static_cast<int>(page_)], colors_.text, row);
     if (page_ == WindowsHomePage::devices) {
         text(dc, body_, {left,s(448),right,client.bottom - s(12)},
@@ -369,6 +440,16 @@ void WindowsDeviceHome::paint(HDC dc) {
                                          : L"有多个地址时，请选择与发送设备处于同一网络的地址。", colors_.secondary);
         text(dc, body_, {left,s(448),right,client.bottom-s(12)},
             L"默认仅查看。控制需要对端授权，并在镜像窗口中单独开启。", colors_.secondary);
+    } else if (page_ == WindowsHomePage::settings) {
+        box(dc, {left,s(150),right,s(400)}, colors_.surface, colors_.outline, s(30));
+        text(dc, heading_, {left+s(20),s(168),right-s(20),s(205)},
+             L"配对与隐私", colors_.text, row);
+        text(dc, body_, {left+s(20),s(214),right-s(20),s(316)},
+             L"配对后，设备可使用本机保存的凭据再次连接。撤销信任会停止当前会话、移除本机所有配对记录并退出。",
+             colors_.secondary);
+        if (!compact) text(dc, body_, {left,s(424),right,client.bottom-s(12)},
+            L"重新连接时需要再次配对。若对方仍保留旧记录，请同时在对方设备上移除配对。",
+            colors_.secondary);
     } else {
         const auto section = [&](int top, const wchar_t* title, const wchar_t* detail) {
             text(dc, heading_, {left,s(top),right,s(top+35)}, title, colors_.text, row);

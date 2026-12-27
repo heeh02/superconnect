@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Build one developer-only Android Standard or maintainer-only root debug APK through Gradle.
 # Formal release artifacts use the same graph with assembleStandardRelease and protected signing.
-# Usage: android/build-apk.sh [--standard|--root-debug] [--no-install]
+# Usage: android/build-apk.sh [--standard|--standard-preview|--root-debug] [--no-install]
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -12,17 +12,20 @@ TOOLCHAIN_LOCK="$ROOT/release/TOOLCHAINS.lock.json"
 }
 
 INSTALL=1
-BUILD_KIND=standard
+BUILD_KIND=
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
-    --standard)
-      [[ "$BUILD_KIND" == standard ]] || {
+    --standard|--standard-preview|--root-debug)
+      case "$1" in
+        --standard) requested=standard ;;
+        --standard-preview) requested=preview ;;
+        --root-debug) requested=root ;;
+      esac
+      [[ -z "$BUILD_KIND" || "$BUILD_KIND" == "$requested" ]] || {
         print -u2 -- 'android_debug_build_kind_conflict'; exit 64
       }
+      BUILD_KIND="$requested"
       shift
-      ;;
-    --root-debug)
-      BUILD_KIND=root; shift
       ;;
     --release)
       print -u2 -- 'android_manual_release_retired: use ./android/gradlew assembleStandardRelease'
@@ -30,12 +33,14 @@ while [[ "$#" -gt 0 ]]; do
       ;;
     --no-install) INSTALL=0; shift ;;
     -h|--help)
-      print -- 'usage: android/build-apk.sh [--standard|--root-debug] [--no-install]'
+      print -- 'usage: android/build-apk.sh [--standard|--standard-preview|--root-debug] [--no-install]'
       exit 0
       ;;
     *) print -u2 -- "unknown argument: $1"; exit 64 ;;
   esac
 done
+BUILD_KIND="${BUILD_KIND:-standard}"
+GRADLE_OPTIONS=()
 
 SDK="${ANDROID_HOME:-${HOME:?}/Library/Android/sdk}"
 STUDIO="/Applications/Android Studio.app/Contents"
@@ -54,10 +59,10 @@ for file in "$GRADLEW" "$JAVA_HOME/bin/java" "$AJAR" "$BT/aapt2" "$BT/apksigner"
 done
 
 python3 "$ROOT/tools/check-toolchain-lock.py"
-"$ROOT/tools/check-android-product-policy.sh"
+zsh "$ROOT/tools/check-android-product-policy.sh"
 "$ROOT/tools/check-android-standard-source-workspace.sh"
 "$ROOT/tools/check-android-mac-view-only-contract.sh"
-"$ROOT/tools/check-android-manifest-flavors.sh"
+zsh "$ROOT/tools/check-android-manifest-flavors.sh"
 
 print -- "SDK=$SDK build-tools=35.0.0 platform=android-35 ndk=27.2.12479018 cmake=3.22.1"
 if [[ "$BUILD_KIND" == root ]]; then
@@ -80,10 +85,16 @@ else
   EXPECTED_VERSION_NAME=1.0.0
   EXPECTED_LABEL=Superconnect
   EXPECTED_SIGNER_SHA256="${SC_ANDROID_EXPECTED_SIGNER_SHA256:-}"
+  if [[ "$BUILD_KIND" == preview ]]; then
+    GRADLE_OPTIONS=(-PscStandardPreview=true)
+    APK="$HERE/superconnect-standard-preview-debug.apk"
+    EXPECTED_PACKAGE=com.superconnect.receiver.preview
+    EXPECTED_LABEL="Superconnect Preview"
+  fi
 fi
 
 "$GRADLEW" --no-daemon --dependency-verification strict -p "$HERE" \
-  "$GRADLE_TASK"
+  "${GRADLE_OPTIONS[@]}" "$GRADLE_TASK"
 
 [[ -s "$GRADLE_APK" ]] || {
   print -u2 -- "missing Gradle $BUILD_KIND debug APK: $GRADLE_APK"; exit 1
@@ -111,12 +122,14 @@ NATIVE_COUNT="$(unzip -Z1 "$GRADLE_APK" | /usr/bin/awk \
 }
 
 if [[ "$BUILD_KIND" == standard ]]; then
-  SC_ANDROID_AAPT2="$BT/aapt2" "$ROOT/tools/check-android-product-compositions.sh" "$GRADLE_APK"
+  SC_ANDROID_AAPT2="$BT/aapt2" zsh "$ROOT/tools/check-android-product-compositions.sh" "$GRADLE_APK"
+elif [[ "$BUILD_KIND" == preview ]]; then
+  SC_ANDROID_AAPT2="$BT/aapt2" zsh "$ROOT/tools/check-android-product-compositions.sh" --standard-preview "$GRADLE_APK"
 else
   # The maintained composition checker is Standard-named and its final manifest assertion expects
   # the public package. Root deliberately reuses the same DEX/JNI/Core closure, so run those checks
   # without relabelling it Standard; the root package/version/label are checked independently above.
-  SC_ANDROID_AAPT2= "$ROOT/tools/check-android-product-compositions.sh" "$GRADLE_APK"
+  SC_ANDROID_AAPT2= zsh "$ROOT/tools/check-android-product-compositions.sh" "$GRADLE_APK"
 fi
 
 SIGNATURE="$("$BT/apksigner" verify --verbose --print-certs "$GRADLE_APK")"

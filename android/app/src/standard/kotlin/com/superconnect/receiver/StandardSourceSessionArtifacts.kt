@@ -167,35 +167,39 @@ internal fun standardSourcePeerErrorFailure(reason: Int): StandardSourceSessionF
         StandardSourceSessionFailure.Network
     } else StandardSourceSessionFailure.ProtocolIncompatible
 
-/** Consumes [value]; the regular source transport completes its write before returning. */
-internal fun StandardSourceDialTransport.sendSourceControl(
-    value: ByteArray,
-    framePayload: (Int, Int, ByteArray) -> ByteArray,
-): Boolean {
-    var frame: ByteArray? = null
-    return try {
-        frame = framePayload(Channel.CONTROL.value, 0, value)
-        trySend(checkNotNull(frame))
-    } finally {
-        frame?.fill(0)
-        value.fill(0)
-    }
+internal typealias StandardSourceFrameEncoder = (Int, Int, ByteArray) -> ByteArray
+
+/** Called after the transport has acquired its write turn. Both arguments are borrowed.
+ * A recovery anchor and its IDR stay adjacent in the same physical write. */
+internal fun <T> withSourceControlFrame(
+    payload: ByteArray,
+    followingVideo: ByteArray?,
+    frame: StandardSourceFrameEncoder,
+    write: (ByteArray) -> T,
+): T {
+    val control = frame(Channel.CONTROL.value, 0, payload)
+    try {
+        if (followingVideo == null) return write(control)
+        val combined = control + followingVideo
+        return try { write(combined) } finally { combined.fill(0) }
+    } finally { control.fill(0) }
 }
 
-/** Consumes [value]; an asynchronous priority transport copies the frame before returning. */
+/** Consumes [value] once the synchronous write is complete. */
+internal fun StandardSourceDialTransport.sendSourceControl(
+    value: ByteArray,
+    framePayload: StandardSourceFrameEncoder,
+): Boolean = try {
+    trySendControl(value, null, framePayload)
+} finally { value.fill(0) }
+
+/** The priority slot must copy the unframed payload before returning. */
 internal fun StandardSourceDialTransport.sendSourcePriorityControl(
     value: ByteArray,
-    framePayload: (Int, Int, ByteArray) -> ByteArray,
-): Boolean {
-    var frame: ByteArray? = null
-    return try {
-        frame = framePayload(Channel.CONTROL.value, 0, value)
-        trySendPriority(checkNotNull(frame))
-    } finally {
-        frame?.fill(0)
-        value.fill(0)
-    }
-}
+    framePayload: StandardSourceFrameEncoder,
+): Boolean = try {
+    trySendPriorityControl(value, framePayload)
+} finally { value.fill(0) }
 
 internal fun standardSourceSendHeartbeat(
     sequence: Long,

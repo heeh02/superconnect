@@ -51,9 +51,7 @@ void ReceiverSession::notify_fatal(std::uint32_t reason) {
     if (callbacks_.onLog) callbacks_.onLog(message);
     const auto wire = wireFailureOverride_.empty()
         ? session_fatal_error_control(reason) : error_control(wireFailureReason_);
-    if (wire) {
-        static_cast<void>(send_control(*wire));
-    }
+    finish_outbound(wire);
     if (authenticator_) authenticator_->reset();
 #ifdef SUPERCONNECT_HAS_RUST_RECEIVER_PROGRESS
     if (receiverProgressFeedback_) receiverProgressFeedback_->disconnect(generation_);
