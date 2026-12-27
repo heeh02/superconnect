@@ -9,6 +9,8 @@ pub(crate) struct View {
     pub(crate) source: Option<u64>,
     pub(crate) receiver: Option<u64>,
     pub(crate) pairing: VecDeque<(u64, u64, String, Option<String>)>,
+    // Only the receiver requests enrollment. Approval is distinct from authentication.
+    approved_enrollment: Option<u64>,
     pub(crate) source_metrics: StreamMetrics,
     pub(crate) receiver_metrics: StreamMetrics,
     pub(crate) message: String,
@@ -70,7 +72,10 @@ impl View {
                 self.failed_generation = None;
                 match role {
                     Role::Source => self.source = Some(generation),
-                    Role::Receiver => self.receiver = Some(generation),
+                    Role::Receiver => {
+                        self.receiver = Some(generation);
+                        self.finish_enrollment(generation);
+                    }
                 }
                 self.pairing.retain(|pending| pending.0 != generation);
                 self.message = format!("{role:?} authenticated: {peer_id}");
@@ -108,9 +113,15 @@ impl View {
                 role,
                 reason,
             } => {
+                let interrupted_enrollment =
+                    role == Role::Receiver && self.approved_enrollment == Some(generation);
                 self.clear(generation, role);
                 self.failed_generation = Some(generation);
-                self.message = format!("{reason}; if first pairing was interrupted, restart Linux");
+                self.message = if interrupted_enrollment {
+                    format!("{reason}. If first pairing was interrupted, restart this app.")
+                } else {
+                    reason
+                };
             }
             RuntimeEvent::Stopped { generation, role } => {
                 self.clear(generation, role);
@@ -127,9 +138,19 @@ impl View {
     ) {
         if let Some((generation, operation, _, _)) = self.pairing.pop_front() {
             self.message = match decide(generation, operation, approved) {
-                Ok(()) => "Pairing decision sent; awaiting authentication".to_owned(),
+                Ok(()) if approved => {
+                    self.approved_enrollment = Some(generation);
+                    "Pairing decision sent. Awaiting authentication.".to_owned()
+                }
+                Ok(()) => "Pairing declined".to_owned(),
                 Err(error) => format!("Pairing request ended: {error}"),
             };
+        }
+    }
+
+    fn finish_enrollment(&mut self, generation: u64) {
+        if self.approved_enrollment == Some(generation) {
+            self.approved_enrollment = None;
         }
     }
 
@@ -162,6 +183,7 @@ impl View {
             }
             Role::Receiver => {
                 self.retired_receiver = self.retired_receiver.max(generation);
+                self.finish_enrollment(generation);
                 if self.receiver == Some(generation) {
                     self.receiver = None;
                     self.redraw_local = true;
@@ -254,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn terminal_worker_event_preserves_pairing_failure_reason() {
+    fn terminal_worker_event_preserves_source_failure_without_assuming_new_pairing() {
         let mut view = View {
             source: Some(7),
             ..View::default()
@@ -269,7 +291,62 @@ mod tests {
             role: Role::Source,
         });
         assert_eq!(view.source, None);
-        assert!(view.message.contains("credential unavailable"));
-        assert!(view.message.contains("restart Linux"));
+        assert_eq!(view.message, "credential unavailable");
+    }
+
+    fn prompt(view: &mut View, generation: u64, approved: bool) {
+        view.event(RuntimeEvent::PairingRequested {
+            generation,
+            operation: 9,
+            peer_id: "temporary-peer".into(),
+            peer_name: None,
+        });
+        view.decide_pairing(approved, |_, _, _| Ok(()));
+    }
+
+    fn eof(view: &mut View, generation: u64) {
+        view.event(RuntimeEvent::Failed {
+            generation,
+            role: Role::Receiver,
+            reason: "peer closed the TCP stream".into(),
+        });
+    }
+
+    #[test]
+    fn authenticated_receiver_eof_preserves_network_failure_without_pairing_hint() {
+        let mut view = View::default();
+        prompt(&mut view, 11, true);
+        view.event(RuntimeEvent::StreamReady {
+            generation: 11,
+            role: Role::Receiver,
+            peer_id: "temporary-peer".into(),
+        });
+        eof(&mut view, 11);
+        assert_eq!(view.receiver, None);
+        assert_eq!(view.failed_generation, Some(11));
+        assert_eq!(view.message, "peer closed the TCP stream");
+        assert!(view.redraw_local);
+    }
+
+    #[test]
+    fn only_an_interrupted_approved_enrollment_gets_the_restart_hint() {
+        let mut view = View::default();
+        prompt(&mut view, 13, true);
+        view.event(RuntimeEvent::StreamReady {
+            generation: 14,
+            role: Role::Source,
+            peer_id: "other-peer".into(),
+        });
+        eof(&mut view, 13);
+        assert!(view.message.starts_with("peer closed the TCP stream"));
+        assert!(view.message.contains("restart this app"));
+        assert_eq!(view.source, Some(14));
+
+        eof(&mut view, 15);
+        assert_eq!(view.message, "peer closed the TCP stream");
+        prompt(&mut view, 16, false);
+        assert_eq!(view.message, "Pairing declined");
+        eof(&mut view, 16);
+        assert_eq!(view.message, "peer closed the TCP stream");
     }
 }
