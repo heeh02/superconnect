@@ -52,6 +52,7 @@ std::atomic<HWND> gWindow{nullptr};
 std::atomic<bool> gReceiverStopCompleted{false};
 bool gClosePromptOpen = false;
 bool gRolePromptOpen = false;
+std::uint64_t gSourceIntentRevision = 0;
 std::jthread gReceiverStopWorker;
 std::mutex gPresentationMutex;
 std::deque<superconnect::ReceiverPresentationEvent> gPresentationMailbox;
@@ -130,7 +131,8 @@ void release_remote_input(std::string_view reason) {
 void refresh_windows() {
     if (!gPresentation) return;
     gHome.refresh(gPresentation->snapshot(), gSourceController
-        ? gSourceController->snapshot().state : superconnect::WindowsSourceRuntimeState::idle);
+        ? gSourceController->snapshot().state : superconnect::WindowsSourceRuntimeState::idle,
+        gSourceController && gSourceController->source_active());
     gMirror.refresh();
 }
 
@@ -222,7 +224,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         gHome.theme_changed();
         break;
     case WM_COMMAND:
-        if (LOWORD(wParam) == superconnect::WindowsDeviceHome::stopCurrentCommand) {
+        if (LOWORD(wParam) == superconnect::WindowsDeviceHome::stopCurrentCommand && HIWORD(wParam) == BN_CLICKED) {
+            ++gSourceIntentRevision;
             gPairingPrompt.dismiss();
             release_remote_input("user_stop");
             if (gSourceController) gSourceController->request_stop();
@@ -233,23 +236,31 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
             reconcile_roles();
             return 0;
         }
+        if (LOWORD(wParam) == superconnect::WindowsSourceView::stopControl && HIWORD(wParam) == BN_CLICKED) {
+            ++gSourceIntentRevision;
+            if (gSourceController) gSourceController->request_stop();
+            reconcile_roles();
+            return 0;
+        }
         if (LOWORD(wParam) == superconnect::WindowsDeviceHome::mirrorCommand) { gMirror.show(); return 0; }
         if (gHome.command(LOWORD(wParam))) {
             if (gSourceController) gSourceController->layout_controls();
             return 0;
         }
-        if (gRolePromptOpen) return 0;
+        if (gRolePromptOpen || gClosePromptOpen) return 0;
         if (LOWORD(wParam) == superconnect::WindowsSourceView::shareControl
             && HIWORD(wParam) == BN_CLICKED && gSourceController && gPresentation
             && gSourceController->has_valid_share_request()
             && superconnect::windows_receiver_session_in_progress(gPresentation->snapshot())) {
             const auto generation = gPresentation->snapshot().generation;
+            const auto intentRevision = gSourceIntentRevision;
             gRolePromptOpen = true;
             const auto answer = MessageBoxW(window,
                 L"这台电脑正在接收画面。开始投出将断开当前接收会话。是否继续？",
                 L"切换为投出本机", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2);
             gRolePromptOpen = false;
-            if (answer != IDYES || !IsWindow(window) || !gSourceController || !gPresentation) return 0;
+            if (answer != IDYES || intentRevision != gSourceIntentRevision
+                || !IsWindow(window) || !gSourceController || !gPresentation) return 0;
             const auto current = gPresentation->snapshot();
             if (superconnect::windows_receiver_session_in_progress(current)
                 && current.generation != generation) return 0;
@@ -283,10 +294,12 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         return 0;
     }
     case WM_DISPLAYCHANGE:
+        ++gSourceIntentRevision;
         if (gSourceController) gSourceController->displays_changed();
         return 0;
     case WM_WTSSESSION_CHANGE:
         if (wParam == WTS_SESSION_LOCK || wParam == WTS_SESSION_LOGOFF) {
+            ++gSourceIntentRevision;
             gPairingPrompt.dismiss();
             release_remote_input("session_lock");
             if (gSourceController) gSourceController->request_stop();
@@ -294,6 +307,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         return 0;
     case WM_POWERBROADCAST:
         if (wParam == PBT_APMSUSPEND) {
+            ++gSourceIntentRevision;
             gPairingPrompt.dismiss();
             release_remote_input("system_suspend");
             if (gSourceController) gSourceController->request_stop();
@@ -318,6 +332,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         gHome.paint(dc); EndPaint(window,&paint); return 0;
     }
     case WM_CLOSE:
+        ++gSourceIntentRevision;
         if (gClosePromptOpen || gRolePromptOpen) return 0;
         if (gMirror.active() || (gSourceController && gSourceController->source_active())) {
             gClosePromptOpen = true;

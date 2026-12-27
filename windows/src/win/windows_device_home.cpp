@@ -210,7 +210,7 @@ void WindowsDeviceHome::layout() {
     for (int i = 0; i <= helpCommand - devicesCommand; ++i) {
         move(buttons_[i], s(14), s(106 + 58 * i), s(164), s(theme::controlMinHeight), true);
     }
-    move(stopCurrent_, s(14), std::max(s(348), client.bottom - s(64)),
+    move(stopCurrent_, s(14), std::max(s(348), static_cast<int>(client.bottom) - s(64)),
          s(164), s(theme::controlMinHeight), true);
     const auto left = s(228);
     const int width = client.right - left - s(36);
@@ -240,7 +240,7 @@ void WindowsDeviceHome::refresh_addresses() {
     if (!addresses_ || page_ != WindowsHomePage::receive) return;
     const auto& runtime = windows_product_runtime_composition();
     std::wstring value;
-    if (source_ != WindowsSourceRuntimeState::idle) {
+    if (sourcePending_ || source_ != WindowsSourceRuntimeState::idle) {
         value = L"停止投出本机后即可接收";
     } else if (!receiver_.listenerReady) {
         value = L"接收暂未就绪，请查看连接帮助";
@@ -277,7 +277,7 @@ void WindowsDeviceHome::update_summary() {
 void WindowsDeviceHome::update_stop() {
     if (!stopCurrent_) return;
     const bool stopping = source_ == WindowsSourceRuntimeState::stopping;
-    const bool sending = source_ != WindowsSourceRuntimeState::idle;
+    const bool sending = sourcePending_ || source_ != WindowsSourceRuntimeState::idle;
     const bool receiving = windows_receiver_session_in_progress(receiver_);
     SetWindowTextW(stopCurrent_, stopping ? L"正在停止…" : sending ? L"停止投出"
         : receiving ? L"停止接收" : L"停止当前会话");
@@ -286,12 +286,14 @@ void WindowsDeviceHome::update_stop() {
 }
 
 void WindowsDeviceHome::refresh(const ReceiverPresentationSnapshot& receiver,
-    WindowsSourceRuntimeState source) {
-    const bool readinessChanged = receiver_.listenerReady != receiver.listenerReady || source_ != source;
+    WindowsSourceRuntimeState source, bool sourcePending) {
+    const bool readinessChanged = receiver_.listenerReady != receiver.listenerReady
+        || source_ != source || sourcePending_ != sourcePending;
     const bool changed = readinessChanged || receiver_.phase != receiver.phase
         || receiver_.shows_video() != receiver.shows_video();
     receiver_ = receiver;
     source_ = source;
+    sourcePending_ = sourcePending;
     if (changed) { update_summary(); update_stop(); }
     if (readinessChanged) refresh_addresses();
 }
@@ -360,6 +362,7 @@ bool WindowsDeviceHome::draw_button(const DRAWITEMSTRUCT& item) const {
 }
 
 const wchar_t* WindowsDeviceHome::summary_text() const noexcept {
+    if (sourcePending_ && source_ == WindowsSourceRuntimeState::idle) return L"正在准备投出本机，可随时停止。";
     if (source_ != WindowsSourceRuntimeState::idle) return windows_source_state_text(source_);
     if (receiver_.phase == ReceiverPhase::authenticating) return L"正在验证连接，请核对对方设备。";
     if (receiver_.phase == ReceiverPhase::awaitingApproval) return L"收到连接请求，请在配对提示中核对设备。";

@@ -65,6 +65,12 @@ int main() {
     receiving.phase = ReceiverPhase::listening;
     home.refresh(receiving, WindowsSourceRuntimeState::idle);
     require(!IsWindowEnabled(stopCurrent), "an idle listener is not presented as an active shared session");
+    home.refresh(receiving, WindowsSourceRuntimeState::idle, true);
+    require(IsWindowEnabled(stopCurrent)
+            && std::wstring_view(home.summary_text()).find(L"准备投出") != std::wstring_view::npos,
+        "pending role handoff or queued source start exposes Stop before the runtime leaves idle");
+    home.refresh(receiving, WindowsSourceRuntimeState::idle, false);
+    require(!IsWindowEnabled(stopCurrent), "retired pending source leaves the listener available");
     source.update_controls({}, false);
     require(IsWindowEnabled(GetDlgItem(home.send_panel(), WindowsSourceView::shareControl)),
         "Share is enabled on the first launch");

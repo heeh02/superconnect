@@ -22,7 +22,7 @@ public:
     void layout();
     bool command(int id);
     void refresh(const ReceiverPresentationSnapshot& receiver,
-        WindowsSourceRuntimeState source);
+        WindowsSourceRuntimeState source, bool sourcePending = false);
     void paint(HDC dc);
     const wchar_t* summary_text() const noexcept;
     HWND send_panel() const noexcept { return sendPanel_; }
@@ -50,6 +50,7 @@ private:
     WindowsHomePage page_ = WindowsHomePage::devices;
     ReceiverPresentationSnapshot receiver_;
     WindowsSourceRuntimeState source_ = WindowsSourceRuntimeState::idle;
+    bool sourcePending_ = false;
 };
 } // namespace superconnect
 #endif
