@@ -71,6 +71,8 @@ set(server_header "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_s
 set(listener "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_listener.cpp")
 set(admission "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_receiver_admission.cpp")
 set(video_pipeline "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_video_pipeline.cpp")
+set(video_pipeline_worker "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_video_pipeline_worker.cpp")
+set(video_renderer "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/d3d11_video_renderer.cpp")
 set(video_pipeline_header
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/src/win/windows_video_pipeline.hpp")
 set(video_buffer_wipe
@@ -102,7 +104,8 @@ set(presentation_authority_files
     "${phone_control_binding}" "${window_controller}" "${window_controller_header}"
     "${gui_projection}" "${gui_projection_header}" "${theme}"
     "${server}" "${server_header}" "${listener}" "${admission}"
-    "${video_pipeline}" "${video_pipeline_header}" "${video_buffer_wipe}"
+    "${video_pipeline}" "${video_pipeline_worker}" "${video_pipeline_header}" "${video_buffer_wipe}"
+    "${video_renderer}"
     "${video_decoder}" "${video_decoder_header}"
     "${progress_driver}" "${progress_driver_header}"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/rust_receiver_presentation_active_tests.cpp"
@@ -111,6 +114,7 @@ set(presentation_authority_files
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/windows_mirror_geometry_tests.cpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/windows_phone_control_tests.cpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/windows_product_mirror_pipeline_tests.cpp"
+    "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/windows_receiver_eof_tests.cpp"
     "${SUPERCONNECT_WINDOWS_SOURCE_DIR}/tests/windows_receiver_stop_tests.cpp"
 )
 
@@ -158,6 +162,8 @@ file(READ
     receiver_recovery_pipeline_source
 )
 file(READ "${video_pipeline_header}" receiver_recovery_pipeline_header_source)
+file(READ "${video_pipeline_worker}" receiver_recovery_pipeline_worker_source)
+string(APPEND receiver_recovery_pipeline_source "\n${receiver_recovery_pipeline_worker_source}")
 file(READ "${video_buffer_wipe}" receiver_video_buffer_wipe_source)
 file(READ "${cmake_source}" cmake_contents)
 string(CONCAT receiver_video_wipe_authority
@@ -218,7 +224,7 @@ endif()
 # addresses only on demand and rejects unsupported geometry before role handoff.
 # Seal the address provider and shared display validation alongside the native
 # controls, DPI-aware mirror actions and the existing presentation graph.
-set(expected_presentation_authority_seal "b0ec7f33bcb3046f686f1b53bd3de143dd4936303006b204b14428664bbf4a18")
+set(expected_presentation_authority_seal "ca7202ac60db72655ce0516c11b29241e467e2b8122f86299c976385c034ec55")
 if(NOT presentation_authority_seal STREQUAL expected_presentation_authority_seal)
     message(FATAL_ERROR "windows_presentation_authority_seal:${presentation_authority_seal}")
 endif()
@@ -452,7 +458,8 @@ require_presentation_owner("${server}"
     "ReceiverPresentationFact::mediaConfigured")
 require_presentation_owner("${main}" "ReceiverPresentationFact::mediaProgress")
 require_presentation_owner("${video_pipeline}"
-    "if (value.generation != progressCallbackGeneration_.load()) return"
+    "if (stopped_ || value.generation != requestedProgressGeneration_) return"
+    "session = requestedGeneration_"
     "if (session != 0 && onProgress_) onProgress_(session, value)")
 require_presentation_owner("${runtime}"
     ".fact = ReceiverPresentationFact::mediaProgress"
@@ -500,7 +507,7 @@ endforeach()
 foreach(module IN ITEMS
         "${main}" "${runtime}" "${model_impl}" "${layout}" "${view}" "${home}" "${mirror}"
         "${mirror_header}" "${phone_control}" "${window_controller}"
-        "${video_pipeline}" "${progress_driver}")
+        "${video_pipeline}" "${video_pipeline_worker}" "${progress_driver}")
     file(STRINGS "${module}" module_lines)
     list(LENGTH module_lines module_line_count)
     if(module_line_count GREATER 500)

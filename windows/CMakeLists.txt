@@ -209,6 +209,7 @@ add_library(superconnect_windows_core
     src/core/receiver_session_error_wire.cpp
     src/core/receiver_session_handshake_timer.cpp
     src/core/receiver_session_ingress.cpp
+    src/core/receiver_session_output.cpp
     src/core/receiver_staged_ingress.cpp
     src/core/source_session.cpp
     src/core/source_session_auth.cpp
@@ -817,6 +818,7 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         src/win/windows_session_inspector_mailbox.cpp
         src/win/windows_session_inspector_view.cpp
         src/win/windows_video_pipeline.cpp
+        src/win/windows_video_pipeline_worker.cpp
         src/win/windows_video_input_geometry.cpp
         src/win/windows_window_controller.cpp
         src/win/windows_device_home.cpp
@@ -995,12 +997,14 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
     add_executable(superconnect_windows_device_home_tests tests/windows_device_home_tests.cpp)
     add_executable(superconnect_windows_product_mirror_pipeline_tests
         tests/windows_product_mirror_pipeline_tests.cpp)
+    add_executable(superconnect_windows_receiver_eof_tests tests/windows_receiver_eof_tests.cpp)
     add_executable(superconnect_windows_phone_control_tests tests/windows_phone_control_tests.cpp)
     add_executable(superconnect_windows_mirror_geometry_tests tests/windows_mirror_geometry_tests.cpp)
     foreach(fixture IN ITEMS
             superconnect_windows_android_receiver_lab_tests
             superconnect_windows_device_home_tests
             superconnect_windows_product_mirror_pipeline_tests
+            superconnect_windows_receiver_eof_tests
             superconnect_windows_phone_control_tests
             superconnect_windows_mirror_geometry_tests)
         target_sources(${fixture} PRIVATE
@@ -1018,6 +1022,8 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
     add_test(NAME superconnect_windows_device_home_tests COMMAND superconnect_windows_device_home_tests)
     add_test(NAME superconnect_windows_phone_control_tests COMMAND superconnect_windows_phone_control_tests)
     add_test(NAME superconnect_windows_mirror_geometry_tests COMMAND superconnect_windows_mirror_geometry_tests)
+    add_test(NAME superconnect_windows_receiver_eof_tests COMMAND superconnect_windows_receiver_eof_tests)
+    set_tests_properties(superconnect_windows_receiver_eof_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 45)
 
     add_executable(superconnect_windows_source_runtime_tests
         tests/windows_source_runtime_tests.cpp

@@ -158,11 +158,9 @@ bool ReceiverSession::complete_media_recovery(
 ) {
     if (!identity.valid() || state() != ReceiverSessionState::ready) return false;
     const auto control = receiver_recovery_control(stage, identity);
-    if (!control || !send_control(*control)) {
-        fail_transport("media recovery acknowledgement send failed");
-        return false;
-    }
-    return true;
+    // Called from a decoder worker. Only the serial network owner may
+    // transition the reducer or release the admission on a failed write.
+    return control && send_control(*control, true);
 }
 
 }  // namespace superconnect

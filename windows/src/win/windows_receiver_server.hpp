@@ -97,7 +97,7 @@ public:
     void send_phone_reset(std::uint64_t generation, std::uint64_t resetId,
         std::string reason, std::function<void(bool)> completion);
     bool legacy_input_allowed() const;
-    bool request_keyframe();
+    bool request_keyframe(std::uint64_t generation);
     bool complete_media_recovery(
         std::uint64_t generation,
         const ReceiverMediaRecoveryIdentity& identity,

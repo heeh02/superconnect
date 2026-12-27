@@ -10,7 +10,9 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdlib>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -483,6 +485,49 @@ void trusted_local_path() {
             "transport close disconnects the feedback owner");
     require(harness.releases == std::vector<std::uint64_t>{77},
             "active claim releases exactly once on duplicate transport close");
+}
+
+void final_completion_outside_admission_lock() {
+    using namespace std::chrono_literals;
+    Harness harness;
+    auto callbacks = harness.callbacks();
+    ReceiverSession* owner = nullptr;
+    int waits = 0;
+    auto checkFence = [&] {
+        auto racingReset = std::async(std::launch::async, [&] {
+            return owner->send_input_reset("right_alt");
+        });
+        require(racingReset.wait_for(5s) == std::future_status::ready && !racingReset.get(),
+                "a waiting writer never blocks a late producer or permits its reset");
+        ++waits;
+    };
+    auto ack = callbacks.sendFinalAckAndWait;
+    callbacks.sendFinalAckAndWait = [&](auto bytes, auto operation, auto generation) {
+        checkFence();
+        return ack(std::move(bytes), operation, generation);
+    };
+    auto send = callbacks.send;
+    callbacks.send = [&](auto bytes, bool replaceable) {
+        if (control_json::string(payload(bytes), "type") == "bye") checkFence();
+        return send(std::move(bytes), replaceable);
+    };
+    ReceiverSession session("windows-peer", "Windows Desk", {}, true, 111,
+        kAllReceiverCapabilities, kAllIntentProductProfile, std::move(callbacks));
+    owner = &session;
+    session.ingest(hello_control());
+    require(session.state() == ReceiverSessionState::ready && waits == 1,
+            "final ACK completed before Ready without holding the output lock");
+    int admissions = 0;
+    auto admit = [&](std::vector<std::uint8_t> bytes) {
+        ++admissions;
+        return payload(bytes) == R"({"type":"input_reset","reason":"right_alt"})";
+    };
+    require(session.send_input_reset("right_alt", admit) && admissions == 1,
+            "phone reset uses the exact synchronous admission callback");
+    session.close();
+    require(waits == 2 && !session.send_input_reset("right_alt", admit) && admissions == 1
+                && !session.request_keyframe(),
+            "BYE waited outside the lock and permanently closed outbound admission");
 }
 
 void final_ack_requires_real_writer_completion() {
@@ -1337,6 +1382,7 @@ void receiver_recovery_anchor_path() {
 int main() {
     enrollment_path(true);
     trusted_local_path();
+    final_completion_outside_admission_lock();
     final_ack_requires_real_writer_completion();
     known_secret_and_ordering();
     enrollment_path();

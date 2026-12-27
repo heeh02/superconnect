@@ -60,6 +60,7 @@ windows/tests/windows_android_lab_support.cpp
 windows/tests/windows_android_lab_support.hpp
 windows/tests/windows_android_lab_test.cpp
 windows/tests/windows_android_receiver_lab.cpp
+windows/tests/windows_android_stream_counts.hpp
 windows/tests/windows_android_wgc_capture.cpp
 windows/tests/windows_android_wgc_capture.hpp
 windows/tests/windows_device_home_tests.cpp
@@ -71,6 +72,7 @@ windows/tests/windows_mirror_geometry_tests.cpp
 windows/tests/windows_phone_control_tests.cpp
 windows/tests/windows_product_admission_tests.cpp
 windows/tests/windows_product_mirror_pipeline_tests.cpp
+windows/tests/windows_receiver_eof_tests.cpp
 windows/tests/windows_receiver_stop_tests.cpp
 windows/tests/windows_source_capture_encoder_tests.cpp
 windows/tests/windows_source_endpoint_text_tests.cpp

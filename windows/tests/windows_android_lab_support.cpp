@@ -1,5 +1,6 @@
 #include "windows_android_lab_support.hpp"
 #include "windows_android_frame_age.hpp"
+#include "windows_android_stream_counts.hpp"
 #include "windows_android_wgc_capture.hpp"
 
 #ifdef _WIN32
@@ -93,6 +94,7 @@ public:
 
     explicit LabObserver(bool realWgc = false, bool trackAge = false) : realWgc_(realWgc) {
         if (trackAge) {
+            counts = std::make_unique<WindowStreamCounts>();
             all_ = std::make_unique<WindowFrameAge>();
             interval_ = std::make_unique<WindowFrameAge>();
         }
@@ -110,7 +112,14 @@ public:
         ++captured;
     }
 
+    std::unique_ptr<WindowStreamCounts> counts;
     std::atomic<std::uint64_t> captured = 0, encoded = 0;
+    void print_counts(std::ostream& stream) const {
+        if (!counts) return;
+        stream << " captured=" << captured.load() << " videoAccepted=" << encoded.load();
+        counts->print(stream);
+    }
+
     std::atomic<bool> hardware = false, fallback = false, drained = false;
     void encoder_path(const MfH264EncoderReport& report) {
         using Path = MfH264EncoderReport::Path;
@@ -243,7 +252,15 @@ public:
 
     void throw_if_failed() const {
         std::scoped_lock lock(mutex_);
-        if (failure_ != LabFailure::none) throw std::runtime_error(failure_message_locked());
+        if (failure_ != LabFailure::none) {
+            if (counts) {
+                std::osyncstream stream(std::cout);
+                stream << "STOP stats=1";
+                print_counts(stream);
+                stream << std::endl;
+            }
+            throw std::runtime_error(failure_message_locked());
+        }
     }
 
     void expect_normal_stop() {
@@ -515,6 +532,7 @@ public:
 
 private:
     static SourceSessionCallbacks observe(SourceSessionCallbacks callbacks, LabObserver& observer) {
+        if (observer.counts) observer.counts->observe_writer(callbacks);
         auto downstream = std::move(callbacks.onReceiverProgress);
         callbacks.onReceiverProgress = [&observer, downstream = std::move(downstream)](
                                            const ScReceiverProgressWireV1& progress
@@ -858,6 +876,7 @@ int run_desktop_soak(const Options& options) {
     config.videoConfig.refreshRate = 60;
     if (options.testWindow) {
         config.preferHardwareEncoder = options.encoder != "software";
+        observer.counts->observe_encoder(config.effects);
         config.callbacks.onEncoderPath = [&observer](const auto& report) { observer.encoder_path(report); };
         auto capture = std::make_shared<WindowsSourceCapture>();
         config.effects.startCapture = [capture, &observer, window = marker.handle(), rate = config.videoConfig.refreshRate](
@@ -934,6 +953,7 @@ int run_desktop_soak(const Options& options) {
                               << " encodedDelta=" << observer.encoded - startEncoded
                               << " renderDelta=" << count - startRendered;
                 }
+                observer.print_counts(std::cout);
                 observer.print_age(false);
             }
             std::cout << std::endl;
@@ -957,8 +977,12 @@ int run_desktop_soak(const Options& options) {
                 "hardware output and clean drain required");
     }
     if (options.encoder == "software") require(!observer.hardware, "unexpected hardware selection");
+    if (observer.counts) require(observer.counts->drained(), "native encoder drain failed");
     std::cout << "PASS realWgc=1 idle=1 physicalScanout=false";
-    if (options.testWindow) observer.print_age(true);
+    if (options.testWindow) {
+        observer.print_counts(std::cout);
+        observer.print_age(true);
+    }
     std::cout << std::endl;
     return 0;
 }

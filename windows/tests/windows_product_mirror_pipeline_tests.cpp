@@ -104,7 +104,7 @@ int main(int argc, char** argv) {
 
         video = std::make_unique<WindowsVideoPipeline>(
             mirror.hwnd(),
-            [&] { ++keyframeRequests; },
+            [&](std::uint64_t) { ++keyframeRequests; },
             [&](std::uint64_t generation, const ReceiverProgressProjection& value) {
                 std::scoped_lock lock(eventMutex);
                 presentationEvents.push_back({

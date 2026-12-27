@@ -7,7 +7,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <optional>
+#include <string_view>
 #include <span>
 #include <vector>
 
@@ -29,6 +31,8 @@ struct RustSecureInboundFrame {
     std::uint64_t inboundGeneration = 0;
     std::vector<std::uint8_t> payload;
     std::optional<ScControlEnvelopeV1> control;
+    // Fixed stage label only. Never retain peer data in diagnostic messages.
+    std::string_view ingressStage = "none";
 
     void zeroize() noexcept {
         std::fill(payload.begin(), payload.end(), std::uint8_t{0});
@@ -36,6 +40,7 @@ struct RustSecureInboundFrame {
         flags = 0;
         inboundGeneration = 0;
         control.reset();
+        ingressStage = "none";
     }
 };
 
@@ -121,6 +126,10 @@ public:
 private:
     [[nodiscard]] ScStatus drain(RustSecureConnectionEffectBatch& output) noexcept;
 
+    // The C API requires one serial owner. Cover complete ABI operations, including
+    // effect draining, size query + write, and the lifetime of each borrowed view.
+    // No routing, queue admission or external callback executes under this lock.
+    mutable std::mutex operationMutex_;
     ScSecureConnectionV1* handle_ = nullptr;
     std::uint64_t generation_ = 0;
 };

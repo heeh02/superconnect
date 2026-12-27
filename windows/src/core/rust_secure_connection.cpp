@@ -52,7 +52,10 @@ RustSecureConnection::RustSecureConnection(
 
 RustSecureConnection::~RustSecureConnection() { close(); }
 
-bool RustSecureConnection::available() const noexcept { return handle_ != nullptr; }
+bool RustSecureConnection::available() const noexcept {
+    std::scoped_lock lock(operationMutex_);
+    return handle_ != nullptr;
+}
 
 ScStatus RustSecureConnection::drain(RustSecureConnectionEffectBatch& output) noexcept {
     output = {};
@@ -98,6 +101,7 @@ ScStatus RustSecureConnection::apply(
     const RustSessionEvent& input,
     RustSecureConnectionEffectBatch& output
 ) noexcept {
+    std::scoped_lock lock(operationMutex_);
     if (handle_ == nullptr) return SC_INVALID_ARGUMENT;
     ScSessionEventV1 event{};
     if (!decode_rust_session_event(input, event)) return SC_INVALID_ARGUMENT;
@@ -109,6 +113,7 @@ ScStatus RustSecureConnection::apply_raw(
     const ScSessionEventV1& event,
     RustSecureConnectionEffectBatch& output
 ) noexcept {
+    std::scoped_lock lock(operationMutex_);
     if (handle_ == nullptr) return SC_INVALID_ARGUMENT;
     const auto status = sc_secure_connection_apply_session_v1(handle_, &event);
     return status == SC_OK ? drain(output) : status;
@@ -118,6 +123,7 @@ ScStatus RustSecureConnection::observe_record_version(
     std::uint16_t version,
     RustSecureConnectionEffectBatch& output
 ) noexcept {
+    std::scoped_lock lock(operationMutex_);
     if (handle_ == nullptr || version == 0) return SC_INVALID_ARGUMENT;
     const auto status = sc_secure_connection_observe_record_version_v1(
         handle_, generation_, version);
@@ -129,6 +135,7 @@ ScStatus RustSecureConnection::record_material_prepared(
     const RustSecureRecordMaterial* material,
     RustSecureConnectionEffectBatch& output
 ) noexcept {
+    std::scoped_lock lock(operationMutex_);
     if (handle_ == nullptr || operation == 0) return SC_INVALID_ARGUMENT;
     ScSecureRecordMaterialV1 value{};
     value.struct_size = sizeof(value);
@@ -157,6 +164,7 @@ ScStatus RustSecureConnection::records_activated(
     bool success,
     RustSecureConnectionEffectBatch& output
 ) noexcept {
+    std::scoped_lock lock(operationMutex_);
     if (handle_ == nullptr || operation == 0) return SC_INVALID_ARGUMENT;
     const auto status = sc_secure_connection_records_activated_v1(
         handle_, generation_, operation, success ? 1 : 0);
@@ -166,10 +174,12 @@ ScStatus RustSecureConnection::records_activated(
 ScStatus RustSecureConnection::drain_pending(
     RustSecureConnectionEffectBatch& output
 ) noexcept {
+    std::scoped_lock lock(operationMutex_);
     return drain(output);
 }
 
 ScStatus RustSecureConnection::snapshot(ScSecureConnectionSnapshotV1& output) const noexcept {
+    std::scoped_lock lock(operationMutex_);
     output = {};
     if (handle_ == nullptr) return SC_INVALID_ARGUMENT;
     output.struct_size = sizeof(output);
@@ -183,6 +193,7 @@ ScStatus RustSecureConnection::seal_frame(
     std::span<const std::uint8_t> payload,
     std::vector<std::uint8_t>& output
 ) noexcept {
+    std::scoped_lock lock(operationMutex_);
     output.clear();
     if (handle_ == nullptr) return SC_INVALID_ARGUMENT;
     std::size_t needed = 0;
@@ -201,16 +212,21 @@ ScStatus RustSecureConnection::push_stage(
     std::span<const std::uint8_t> bytes,
     RustSecureInboundFrame& output
 ) noexcept {
+    std::scoped_lock lock(operationMutex_);
     output.zeroize();
     output.payload.clear();
+    output.ingressStage = "owner";
     if (handle_ == nullptr) return SC_INVALID_ARGUMENT;
+    output.ingressStage = "push";
     auto status = sc_secure_connection_push_v1(handle_, bytes.data(), bytes.size());
     if (status != SC_OK) return status;
     ScSecureInboundViewV1 view{};
     view.struct_size = sizeof(view);
     view.api_version = SC_API_VERSION_V1;
+    output.ingressStage = "next";
     status = sc_secure_connection_next_inbound_v1(handle_, &view);
     if (status != SC_OK) return status;
+    output.ingressStage = "view";
     if (view.generation == 0 || view.control_present > 1
         || (view.payload_length != 0 && view.payload == nullptr)) {
         return SC_INTERNAL_ERROR;
@@ -223,16 +239,19 @@ ScStatus RustSecureConnection::push_stage(
         frame.payload.assign(view.payload, view.payload + view.payload_length);
     }
     if (view.control_present != 0) frame.control = view.control;
+    output.ingressStage = "consume";
     status = sc_secure_connection_consume_inbound_v1(handle_, view.generation);
     if (status != SC_OK) {
         frame.zeroize();
         return status;
     }
+    frame.ingressStage = "complete";
     output = std::move(frame);
     return SC_OK;
 }
 
 void RustSecureConnection::close() noexcept {
+    std::scoped_lock lock(operationMutex_);
     if (handle_ == nullptr) return;
     static_cast<void>(sc_secure_connection_free_v1(handle_));
     handle_ = nullptr;

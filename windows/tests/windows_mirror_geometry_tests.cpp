@@ -84,7 +84,7 @@ int main() {
     }
     require(!receiver_content_rect(0, 1280, 800, 600).contains(0, 0), "missing geometry fails closed");
     {
-        WindowsVideoPipeline pipeline(window, [] {}, {}, {}, {}, {}, {});
+        WindowsVideoPipeline pipeline(window, [](std::uint64_t) {}, {}, {}, {}, {}, {});
         pipeline.configure(1, VideoConfig{720, 1280, 30});
         require(!pipeline.input_geometry_current(1, 720, 1280),
             "accepted portrait config is not a presented frame");

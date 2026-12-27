@@ -269,7 +269,7 @@ inline int run_pipeline(const std::filesystem::path& directory) {
         std::atomic<std::size_t> outputPathReports = 0;
         superconnect::WindowsVideoPipeline pipeline(
             window,
-            [&keyframeRequests] { ++keyframeRequests; },
+            [&keyframeRequests](std::uint64_t) { ++keyframeRequests; },
             {},
             [&observed](std::uint64_t session, const ScReceiverProgressSnapshotV1& value) {
                 {
@@ -421,7 +421,7 @@ inline int run_pipeline_bootstrap_burst(const std::filesystem::path& directory) 
         constexpr std::uint64_t kSessionGeneration = 31;
         superconnect::WindowsVideoPipeline pipeline(
             window,
-            [&keyframeRequests, &observed] {
+            [&keyframeRequests, &observed](std::uint64_t) {
                 ++keyframeRequests;
                 observed.changed.notify_all();
             },

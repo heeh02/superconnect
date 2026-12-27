@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -90,6 +91,8 @@ enum class ReceiverSessionState : std::uint8_t {
 };
 
 struct ReceiverSessionCallbacks {
+    /// Normal sends synchronously admit to the FIFO and must not reenter this session.
+    /// Only the network owner's final close may wait for completion, after the send fence.
     /// `replaceable` is true only for pointer movement that may be coalesced under backpressure.
     /// CONTROL, clicks and keyboard edges are always non-replaceable.
     std::function<bool(std::vector<std::uint8_t>, bool replaceable)> send;
@@ -200,7 +203,10 @@ public:
     void ingest(std::span<const std::uint8_t> bytes);
     bool send_input(const InputEvent& event);
     bool send_input_reset(std::string reason);
-    std::optional<std::vector<std::uint8_t>> seal_input_reset(std::string_view reason);
+    /// The phone control adapter binds its own completion to this exact FIFO item.
+    /// Admission is synchronous. Run any completion or failure handling after admission.
+    bool send_input_reset(std::string_view reason,
+        const std::function<bool(std::vector<std::uint8_t>)>& admit);
     bool request_keyframe();
     bool complete_media_recovery(
         const ReceiverMediaRecoveryIdentity& identity,
@@ -281,7 +287,9 @@ private:
     void sync_projected_state();
 #endif
     bool send_hello_ack(const AuthChallenge* challenge, std::uint64_t finalOperation = 0);
-    bool send_control(std::string json);
+    bool send_control(std::string_view json, bool requireReady = false);
+    void finish_outbound(const std::optional<std::string>& finalControl = std::nullopt);
+    std::optional<std::vector<std::uint8_t>> seal_input_reset(std::string_view reason);
     bool send_final_ack(std::string json, std::uint64_t operation);
     std::optional<std::vector<std::uint8_t>> seal_frame(
         Channel channel,
@@ -322,6 +330,10 @@ private:
     capability_intent_profile_v2_wire::CapabilityIntentProfileV2Axes
         capabilityIntentProductProfile_{};
     ReceiverSessionCallbacks callbacks_;
+    // Different producers share one stream. Reserve the complete seal-to-admission
+    // interval. Never wait for transport completion or call the reducer inside it.
+    std::mutex outboundMutex_;
+    bool outboundClosed_ = false;
     std::shared_ptr<ReceiverAuthenticator> authenticator_;
     std::atomic<ReceiverSessionState> state_{ReceiverSessionState::waitingHello};
     std::string remotePeerId_;

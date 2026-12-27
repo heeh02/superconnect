@@ -6,7 +6,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdlib>
+#include <functional>
+#include <future>
+#include <mutex>
 #include <deque>
 #include <iostream>
 #include <memory>
@@ -183,6 +187,8 @@ struct Bridge {
     ReceiverSession* receiver = nullptr;
     std::deque<SourceWrite> toReceiver;
     std::deque<std::vector<std::uint8_t>> toSource;
+    std::mutex admissionMutex;
+    std::function<void()> beforeProgressAdmission;
     std::optional<SourceSessionCallbacks::WriteCompletion> heldSourceCompletion;
     bool holdNextSourceCompletion = false;
     std::uint64_t openOperation = 0;
@@ -313,11 +319,14 @@ struct Bridge {
     ReceiverSessionCallbacks receiver_callbacks() {
         return {
             .send = [this](std::vector<std::uint8_t> bytes, bool) {
+                std::scoped_lock lock(admissionMutex);
                 toSource.push_back(std::move(bytes));
                 add_trace("queue receiver->source");
                 return true;
             },
             .sendReceiverProgress = [this](std::vector<std::uint8_t> bytes) {
+                if (beforeProgressAdmission) beforeProgressAdmission();
+                std::scoped_lock lock(admissionMutex);
                 toSource.push_back(std::move(bytes));
                 add_trace("queue receiver progress");
                 return true;
@@ -420,6 +429,48 @@ std::unique_ptr<ReceiverSession> make_receiver(
         "receiver", "Windows Receiver", ReceiverCaps{1920, 1080, 60, 1.0F}, false,
         generation, kReceiverCapabilities, kReceiverProfile,
         bridge.receiver_callbacks(), std::move(authenticator));
+}
+
+// Hold a normal progress sample between formation and FIFO admission while
+// a second producer requests recovery on the same live, paired session.
+void concurrent_feedback_and_keyframe(
+    Bridge& bridge, ReceiverSession& receiver, ScReceiverProgressSnapshotV1 progress
+) {
+    using namespace std::chrono_literals;
+    std::promise<void> entered, release, started;
+    auto resume = release.get_future();
+    bridge.beforeProgressAdmission = [&] {
+        entered.set_value();
+        require(resume.wait_for(5s) == std::future_status::ready, "progress release timed out");
+    };
+    progress.session_generation = 3;
+    auto sample = std::async(std::launch::async, [&] {
+        return receiver.publish_receiver_progress(2, 3, progress, false);
+    });
+    require(entered.get_future().wait_for(5s) == std::future_status::ready,
+            "progress reached FIFO admission");
+    auto keyframe = std::async(std::launch::async, [&] {
+        started.set_value();
+        return receiver.request_keyframe();
+    });
+    require(started.get_future().wait_for(5s) == std::future_status::ready,
+            "keyframe producer started");
+    require(keyframe.wait_for(100ms) == std::future_status::timeout,
+            "keyframe admission cannot pass the earlier feedback admission");
+    require(receiver.records_active(), "ABI snapshot remains available during FIFO admission");
+    release.set_value();
+    require(sample.get() == ReceiverProgressFeedbackResult::sent && keyframe.get(),
+            "both producers admitted after release");
+    bridge.beforeProgressAdmission = {};
+    require(bridge.toSource.size() == 2 && bridge.trace.size() >= 2
+                && bridge.trace[bridge.trace.size() - 2] == "queue receiver progress"
+                && bridge.trace.back() == "queue receiver->source",
+            "feedback entered the FIFO before the keyframe request");
+    bridge.pump();
+    require(bridge.receivedProgress && bridge.receivedProgress->decoder_generation == 3
+                && bridge.keyframeReasons.size() == 2
+                && bridge.source->state() == SourceSessionState::streaming,
+            "the paired source accepted both ordered control messages");
 }
 
 void run_source_generation_pair() {
@@ -545,6 +596,8 @@ void run_source_generation_pair() {
     require(bridge.keyframeReasons == std::vector<std::uint32_t>{
                 SC_KEYFRAME_REQUEST_REASON_UNSPECIFIED},
             "source receives the exact canonical keyframe request reason");
+
+    concurrent_feedback_and_keyframe(bridge, *receiver2, progress);
 
     ScSessionControlWireV1 plaintextControl{};
     plaintextControl.struct_size = sizeof(plaintextControl);
