@@ -9,10 +9,13 @@ internal class StandardSourceSessionMediaOwner(
     private val frame: (Int, Int, ByteArray) -> ByteArray,
     private val recoveryAnchor: (Long) -> StandardSourcePreparedRecovery? = { null },
     private val recoverySubmitted: (MediaRecoveryIdentity) -> Unit = {},
+    private val sendControl: (ByteArray, ByteArray?) -> Boolean = { payload, video ->
+        withSourceControlFrame(payload, video, frame, send)
+    },
     private val writerFactory: (Long) -> StandardSourceMediaWriter = { streamEpoch ->
         StandardSourceMediaWriter(streamEpoch, send = send, frame = frame, requestKeyframe = keyframe,
             fatal = fatal, submitted = submitted, recoveryAnchor = recoveryAnchor,
-            recoverySubmitted = recoverySubmitted)
+            recoverySubmitted = recoverySubmitted, sendControl = sendControl)
     },
 ) : AutoCloseable {
     private val lock = Any()

@@ -48,6 +48,7 @@ fun main() {
     checkCloseAfterWritesIdentifierExhaustionFailsClosed()
     checkPeerIncomingCallbackCopyIsOverwritten()
     checkReceiverProgressIsReplaceableAndLowPriority()
+    checkProgressSubmissionOutsideQueueLock()
     checkSilentPeerDoesNotBlockAccept()
     checkSilentPeerDoesNotBlockAuthenticatedPeer()
     checkAuthenticationRaceAcknowledgesOneWinner()
@@ -815,12 +816,19 @@ private fun checkReceiverProgressIsReplaceableAndLowPriority() {
         },
         onOwnedBytesReleased = { released += it },
     )
+    val submitted = CopyOnWriteArrayList<String>()
+    fun submit(draft: ByteArray): Boolean {
+        check(firstWriteEntered.count == 0L)
+        submitted += String(draft, Charsets.UTF_8)
+        return peer.trySend(draft)
+    }
     try {
         check(peer.trySend("reliable-1".toByteArray()))
         check(firstWriteEntered.await(1, TimeUnit.SECONDS))
-        check(peer.trySendReceiverProgress("progress-old".toByteArray()))
-        check(peer.trySendReceiverProgress("progress-new".toByteArray()))
+        check(peer.trySendReceiverProgress("progress-old".toByteArray(), ::submit))
+        check(peer.trySendReceiverProgress("progress-new".toByteArray(), ::submit))
         check(peer.trySend("reliable-2".toByteArray()))
+        check(submitted.isEmpty()) { "a replaceable progress draft was sealed before drain" }
         releaseFirstWrite.countDown()
         check(allWrites.await(1, TimeUnit.SECONDS)) { "writer did not drain bounded queue" }
         check(writes == listOf("reliable-1", "reliable-2", "progress-new")) {
@@ -829,13 +837,53 @@ private fun checkReceiverProgressIsReplaceableAndLowPriority() {
     } finally {
         peer.close()
     }
-    check(!peer.trySendReceiverProgress("late".toByteArray())) {
+    check(!peer.trySendReceiverProgress("late".toByteArray(), ::submit)) {
         "closed peer admitted stale receiver progress"
     }
+    check(submitted == listOf("progress-new")) { "replaced progress reached the session: $submitted" }
+    // Two raw drafts and three final FIFO records must be released.
     // writeOverride signals before the writer retires and wipes the last in-flight copy.
-    waitFor { released.size == 4 }
-    check(released.size == 4 && released.all { bytes -> bytes.all { it == 0.toByte() } }) {
+    waitFor { released.size == 5 }
+    check(released.size == 5 && released.all { bytes -> bytes.all { it == 0.toByte() } }) {
         "progress replacement or reliable drain retained an outbound copy"
+    }
+}
+
+private fun checkProgressSubmissionOutsideQueueLock() {
+    val started = CountDownLatch(1)
+    val resume = CountDownLatch(1)
+    val reliableAdmitted = CountDownLatch(1)
+    val writes = CopyOnWriteArrayList<String>()
+    val released = CopyOnWriteArrayList<ByteArray>()
+    val peer = TcpPeer(
+        id = 9002,
+        origin = ListenerOrigin.Wired,
+        remoteAddress = "127.0.0.1",
+        socket = Socket(),
+        writeOverride = { writes += String(it, Charsets.UTF_8) },
+        onOwnedBytesReleased = { released += it },
+    )
+    try {
+        check(peer.trySendReceiverProgress("draft".toByteArray()) { payload ->
+            started.countDown()
+            check(resume.await(3, TimeUnit.SECONDS))
+            peer.trySend(payload)
+        })
+        check(started.await(1, TimeUnit.SECONDS))
+        val control = thread(isDaemon = true) {
+            if (peer.trySend("control".toByteArray())) reliableAdmitted.countDown()
+        }
+        check(reliableAdmitted.await(1, TimeUnit.SECONDS)) {
+            "progress called the session while owning the TCP queue lock"
+        }
+        resume.countDown()
+        control.join(1_000)
+        waitFor { writes.size == 2 && released.size == 3 }
+        check(writes == listOf("control", "draft"))
+        check(released.all { bytes -> bytes.all { it == 0.toByte() } })
+    } finally {
+        resume.countDown()
+        peer.close()
     }
 }
 

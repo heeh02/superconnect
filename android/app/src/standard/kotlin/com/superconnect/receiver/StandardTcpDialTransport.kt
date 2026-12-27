@@ -16,6 +16,10 @@ internal interface StandardSourceDialTransport : AutoCloseable {
     fun connect(endpoint: StandardSourceEndpoint)
     fun trySend(bytes: ByteArray): Boolean
     fun trySendPriority(bytes: ByteArray): Boolean = trySend(bytes)
+    fun trySendControl(payload: ByteArray, followingVideo: ByteArray?, frame: StandardSourceFrameEncoder): Boolean =
+        withSourceControlFrame(payload, followingVideo, frame, ::trySend)
+    fun trySendPriorityControl(payload: ByteArray, frame: StandardSourceFrameEncoder): Boolean =
+        withSourceControlFrame(payload, null, frame, ::trySendPriority)
     fun connectionBindingSha256(): String? = null
     fun closeAndDrain(timeoutMs: Long): Boolean { close(); return true }
 }
@@ -251,7 +255,24 @@ internal class StandardTcpDialTransport(
         !terminal.get() && candidateSocket.compareAndSet(null, candidate)
     }
 
-    override fun trySend(bytes: ByteArray): Boolean {
+    // Every CONTROL producer shares this physical write boundary, including the priority slot.
+    // Acquire it before assigning a record sequence. Never wait for it on the heartbeat caller.
+    private fun writeLocked(socket: Socket, bytes: ByteArray, frame: StandardSourceFrameEncoder?,
+        followingVideo: ByteArray? = null) {
+        val output = socket.getOutputStream()
+        fun writeAndFlush(packet: ByteArray) {
+            output.write(packet)
+            output.flush()
+        }
+        if (frame == null) writeAndFlush(bytes)
+        else withSourceControlFrame(bytes, followingVideo, frame, ::writeAndFlush)
+    }
+
+    override fun trySend(bytes: ByteArray): Boolean = sendRegular(bytes, null, null)
+    override fun trySendControl(payload: ByteArray, followingVideo: ByteArray?, frame: StandardSourceFrameEncoder) =
+        sendRegular(payload, followingVideo, frame)
+
+    private fun sendRegular(bytes: ByteArray, followingVideo: ByteArray?, frame: StandardSourceFrameEncoder?): Boolean {
         if (bytes.isEmpty() || terminal.get() || !connected) return false
         val lease = routeAuthority.claim() ?: run {
             settleFailure(routeFailure("before write")); return false
@@ -264,8 +285,7 @@ internal class StandardTcpDialTransport(
                 synchronized(writeLock) {
                     if (terminal.get() || !connected || candidateSocket.get() !== active) false
                     else {
-                        active.getOutputStream().write(bytes)
-                        active.getOutputStream().flush()
+                        writeLocked(active, bytes, frame, followingVideo)
                         true
                     }
                 }
@@ -296,7 +316,11 @@ internal class StandardTcpDialTransport(
      * method borrows [bytes] only until return. The worker owns an independent copy and overwrites
      * it after write/flush, route rejection, startup failure, or shutdown.
      */
-    override fun trySendPriority(bytes: ByteArray): Boolean {
+    override fun trySendPriority(bytes: ByteArray): Boolean = sendPriority(bytes, null)
+    override fun trySendPriorityControl(payload: ByteArray, frame: StandardSourceFrameEncoder) =
+        sendPriority(payload, frame)
+
+    private fun sendPriority(bytes: ByteArray, frame: StandardSourceFrameEncoder?): Boolean {
         if (bytes.isEmpty() || terminal.get() || !connected || priorityWriter.get() != null) {
             return false
         }
@@ -322,8 +346,7 @@ internal class StandardTcpDialTransport(
                     it.runIfCurrent {
                         synchronized(writeLock) {
                             if (!terminal.get() && connected && candidateSocket.get() === active) {
-                            active.getOutputStream().write(owned)
-                            active.getOutputStream().flush()
+                                writeLocked(active, owned, frame)
                                 true
                             } else false
                         }

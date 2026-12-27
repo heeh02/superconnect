@@ -202,9 +202,7 @@ private fun recoveryAnchorAndIdrUseOneOrderedWrite() {
         recoveryAnchor = { sourceFrameId ->
             recovery.pendingAnchor(sourceFrameId) { identity ->
                 val payload = checkNotNull(MediaRecoveryNative.encode(MediaRecoveryWireType.Anchor, identity))
-                try {
-                    StandardSourcePreparedRecovery(identity, plainFrame(Channel.CONTROL.value, 0, payload))
-                } finally { payload.fill(0) }
+                StandardSourcePreparedRecovery(identity, payload)
             }
         },
         recoverySubmitted = recovery::localSubmitted,
