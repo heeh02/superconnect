@@ -78,6 +78,35 @@ exited 69 with `apple_toolchain_missing_xctest`. Five manual-entry/discovery tes
 DeviceStore tests are added but unexecuted. Native XCTest discovery must regenerate the
 `mac-swift` inventory on the Apple host; no test-list output was fabricated here.
 
+## Reliable sender admission follow-up
+
+The same CONTROL record type can originate on the lifecycle, encode and receive queues.
+Previously, framing and insertion into the TCP queue were separate operations. Recovery also
+framed its anchor before the asynchronous GOP callback, then sent a newer video-epoch CONTROL
+before that older anchor. The reviewed change keeps the existing per-session recursive driver
+owner through framing and synchronous transport admission. It adds no global lock and holds no
+driver lock while awaiting native transport completion.
+
+Recovery now retains typed identity while the GOP operation is pending. After checking the
+connection generation, producer, stream epoch and current recovery identity, it creates
+`video_epoch`, `recovery_anchor` and the keyframe as one logical transport message. A retired
+Session writer fails explicitly; it cannot switch to unprotected fixture framing. An inline
+transport completion is delivered once, after leaving the admission owner.
+
+The source change is frozen at local `af844adf5dac75bda5fb869cf88fb520b2a99f3b`, production tree
+`75b04d35e43b9d204d645c317bc1a92ba9837dc7`, with reviewed source seal
+`b966a2dc200e2dab45903a01c200d705b984d4790cd6a950696130c6499a7329`.
+Independent review also traced the ordinary native responder: its ready-state business controls
+already execute on one owner queue, so it does not receive an additional lock.
+
+Ten changed Swift files passed syntax parsing; codec source closure, six source-authority
+functions, Dashboard/Bluetooth/module-size and the ten static inventories passed. These are
+source checks, not Swift type checking. Five Session admission tests and one retired-writer
+test are added, and two existing recovery tests are updated. The four selected test classes
+contain 28 source tests; **none ran on Apple XCTest**. The actual native test entry exited 69
+with `apple_toolchain_missing_xctest`. Regenerate `mac-swift.txt` from real Apple test discovery
+and run the selected tests before merging this draft.
+
 ## Native regression and device gate still required
 
 `ProducerLifecycleTests` retains the existing three callback/drain/restart regressions and adds:

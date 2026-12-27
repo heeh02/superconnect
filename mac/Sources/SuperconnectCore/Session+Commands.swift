@@ -73,12 +73,25 @@ public extension Session {
         }
         sendPayload(channel: .control, payload: payload)
     }
+}
 
-    /// Framed CONTROL record used by `ReliableVideoFrameWriter` to atomically enqueue the recovery
-    /// transaction immediately before its VIDEO anchor on the same ordered transport.
-    func recoveryAnchorControlFrame(_ identity: PortableRecoveryIdentity) -> Data? {
-        guard let payload = MediaRecoveryControl(type: .anchor, identity: identity).wirePayload
+/// Metadata only. The two CONTROL records are created at admission, after the GOP callback.
+package struct ReliableVideoRecovery: Sendable {
+    let identity: PortableRecoveryIdentity
+    let epoch: UInt32
+    let firstFrameSequence: UInt32
+
+    package init(identity: PortableRecoveryIdentity, epoch: UInt32, firstFrameSequence: UInt32) {
+        self.identity = identity
+        self.epoch = epoch
+        self.firstFrameSequence = firstFrameSequence
+    }
+
+    package func controlPayloads() -> [Data]? {
+        guard let epoch = PortableControlEnvelopeCodec.encodeVideoEpoch(
+            self.epoch, firstFrameSequence: firstFrameSequence
+        ), let anchor = MediaRecoveryControl(type: .anchor, identity: identity).wirePayload
         else { return nil }
-        return framedPayload(channel: .control, payload: payload)
+        return [epoch, anchor]
     }
 }

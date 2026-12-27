@@ -299,7 +299,7 @@ final class HostMediaRouter: @unchecked Sendable {
         let epoch = streamEpoch
         let metaVersion = context.session.peerFrameMetaVersion >= Int(VideoFrameMeta.latestVersion)
             ? VideoFrameMeta.latestVersion : VideoFrameMeta.version
-        let writer = ReliableVideoFrameWriter(session: context.session, transport: context.transport)
+        let writer = ReliableVideoFrameWriter(session: context.session)
         let timing = sourceConfiguration.timingProfile(from: caps, lowLatency: useOptionalVideo, codec: codec)
         negotiatedFPS = timing.encodeFps
         let bounds = source.bounds()

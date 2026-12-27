@@ -2,74 +2,54 @@ import Foundation
 import SuperconnectCore
 import SuperconnectProducer
 
-/// Writes one encoded access unit as one reliable logical message.
-///
-/// `onLocalTerminal` reports only the Transport's local send terminal. It is not a receiver
-/// acknowledgement and must not be used as one.
+/// Writes one encoded access unit as one reliable logical message. The terminal reports local
+/// transport processing only. A retired Session cannot fall back to unprotected fixture framing.
 struct ReliableVideoFrameWriter {
-    let transport: Transport
-    private let makeFrame: ((Channel, FrameFlags, Data) -> Data?)?
+    private enum Destination {
+        case session(() -> Session?)
+        case fixture(Transport)
+    }
+    private let destination: Destination
 
     init(transport: Transport) {
-        self.transport = transport
-        makeFrame = nil
+        destination = .fixture(transport)
     }
 
-    init(session: Session, transport: Transport) {
-        self.transport = transport
-        makeFrame = { [weak session] channel, flags, payload in
-            session?.framedPayload(channel: channel, flags: flags, payload: payload)
-        }
+    init(session: Session) {
+        destination = .session({ [weak session] in session })
     }
 
     func write(
         _ accessUnit: EncodedAccessUnit,
         metadata: Data,
+        recovery: ReliableVideoRecovery? = nil,
         onLocalTerminal: ((TransportLocalSendOutcome) -> Void)?
     ) {
-        if makeFrame == nil {
-            transport.sendLogicalMessage(parts: [
-                FrameCodec.encodeHeader(
-                    channel: Channel.video.rawValue,
-                    flags: accessUnit.isKeyframe ? FrameFlags.keyframe.rawValue : 0,
-                    payloadLength: metadata.count + accessUnit.data.count),
-                metadata, accessUnit.data,
-            ], localCompletion: onLocalTerminal)
-            return
+        switch destination {
+        case .session(let current):
+            guard let session = current() else { onLocalTerminal?(.failed); return }
+            var payload = Data(capacity: metadata.count + accessUnit.data.count)
+            payload.append(metadata)
+            payload.append(accessUnit.data)
+            session.sendReliableVideo(
+                payload, isKeyframe: accessUnit.isKeyframe, recovery: recovery,
+                localCompletion: onLocalTerminal)
+        case .fixture(let transport):
+            var parts: [Data] = []
+            if let recovery {
+                guard accessUnit.isKeyframe, let prefix = recovery.controlPayloads() else {
+                    onLocalTerminal?(.failed)
+                    return
+                }
+                parts = prefix.map { FrameCodec.encode(channel: .control, payload: $0) }
+            }
+            parts.append(FrameCodec.encodeHeader(
+                channel: Channel.video.rawValue,
+                flags: accessUnit.isKeyframe ? FrameFlags.keyframe.rawValue : 0,
+                payloadLength: metadata.count + accessUnit.data.count))
+            parts.append(metadata)
+            parts.append(accessUnit.data)
+            transport.sendLogicalMessage(parts: parts, localCompletion: onLocalTerminal)
         }
-        guard let frame = videoFrame(accessUnit, metadata: metadata) else {
-            onLocalTerminal?(.failed); return }
-        transport.sendLogicalMessage(parts: [frame], localCompletion: onLocalTerminal)
-    }
-
-    /// The recovery CONTROL record and its VIDEO anchor are one ordered logical message. A concurrent
-    /// ping/input/control writer cannot enter between them, and completion remains local-only.
-    func writeRecovery(
-        _ accessUnit: EncodedAccessUnit,
-        metadata: Data,
-        recoveryControl: Data,
-        onLocalTerminal: ((TransportLocalSendOutcome) -> Void)?
-    ) {
-        if makeFrame == nil {
-            transport.sendLogicalMessage(parts: [
-                recoveryControl,
-                FrameCodec.encodeHeader(
-                    channel: Channel.video.rawValue,
-                    flags: accessUnit.isKeyframe ? FrameFlags.keyframe.rawValue : 0,
-                    payloadLength: metadata.count + accessUnit.data.count),
-                metadata, accessUnit.data,
-            ], localCompletion: onLocalTerminal)
-            return
-        }
-        guard let frame = videoFrame(accessUnit, metadata: metadata) else {
-            onLocalTerminal?(.failed); return }
-        transport.sendLogicalMessage(parts: [recoveryControl, frame], localCompletion: onLocalTerminal)
-    }
-
-    private func videoFrame(_ accessUnit: EncodedAccessUnit, metadata: Data) -> Data? {
-        var payload = Data(capacity: metadata.count + accessUnit.data.count)
-        payload.append(metadata)
-        payload.append(accessUnit.data)
-        return makeFrame?(.video, accessUnit.isKeyframe ? .keyframe : [], payload)
     }
 }

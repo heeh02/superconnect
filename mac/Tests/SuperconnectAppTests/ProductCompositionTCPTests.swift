@@ -1,11 +1,11 @@
 import Foundation
-import SuperconnectCore
+@testable import SuperconnectCore
 @testable import SuperconnectProducer
 @testable import superconnect_app_standard
 import XCTest
 
 final class ProductCompositionTCPTests: XCTestCase {
-    private final class MockMultipartTransport: Transport {
+    private final class MockMultipartTransport: InMemorySessionFixtureTransport {
         var onReceive: ((Data) -> Void)?
         var onStateChange: ((TransportState) -> Void)?
 
@@ -172,28 +172,57 @@ final class ProductCompositionTCPTests: XCTestCase {
 
     func testRecoveryControlImmediatelyPrecedesItsAnchorInOneLogicalMessage() throws {
         let transport = MockMultipartTransport()
-        let writer = ReliableVideoFrameWriter(transport: transport)
+        let session = Session(
+            transport: transport, role: "mac",
+            localIdentity: try PortableSessionIdentity("mac-recovery-tests"))
+        session.start()
+        let initialCount = transport.sentMessages.count
+        let writer = ReliableVideoFrameWriter(session: session)
         let identity = PortableRecoveryIdentity(
             generation: 0x0102_0304_0506_0708,
             recoveryID: 42,
             sourceFrameID: 0x1122_3344)
-        let control = try JSONSerialization.data(withJSONObject:
-            MediaRecoveryControl(type: .anchor, identity: identity).object)
-        let framedControl = FrameCodec.encode(channel: .control, payload: control)
+        var terminals = [TransportLocalSendOutcome]()
+        writer.write(
+            accessUnit, metadata: metadata,
+            recovery: ReliableVideoRecovery(identity: identity, epoch: 7, firstFrameSequence: 9)
+        ) { terminals.append($0) }
+        session.sendPing() // Local video completion is deliberately still outstanding.
 
-        writer.writeRecovery(
-            accessUnit, metadata: metadata, recoveryControl: framedControl,
-            onLocalTerminal: nil)
+        let messages = Array(transport.sentMessages.dropFirst(initialCount))
+        XCTAssertEqual(messages.map(\.count), [3, 1])
+        let packet = try XCTUnwrap(messages.first)
+        let frames = try FrameDecoder().push(packet.reduce(into: Data(), { $0.append($1) }))
+        XCTAssertEqual(frames.map(\.channel), [
+            Channel.control.rawValue, Channel.control.rawValue, Channel.video.rawValue,
+        ])
+        guard frames.count == 3 else { return }
+        XCTAssertEqual(frames[0].payload, try XCTUnwrap(
+            PortableControlEnvelopeCodec.encodeVideoEpoch(7, firstFrameSequence: 9)))
+        XCTAssertEqual(MediaRecoveryControl(wirePayload: frames[1].payload, expected: .anchor)?.identity,
+                       identity)
+        XCTAssertEqual(VideoFrameMeta.parse(frames[2].payload)?.rest, accessUnitBytes)
+        XCTAssertTrue(terminals.isEmpty)
+        XCTAssertTrue(transport.finishNext(as: .cancelled))
+        XCTAssertEqual(terminals, [.cancelled])
+        XCTAssertFalse(transport.finishNext(as: .ready))
+    }
 
-        let messages = transport.sentMessages
-        XCTAssertEqual(messages.count, 1)
-        XCTAssertEqual(messages[0].count, 4)
-        let frames = try FrameDecoder().push(messages[0].reduce(into: Data(), { $0.append($1) }))
-        XCTAssertEqual(frames.map(\.channel), [Channel.control.rawValue, Channel.video.rawValue])
-        let object = try XCTUnwrap(
-            JSONSerialization.jsonObject(with: frames[0].payload) as? [String: Any])
-        XCTAssertEqual(MediaRecoveryControl(object: object, expected: .anchor)?.identity, identity)
-        XCTAssertEqual(VideoFrameMeta.parse(frames[1].payload)?.rest, accessUnitBytes)
+    func testRetiredSessionNeverFallsBackToFixtureFraming() throws {
+        let transport = MockMultipartTransport()
+        func detachedWriter() throws -> ReliableVideoFrameWriter {
+            let session = Session(
+                transport: transport, role: "mac",
+                localIdentity: try PortableSessionIdentity("mac-retired-writer"))
+            session.start()
+            return ReliableVideoFrameWriter(session: session)
+        }
+        let writer = try detachedWriter()
+        let initial = transport.sentMessages
+        var terminals = [TransportLocalSendOutcome]()
+        writer.write(accessUnit, metadata: metadata) { terminals.append($0) }
+        XCTAssertEqual(terminals, [.failed])
+        XCTAssertEqual(transport.sentMessages, initial)
     }
 
     func testFailureAndCancellationReleaseLocalDrainCompletionExactlyOnce() {

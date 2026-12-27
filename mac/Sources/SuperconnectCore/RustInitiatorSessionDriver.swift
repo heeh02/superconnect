@@ -1,9 +1,7 @@
 import Foundation
 
 final class RustInitiatorSessionDriver {
-    private enum CredentialLoad {
-        case missing, present(PortableSessionArtifactID), unavailable
-    }
+    private enum CredentialLoad { case missing, present(PortableSessionArtifactID), unavailable }
     private struct EnrollmentOpen {
         let operation: PortableSessionOperationID
         let peerKey: PortableSessionArtifactID
@@ -41,7 +39,6 @@ final class RustInitiatorSessionDriver {
 
     private static let generationLock = NSLock()
     private static var nextGeneration: UInt64 = 1
-
     var generation: UInt64 { runtime.generation.rawValue }
 
     init(
@@ -74,7 +71,6 @@ final class RustInitiatorSessionDriver {
     }
 
     deinit { clearSensitiveArtifacts() }
-
     func start() { lock.lock(); defer { lock.unlock() }; drive(.start) }
 
     func transportReady() {
@@ -189,6 +185,10 @@ final class RustInitiatorSessionDriver {
         return (try? runtime.snapshot().recordsActive) == true
     }
 
+    func withOutboundAdmission<T>(_ admit: () -> T) -> T {
+        lock.lock(); defer { lock.unlock() }
+        return admit()
+    }
     func frameOutbound(channel: UInt8, flags: UInt8, payload: Data) -> Data? {
         lock.lock(); defer { lock.unlock() }
         do { return try runtime.sealFrame(channel: channel, flags: flags, plaintext: payload) }

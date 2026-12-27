@@ -156,10 +156,12 @@ def adapter_authority():
     # Standard source and receiver, native lifecycle and discovery. The 2026-12-28 reviewed
     # diff fences pending capture start/stop and generation-bound callbacks, and adds accessible
     # navigation material. Source sealing does not substitute for native Xcode/device execution.
+    # The reviewed endpoint and sender changes preserve scoped addresses and admit reliable
+    # controls and recovery batches under the existing Session owner.
     # Mutual authentication, complementary peer roles and explicit input ownership are retained.
     # Every TCP path including ADB and HDC requires mutual proofs and active records.
     # The CLI seals video via Session. Input additionally requires a v2 control policy.
-    expected_seal = "a2efa562fe893f5025ef21626c8340979335e5a880be4edec08c97bb781aa8b2"
+    expected_seal = "b966a2dc200e2dab45903a01c200d705b984d4790cd6a950696130c6499a7329"
     added = {**raw_sources, "mac/Sources/RenamedSwiftFrameFallback.swift": b"enum RenamedSwiftFrameFallback {}"}
     changed = dict(raw_sources)
     session = "mac/Sources/SuperconnectCore/Session.swift"
