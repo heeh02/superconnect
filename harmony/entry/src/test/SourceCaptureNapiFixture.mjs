@@ -8,6 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const entry = join(here, '..');
 const cpp = join(entry, 'main', 'cpp');
 const source = readFileSync(join(cpp, 'SourceCaptureNapi.cpp'), 'utf8');
+const calls = readFileSync(join(cpp, 'SourceCaptureCalls.h'), 'utf8');
 const bufferCopy = readFileSync(join(cpp, 'SourceCaptureBufferCopy.cpp'), 'utf8');
 const sourceOwner = readFileSync(join(entry, 'main', 'ets', 'services', 'connection', 'role',
   'SourceConnectionOwner.ets'), 'utf8');
@@ -155,7 +156,23 @@ assert.match(declarations, /keyframe/);
 assert.match(source, /callbackRef_ == nullptr[\s\S]*napi_strict_equals/);
 assert.match(source, /case OH_SCREEN_CAPTURE_STATE_MIC_UNAVAILABLE:[\s\S]*return false;/);
 assert.match(source, /case OH_SCREEN_CAPTURE_STATE_ENTER_PRIVATE_SCENE:[\s\S]*return false;/);
-assert.match(source, /if \(IsTerminalState\(state\)\) ScheduleStop\(capture\);/);
+assert.match(source, /if \(IsTerminalState\(state\)\) ScheduleStop\(capture, generation\);/);
+assert.match(source, /generation_ != generation[\s\S]{0,200}stopScheduled_ = true;/);
+assert.match(source, /size > kMaxEncodedSampleBytes/);
+assert.match(source, /if \(generation != generation_ \|\| tearingDown_[^\n]*!phase_\.accepts\(failure\)/);
+assert.match(source, /phase_\.select\(\)[\s\S]*encoder_\.start\([\s\S]*phase_\.startingCapture\(\)/);
+assert.ok(source.indexOf('encoder_.start(') > source.indexOf('void HandleSelection('),
+  'encoder setup must wait until the picker selects this published generation');
+assert.match(source, /if \(event.generation != generation_/);
+assert.match(calls, /if \(worker_\.joinable\(\)\) return true;[\s\S]*worker_ = std::thread/);
+assert.match(calls, /worker\.swap\(worker_\)[\s\S]*worker\.joinable\(\).*worker\.join\(\)/);
+assert.match(source, /stopWorker_\.start\([\s\S]*OH_AVScreenCapture_Create\(\)/);
+assert.match(source, /stopWorker_\.shutdown\(\);[\s\S]*calls_\.drain\(\);/);
+assert.match(source, /expectedGeneration && generation_ != expectedGeneration/);
+assert.match(source, /calls_\.enter\(generation\)[\s\S]*OH_AVScreenCapture_PresentPicker/);
+assert.match(source, /calls_\.enter\(generation, true\)[\s\S]*OH_AVScreenCapture_AcquireVideoBuffer/);
+assert.doesNotMatch(source + calls, /\.detach\(\)|captureApiMutex_/);
+assert.match(encoder, /codec != codec_ \|\| !started_ \|\| generation != generation_/);
 assert.doesNotMatch(source, /state != OH_SCREEN_CAPTURE_STATE_STARTED\) ScheduleStop/);
 const captureStart = source.indexOf('OH_AVScreenCapture_StartScreenCapture(capture)');
 const canvasRotation = source.indexOf('OH_AVScreenCapture_SetCanvasRotation(capture, true)');
@@ -166,9 +183,11 @@ const selectionEnd = source.indexOf('void HandleState(', selectionStart);
 assert.ok(selectionStart >= 0 && selectionEnd > selectionStart,
   'source selection lifecycle handler missing');
 const selectionHandler = source.slice(selectionStart, selectionEnd);
+assert.match(selectionHandler, /calls_\.enter\(generation\)[\s\S]*capture_ != capture[\s\S]*OH_AVScreenCapture_StartScreenCapture/,
+  'selection must revalidate capture ownership under the SDK gate before starting');
 assert.match(selectionHandler,
   /const bool captureStarted = result == AV_SCREEN_CAPTURE_ERR_OK;/);
-assert.match(selectionHandler, /if \(!captureStarted\)[\s\S]*started_ = false;/,
+assert.match(selectionHandler, /if \(!captureStarted\)[\s\S]*phase_\.failedStart\(\);/,
   'a canvas-rotation failure must retain started state so teardown stops the running capture');
 assert.match(encoder, /OH_VideoEncoder_PushInputBuffer/);
 assert.match(encoder, /AV_PIXEL_FORMAT_RGBA/);
@@ -187,13 +206,16 @@ assert.match(encoder, /WipeRawFrame\(frame\.bytes\);[\s\S]*if \(!usable \|\| pus
 assert.match(encoder, /AVCODEC_BUFFER_FLAGS_CODEC_DATA/);
 assert.match(encoder, /OH_VideoEncoder_FreeOutputBuffer/);
 assert.doesNotMatch(source, /OH_ENCODED_STREAM|OH_VIDEO_SOURCE_SURFACE_ES|SetDataCallback/);
-assert.match(encoder, /SourceVideoEncoder::stop\(\)[\s\S]*codecApiMutex_[\s\S]*mutex_/);
-assert.match(encoder, /SourceVideoEncoder::feed\(\)[\s\S]*codecApiMutex_[\s\S]*mutex_/);
+assert.match(encoder, /SourceVideoEncoder::stop\(\)[\s\S]*codec_ = nullptr;[\s\S]*calls_\.drain\(\)[\s\S]*OH_VideoEncoder_Destroy/);
+assert.doesNotMatch(encoder, /codecApiMutex_/);
+assert.match(encoder, /calls_\.enter\(generation\)[\s\S]*OH_VideoEncoder_Start\(local\)/);
+assert.match(encoder, /SourceVideoEncoder::feed\(\)[\s\S]*calls_\.enter\(generation\)[\s\S]*OH_VideoEncoder_PushInputBuffer/);
 assert.match(encoder, /EncodedCallback failureCallback = nullptr/);
 assert.match(encoder, /failureCode = usable \? pushed : AV_ERR_INVALID_VAL/);
 assert.match(encoder,
   /failureCallback\(nullptr, 0, 0, false, failureGeneration, failureCode, failureContext\)/);
-assert.match(encoder, /SourceVideoEncoder::onNewOutputBuffer[\s\S]*codecApiMutex_[\s\S]*mutex_/);
+assert.match(encoder, /SourceVideoEncoder::onNewOutputBuffer[\s\S]*calls_\.enter\(generation\)[\s\S]*OH_VideoEncoder_FreeOutputBuffer/);
+assert.match(encoder, /accessUnit_\.annexB\([\s\S]*OH_VideoEncoder_FreeOutputBuffer[\s\S]*Result::Invalid[\s\S]*onError\(codec/);
 assert.match(encoder, /codec != codec_|codec == codec_/);
 if (sdk !== null) {
   for (const required of ['OH_VIDEO_SOURCE_SURFACE_RGBA', 'OH_ORIGINAL_STREAM'])

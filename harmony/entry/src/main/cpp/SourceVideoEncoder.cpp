@@ -57,7 +57,7 @@ bool SourceVideoEncoder::start(int32_t width, int32_t height, uint64_t generatio
                                 static_cast<int32_t>(std::min<std::size_t>(kMaxFrameBytes, 0x7fffffff)));
     const int32_t configured = formatOk ? OH_VideoEncoder_Configure(local, format) : AV_ERR_INVALID_VAL;
     OH_AVFormat_Destroy(format);
-    if (configured != AV_ERR_OK || OH_VideoEncoder_Prepare(local) != AV_ERR_OK) return fail();
+    if (configured != AV_ERR_OK || OH_VideoEncoder_Prepare(local) != AV_ERR_OK || !calls_.open(generation)) return fail();
     {
         std::lock_guard<std::mutex> lock(mutex_);
         codec_ = local;
@@ -70,21 +70,24 @@ bool SourceVideoEncoder::start(int32_t width, int32_t height, uint64_t generatio
         feedInProgress_ = false;
         freeInputs_.clear();
         pending_.clear();
-        codecData_.clear();
+        accessUnit_.reset();
     }
     int32_t started = AV_ERR_UNKNOWN;
     {
-        std::lock_guard<std::mutex> apiLock(codecApiMutex_);
-        started = OH_VideoEncoder_Start(local);
+        auto call = calls_.enter(generation);
+        if (call) started = OH_VideoEncoder_Start(local);
     }
-    if (started == AV_ERR_OK) return true;
+    if (started == AV_ERR_OK) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (codec_ == local && started_ && generation_ == generation) return true;
+    }
     stop();
     return false;
 }
 
 void SourceVideoEncoder::stop() {
     OH_AVCodec* local = nullptr;
-    std::lock_guard<std::mutex> apiLock(codecApiMutex_);
+    std::deque<RawFrame> abandoned;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         local = codec_;
@@ -94,20 +97,27 @@ void SourceVideoEncoder::stop() {
         callback_ = nullptr;
         context_ = nullptr;
         feedInProgress_ = false;
-        clearPendingLocked();
-        codecData_.clear();
+        abandoned.swap(pending_);
+        freeInputs_.clear();
+        accessUnit_.reset();
     }
+    // A synchronous output callback can run inside Start or PushInputBuffer.
+    // Detach first, then drain all native calls before destroying their slots.
+    calls_.drain();
+    for (RawFrame& frame : abandoned) WipeRawFrame(frame.bytes);
     if (local != nullptr) { OH_VideoEncoder_Stop(local); OH_VideoEncoder_Destroy(local); }
 }
 
 bool SourceVideoEncoder::requestKeyframe() {
-    std::lock_guard<std::mutex> apiLock(codecApiMutex_);
+    uint64_t generation = 0;
     OH_AVCodec* codec = nullptr;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!started_ || codec_ == nullptr) return false;
-        codec = codec_;
+        codec = codec_; generation = generation_;
     }
+    auto call = calls_.enter(generation);
+    if (!call) return false;
     OH_AVFormat* format = OH_AVFormat_Create();
     if (format == nullptr) return false;
     const bool set = OH_AVFormat_SetIntValue(format, OH_MD_KEY_REQUEST_I_FRAME, 1);
@@ -152,11 +162,16 @@ void SourceVideoEncoder::onNeedInputBuffer(OH_AVCodec* codec, uint32_t index, OH
 }
 
 bool SourceVideoEncoder::feed() {
+    uint64_t generation = 0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (!started_) return false;
         if (feedInProgress_) return true;
         feedInProgress_ = true;
+        generation = generation_;
     }
+    auto call = calls_.enter(generation);
+    if (!call) return false;
     bool result = true;
     EncodedCallback failureCallback = nullptr;
     void* failureContext = nullptr;
@@ -168,38 +183,33 @@ bool SourceVideoEncoder::feed() {
         RawFrame frame;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (!started_ || codec_ == nullptr || freeInputs_.empty() || pending_.empty()) break;
+            if (!started_ || generation_ != generation || !codec_ || freeInputs_.empty() || pending_.empty()) {
+                // Drop ownership in the same critical section as the empty observation.
+                // A concurrent input slot or frame can now reliably take the next turn.
+                if (generation_ == generation) feedInProgress_ = false;
+                break;
+            }
             codec = codec_;
             slot = freeInputs_.front(); freeInputs_.pop_front();
             frame = std::move(pending_.front()); pending_.pop_front();
         }
         int32_t pushed = AV_ERR_INVALID_STATE;
-        bool usable = true;
-        {
-            std::lock_guard<std::mutex> apiLock(codecApiMutex_);
-            {
-                std::lock_guard<std::mutex> lock(mutex_);
-                usable = codec == codec_ && started_;
-            }
-            if (usable) {
-                uint8_t* destination = OH_AVBuffer_GetAddr(slot.buffer);
-                const int32_t capacity = OH_AVBuffer_GetCapacity(slot.buffer);
-                if (destination == nullptr || capacity < 0 ||
-                    frame.bytes.size() > static_cast<std::size_t>(capacity)) {
-                    usable = false;
-                } else {
-                    std::memcpy(destination, frame.bytes.data(), frame.bytes.size());
-                    OH_AVCodecBufferAttr attr{frame.ptsUs, static_cast<int32_t>(frame.bytes.size()), 0,
-                                              AVCODEC_BUFFER_FLAGS_NONE};
-                    if (OH_AVBuffer_SetBufferAttr(slot.buffer, &attr) != AV_ERR_OK) usable = false;
-                    if (usable) pushed = OH_VideoEncoder_PushInputBuffer(codec, slot.index);
-                }
-            }
+        uint8_t* destination = OH_AVBuffer_GetAddr(slot.buffer);
+        const int32_t capacity = OH_AVBuffer_GetCapacity(slot.buffer);
+        bool usable = destination != nullptr && capacity >= 0 &&
+            frame.bytes.size() <= static_cast<std::size_t>(capacity);
+        if (usable) {
+            std::memcpy(destination, frame.bytes.data(), frame.bytes.size());
+            OH_AVCodecBufferAttr attr{frame.ptsUs, static_cast<int32_t>(frame.bytes.size()), 0,
+                                      AVCODEC_BUFFER_FLAGS_NONE};
+            usable = OH_AVBuffer_SetBufferAttr(slot.buffer, &attr) == AV_ERR_OK;
+            if (usable) pushed = OH_VideoEncoder_PushInputBuffer(codec, slot.index);
         }
         WipeRawFrame(frame.bytes);
         if (!usable || pushed != AV_ERR_OK) {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (codec == codec_ && started_) {
+            if (codec == codec_ && started_ && generation == generation_) {
+                feedInProgress_ = false;
                 started_ = false;
                 failureCallback = callback_;
                 failureContext = context_;
@@ -210,10 +220,6 @@ bool SourceVideoEncoder::feed() {
             break;
         }
     }
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        feedInProgress_ = false;
-    }
     if (failureCallback != nullptr) {
         failureCallback(nullptr, 0, 0, false, failureGeneration, failureCode, failureContext);
     }
@@ -221,95 +227,65 @@ bool SourceVideoEncoder::feed() {
 }
 
 void SourceVideoEncoder::onNewOutputBuffer(OH_AVCodec* codec, uint32_t index, OH_AVBuffer* buffer) {
-    std::vector<uint8_t> bytes;
-    std::vector<uint8_t> combined;
-    int64_t ptsUs = 0;
+    using Result = SourceAvcAccessUnit::Result;
     uint64_t generation = 0;
-    bool keyframe = false;
-    bool release = false;
     {
-        std::lock_guard<std::mutex> apiLock(codecApiMutex_);
-        OH_AVCodecBufferAttr attr{};
-        {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!codec || codec != codec_ || !started_) return;
+        generation = generation_;
+    }
+    auto call = calls_.enter(generation);
+    if (!call) return;
+    Result result = Result::Invalid;
+    OH_AVCodecBufferAttr attr{};
+    bool keyframe = false;
+    std::vector<uint8_t> annex;
+    if (buffer && OH_AVBuffer_GetBufferAttr(buffer, &attr) == AV_ERR_OK && attr.size > 0) {
+        const int32_t capacity = OH_AVBuffer_GetCapacity(buffer);
+        const uint8_t* address = OH_AVBuffer_GetAddr(buffer);
+        if (capacity >= 0 && address && attr.offset >= 0 && attr.offset <= capacity &&
+            attr.size <= capacity - attr.offset) {
+            keyframe = (attr.flags & AVCODEC_BUFFER_FLAGS_SYNC_FRAME) != 0;
+            const bool config = (attr.flags & AVCODEC_BUFFER_FLAGS_CODEC_DATA) != 0;
             std::lock_guard<std::mutex> lock(mutex_);
-            if (codec == codec_ && started_ && buffer != nullptr) {
-                release = true;
-                if (OH_AVBuffer_GetBufferAttr(buffer, &attr) == AV_ERR_OK && attr.size > 0) {
-                    const int32_t capacity = OH_AVBuffer_GetCapacity(buffer);
-                    const uint8_t* address = OH_AVBuffer_GetAddr(buffer);
-                    if (capacity >= 0 && address != nullptr && attr.offset >= 0 && attr.offset <= capacity &&
-                        attr.size <= capacity - attr.offset && static_cast<std::size_t>(attr.size) <= kMaxFrameBytes) {
-                        bytes.assign(address + attr.offset, address + attr.offset + attr.size);
-                        ptsUs = attr.pts; generation = generation_;
-                        keyframe = (attr.flags & AVCODEC_BUFFER_FLAGS_SYNC_FRAME) != 0;
-                        if ((attr.flags & AVCODEC_BUFFER_FLAGS_CODEC_DATA) != 0) {
-                            std::vector<uint8_t> encoded;
-                            if (annexB(bytes, &encoded)) codecData_ = std::move(encoded);
-                            bytes.clear();
-                        } else if (keyframe && !codecData_.empty()) {
-                            combined.reserve(codecData_.size() + bytes.size());
-                            combined.insert(combined.end(), codecData_.begin(), codecData_.end());
-                            combined.insert(combined.end(), bytes.begin(), bytes.end());
-                            bytes.swap(combined); codecData_.clear();
-                        }
-                    }
+            if (codec == codec_ && started_ && generation == generation_) {
+                try {
+                    result = accessUnit_.annexB(address + attr.offset, static_cast<std::size_t>(attr.size),
+                                                config, keyframe, annex);
+                } catch (const std::bad_alloc&) {
+                    result = Result::Invalid;
                 }
             }
         }
-        if (release) OH_VideoEncoder_FreeOutputBuffer(codec, index);
     }
-    if (bytes.empty()) return;
-    std::vector<uint8_t> annex;
-    if (!annexB(bytes, &annex)) return;
+    const int32_t released = OH_VideoEncoder_FreeOutputBuffer(codec, index);
+    if (released != AV_ERR_OK || result == Result::Invalid) {
+        onError(codec, released != AV_ERR_OK ? released : AV_ERR_INVALID_VAL, generation);
+        return;
+    }
+    if (result != Result::Frame) return;
     EncodedCallback callback = nullptr;
     void* context = nullptr;
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (codec != codec_ || !started_ || generation != generation_) return;
         callback = callback_; context = context_;
     }
     if (callback != nullptr && !annex.empty()) {
-        callback(annex.data(), annex.size(), ptsUs, keyframe, generation, 0, context);
+        callback(annex.data(), annex.size(), attr.pts, keyframe, generation, 0, context);
     }
 }
 
-void SourceVideoEncoder::onError(OH_AVCodec* codec, int32_t errorCode) {
+void SourceVideoEncoder::onError(OH_AVCodec* codec, int32_t errorCode, uint64_t expectedGeneration) {
     EncodedCallback callback = nullptr;
     void* context = nullptr;
     uint64_t generation = 0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (codec != codec_ || !started_) return;
+        if (codec != codec_ || !started_ || (expectedGeneration && expectedGeneration != generation_)) return;
         callback = callback_; context = context_; generation = generation_; started_ = false;
     }
     if (callback != nullptr) callback(nullptr, 0, 0, false, generation, errorCode, context);
-}
-
-void SourceVideoEncoder::clearPendingLocked() {
-    for (RawFrame& frame : pending_) WipeRawFrame(frame.bytes);
-    pending_.clear(); freeInputs_.clear();
-}
-
-bool SourceVideoEncoder::annexB(const std::vector<uint8_t>& input,
-                                std::vector<uint8_t>* output) {
-    if (output == nullptr || input.empty()) return false;
-    const bool start3 = input.size() >= 3 && input[0] == 0 && input[1] == 0 && input[2] == 1;
-    const bool start4 = input.size() >= 4 && input[0] == 0 && input[1] == 0 &&
-        input[2] == 0 && input[3] == 1;
-    if (start3 || start4) { *output = input; return true; }
-    std::size_t offset = 0;
-    output->clear();
-    while (offset + 4 <= input.size()) {
-        const uint32_t length = (static_cast<uint32_t>(input[offset]) << 24) |
-            (static_cast<uint32_t>(input[offset + 1]) << 16) |
-            (static_cast<uint32_t>(input[offset + 2]) << 8) | input[offset + 3];
-        offset += 4;
-        if (length == 0 || length > input.size() - offset) { output->clear(); return false; }
-        output->insert(output->end(), {0, 0, 0, 1});
-        output->insert(output->end(), input.begin() + static_cast<std::ptrdiff_t>(offset),
-                       input.begin() + static_cast<std::ptrdiff_t>(offset + length));
-        offset += length;
-    }
-    return offset == input.size() && !output->empty();
 }
 
 } // namespace superconnect
