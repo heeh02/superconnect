@@ -508,7 +508,7 @@ foreach(module IN ITEMS
         "${main}" "${runtime}" "${model_impl}" "${layout}" "${view}" "${home}" "${mirror}"
         "${mirror_header}" "${phone_control}" "${window_controller}"
         "${video_pipeline}" "${video_pipeline_worker}" "${progress_driver}")
-    file(STRINGS "${module}" module_lines)
+    file(STRINGS "${module}" module_lines ENCODING UTF-8)
     list(LENGTH module_lines module_line_count)
     if(module_line_count GREATER 500)
         message(FATAL_ERROR "windows_presentation_module_over_500:${module}:${module_line_count}")

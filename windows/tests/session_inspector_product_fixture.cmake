@@ -148,7 +148,7 @@ endforeach()
 foreach(module IN ITEMS
         "${model}" "${layout}" "${view}" "${mailbox}"
         "${main}" "${runtime}" "${mirror}" "${receiver_view}" "${product_bootstrap}")
-    file(STRINGS "${module}" module_lines)
+    file(STRINGS "${module}" module_lines ENCODING UTF-8)
     list(LENGTH module_lines module_line_count)
     if(module_line_count GREATER 500)
         message(FATAL_ERROR "windows_session_inspector_module_over_500:${module}:${module_line_count}")
