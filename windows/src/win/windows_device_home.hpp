@@ -7,7 +7,7 @@
 #include <string>
 
 namespace superconnect {
-enum class WindowsHomePage { devices, send, receive, help };
+enum class WindowsHomePage { devices, send, receive, help, settings };
 // Native UI projection only; the shared session owner remains authoritative.
 bool windows_receiver_session_in_progress(const ReceiverPresentationSnapshot&) noexcept;
 class WindowsDeviceHome final {
@@ -17,6 +17,7 @@ public:
     static constexpr int quickSendCommand = 6105, quickReceiveCommand = 6106;
     static constexpr int refreshCommand = 6107, addressControl = 6108, summaryControl = 6109;
     static constexpr int stopCurrentCommand = 6110;
+    static constexpr int settingsCommand = 6111, forgetAllCommand = 6112;
     bool create(HWND window);
     void destroy();
     void layout();
@@ -44,6 +45,7 @@ private:
     HWND sendPanel_ = nullptr;
     HWND addresses_ = nullptr, summary_ = nullptr;
     HWND stopCurrent_ = nullptr;
+    HWND settings_ = nullptr, forgetAll_ = nullptr;
     HFONT body_ = nullptr, title_ = nullptr, heading_ = nullptr, icon_ = nullptr;
     HBRUSH canvas_ = nullptr, surface_ = nullptr;
     unsigned dpi_ = 0;

@@ -388,9 +388,11 @@ void test_peer_store() {
     require(store.load("source").state == Store::LoadState::missing
             && !store.store("source", {}) && store.store("source", first), "initial protected write");
     require(store.load("source").bytes == first, "per-user DPAPI round trip");
-    superconnect::CngReceiverAuthenticator receiver("receiver", {}, relative);
-    require(receiver.load_credential("source") == superconnect::ReceiverAuthenticator::CredentialState::present,
-            "receiver reads the same protected pairing as the sender");
+    {
+        superconnect::CngReceiverAuthenticator receiver("receiver", {}, relative);
+        require(receiver.load_credential("source") == superconnect::ReceiverAuthenticator::CredentialState::present,
+                "receiver reads the same protected pairing as the sender");
+    }
     const auto handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     require(handle != INVALID_HANDLE_VALUE && !store.store("source", second),
@@ -402,8 +404,33 @@ void test_peer_store() {
     std::ofstream(path, std::ios::binary | std::ios::trunc) << "truncated";
     require(store.load("source").state == Store::LoadState::unavailable,
             "unreadable pairing must not start new enrollment");
-    require(std::filesystem::remove(path) && std::filesystem::remove(directory),
-            "no temporary file survived replacement");
+    require(!Store(L"..").forget_all() && !Store(directory).forget_all(),
+            "forget refuses an invalid or absolute store root");
+    const auto preserved = directory / L"notes.txt";
+    const auto childDirectory = directory / L"nested";
+    const auto childRecord = childDirectory / L"kept.bin";
+    std::ofstream(preserved) << "isolated fixture note";
+    require(std::filesystem::create_directory(childDirectory), "fresh nested fixture directory");
+    std::ofstream(childRecord) << "not a top-level pairing record";
+    require(store.store("second", second), "second protected pairing before forget");
+    const auto held = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                 OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    require(held != INVALID_HANDLE_VALUE, "hold one disposable record against deletion");
+    require(!store.forget_all() && std::filesystem::exists(path),
+            "incomplete deletion is reported without claiming revocation");
+    CloseHandle(held);
+    require(store.forget_all() && store.forget_all()
+            && store.load("source").state == Store::LoadState::missing
+            && store.load("second").state == Store::LoadState::missing,
+            "forget deletes only top-level pairing records and is idempotent");
+    require(std::filesystem::exists(preserved) && std::filesystem::exists(childRecord),
+            "forget preserves unrelated files and does not recurse");
+    require(!Store(relative / L"notes.txt" / L"Peers").forget_all(),
+            "an invalid intermediate component must not report a successful reset");
+    require(std::filesystem::remove(childRecord) && std::filesystem::remove(childDirectory)
+            && std::filesystem::remove(preserved) && std::filesystem::remove(directory),
+            "disposable fixture files cleaned up");
+    require(store.forget_all(), "an already absent pairing directory is forgotten");
 }
 
 void cng_authenticator_tests() {

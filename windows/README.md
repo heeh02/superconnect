@@ -62,6 +62,12 @@ only the supported capability bits. The Rust
 reducer validates typed offer/selection/commit ordering and never reads an edition name. CMake
 verifies the C/Rust layouts at compile time.
 
+The native Settings page offers **Clear pairing and quit**. The confirmation defaults to No.
+On confirmation, the application drains its Source and Receiver sessions before removing local
+pairing records. Close other running Superconnect instances first. Reconnecting requires pairing
+again and may require removing the old record on the other device. If a record is locked or cannot
+be removed, the application reports that the reset was incomplete after stopping this session.
+
 The real Windows GUI product and portable tests require the Rust archive; configure fails closed
 if Rust is unavailable. The former enable option has been removed; explicitly passing its old `OFF`
 value is only a negative fail-closed probe and cannot configure a product or test graph. The former

@@ -40,8 +40,19 @@ int main() {
         "send summary projects actual Source streaming fact");
     const auto stopCurrent = GetDlgItem(main, WindowsDeviceHome::stopCurrentCommand);
     require(stopCurrent != nullptr, "global Stop is a real native button");
+    const auto settings = GetDlgItem(main, WindowsDeviceHome::settingsCommand);
+    const auto forget = GetDlgItem(main, WindowsDeviceHome::forgetAllCommand);
+    require(settings && forget && (GetWindowLongPtrW(forget, GWL_STYLE) & WS_TABSTOP),
+            "privacy settings and forget control are native keyboard-accessible buttons");
+    require(home.command(WindowsDeviceHome::settingsCommand)
+            && home.page() == WindowsHomePage::settings
+            && (GetWindowLongPtrW(forget, GWL_STYLE) & WS_VISIBLE),
+            "settings exposes the explicit local pairing reset action");
+    require(!home.command(WindowsDeviceHome::forgetAllCommand),
+            "page navigation alone cannot reset trust or bypass the application confirmation");
     for (const auto page : {WindowsDeviceHome::devicesCommand, WindowsDeviceHome::sendCommand,
-             WindowsDeviceHome::receiveCommand, WindowsDeviceHome::helpCommand}) {
+             WindowsDeviceHome::receiveCommand, WindowsDeviceHome::helpCommand,
+             WindowsDeviceHome::settingsCommand}) {
         home.command(page);
         require((GetWindowLongPtrW(stopCurrent, GWL_STYLE) & WS_VISIBLE)
                 && IsWindowEnabled(stopCurrent), "global Stop remains reachable on every page while sending");
@@ -234,6 +245,29 @@ int main() {
                 && stopBounds.top>=0 && stopBounds.bottom<=client.bottom,
             "global Stop fits within the native window at supported sizes");
     }
+    for (const int height : {400, 420, 440, 520}) {
+        const auto dpi = GetDpiForWindow(main);
+        RECT requested{0, 0, MulDiv(720, dpi, 96), MulDiv(height, dpi, 96)};
+        AdjustWindowRectExForDpi(&requested, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_CONTROLPARENT, dpi);
+        SetWindowPos(main, nullptr, 0, 0, requested.right - requested.left,
+            requested.bottom - requested.top, SWP_NOMOVE | SWP_NOZORDER);
+        home.command(WindowsDeviceHome::settingsCommand);
+        RECT client{}, settingsBounds{}, stopBounds{};
+        GetClientRect(main, &client);
+        for (const auto control : {settings, stopCurrent, forget}) {
+            RECT bounds{};
+            GetWindowRect(control, &bounds);
+            MapWindowPoints(nullptr, main, reinterpret_cast<POINT*>(&bounds), 2);
+            require(bounds.left >= 0 && bounds.right <= client.right && bounds.top >= 0
+                    && bounds.bottom <= client.bottom,
+                    "settings, reset and global Stop fit a short high-DPI work area");
+        }
+        GetWindowRect(settings, &settingsBounds);
+        GetWindowRect(stopCurrent, &stopBounds);
+        require(settingsBounds.bottom <= stopBounds.top, "compact settings navigation does not overlap Stop");
+    }
+    home.command(WindowsDeviceHome::sendCommand);
+    source.layout_controls();
     require(source.handle_command(MAKEWPARAM(WindowsSourceView::shareControl,BN_CLICKED)),
         "the Share button handles validation locally");
     wchar_t error[256]{};
@@ -258,6 +292,9 @@ int main() {
             && GetNextDlgTabItem(main, quickReceive, TRUE) == quickSend
             && GetNextDlgTabItem(main, quickReceive, FALSE) == mirrorButton,
             "native forward and reverse tab order follows visible task cards");
+    require(!(GetWindowLongPtrW(forget, GWL_STYLE) & WS_VISIBLE)
+            && GetNextDlgTabItem(main, GetDlgItem(main, WindowsDeviceHome::helpCommand), FALSE) == settings,
+            "settings follows Help in the navigation and reset stays off other pages");
     require(home.command(WindowsDeviceHome::sendCommand)
             && GetNextDlgTabItem(main, edit, FALSE) == combo
             && GetNextDlgTabItem(main, combo, TRUE) == edit,

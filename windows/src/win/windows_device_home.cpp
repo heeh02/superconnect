@@ -98,10 +98,19 @@ bool WindowsDeviceHome::create(HWND window) {
             WS_CHILD | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0, window,
             control_id(devicesCommand + i), instance, nullptr);
         if (!buttons_[i]) { destroy(); return false; }
+        if (command == helpCommand) {
+            settings_ = CreateWindowExW(0, L"BUTTON", L"设置",
+                WS_CHILD | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0, window,
+                control_id(settingsCommand), instance, nullptr);
+            if (!settings_) { destroy(); return false; }
+        }
     }
     stopCurrent_ = CreateWindowExW(0, L"BUTTON", L"停止当前会话",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0, window,
         control_id(stopCurrentCommand), instance, nullptr);
+    forgetAll_ = CreateWindowExW(0, L"BUTTON", L"清除配对并退出",
+        WS_CHILD | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0, window,
+        control_id(forgetAllCommand), instance, nullptr);
     summary_ = CreateWindowExW(0, L"STATIC", summary_text(), WS_CHILD | WS_VISIBLE | SS_LEFT,
         0, 0, 0, 0, window, control_id(summaryControl), instance, nullptr);
     addresses_ = CreateWindowExW(0, L"EDIT", L"",
@@ -115,7 +124,7 @@ bool WindowsDeviceHome::create(HWND window) {
     RegisterClassW(&wc);
     sendPanel_ = CreateWindowExW(WS_EX_CONTROLPARENT, wc.lpszClassName, L"",
         WS_CHILD | WS_CLIPCHILDREN, 0, 0, 0, 0, window, nullptr, instance, nullptr);
-    if (!sendPanel_ || !summary_ || !addresses_ || !stopCurrent_ || !canvas_ || !surface_) {
+    if (!sendPanel_ || !summary_ || !addresses_ || !stopCurrent_ || !forgetAll_ || !canvas_ || !surface_) {
         destroy();
         return false;
     }
@@ -125,8 +134,9 @@ bool WindowsDeviceHome::create(HWND window) {
 }
 
 void WindowsDeviceHome::destroy() {
-    for (auto control : {sendPanel_, addresses_, summary_, stopCurrent_}) if (control) DestroyWindow(control);
-    sendPanel_ = addresses_ = summary_ = stopCurrent_ = nullptr;
+    for (auto control : {sendPanel_, addresses_, summary_, stopCurrent_, settings_, forgetAll_})
+        if (control) DestroyWindow(control);
+    sendPanel_ = addresses_ = summary_ = stopCurrent_ = settings_ = forgetAll_ = nullptr;
     for (auto& button : buttons_) {
         if (button) DestroyWindow(button);
         button = nullptr;
@@ -189,8 +199,8 @@ void WindowsDeviceHome::update_fonts() {
     icon_ = font(22, FW_NORMAL, L"Segoe MDL2 Assets");
     dpi_ = dpi;
     for (auto button : buttons_) SendMessageW(button, WM_SETFONT, reinterpret_cast<WPARAM>(body_), FALSE);
-    SendMessageW(summary_, WM_SETFONT, reinterpret_cast<WPARAM>(body_), FALSE);
-    SendMessageW(stopCurrent_, WM_SETFONT, reinterpret_cast<WPARAM>(body_), FALSE);
+    for (auto control : {summary_, stopCurrent_, settings_, forgetAll_})
+        SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(body_), FALSE);
     SendMessageW(addresses_, WM_SETFONT, reinterpret_cast<WPARAM>(heading_), FALSE);
     // Update all edit, label and combo handles before retiring the old font.
     EnumChildWindows(sendPanel_, [](HWND child, LPARAM value) -> BOOL {
@@ -210,10 +220,15 @@ void WindowsDeviceHome::layout() {
         SetWindowPos(control, nullptr, x, y, std::max(1, width), std::max(1, height),
             SWP_NOZORDER | SWP_NOACTIVATE | (visible ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
     };
+    const bool compact = client.bottom < s(480);
+    const int navigationTop = compact ? 84 : 106, navigationStep = compact ? 48 : 58;
     for (int i = 0; i <= helpCommand - devicesCommand; ++i) {
-        move(buttons_[i], s(14), s(106 + 58 * i), s(164), s(theme::controlMinHeight), true);
+        move(buttons_[i], s(14), s(navigationTop + navigationStep * i),
+             s(164), s(theme::controlMinHeight), true);
     }
-    move(stopCurrent_, s(14), std::max(s(348), static_cast<int>(client.bottom) - s(64)),
+    move(settings_, s(14), s(navigationTop + navigationStep * 4),
+         s(164), s(theme::controlMinHeight), true);
+    move(stopCurrent_, s(14), std::max(0, static_cast<int>(client.bottom) - s(64)),
          s(164), s(theme::controlMinHeight), true);
     const auto left = s(228);
     const int width = client.right - left - s(36);
@@ -229,6 +244,8 @@ void WindowsDeviceHome::layout() {
     move(buttons_[refreshCommand - devicesCommand], left + s(196), s(370), s(138), s(46), receive);
     move(addresses_, left + s(20), s(201), width - s(40), s(91), receive);
     move(sendPanel_, left + s(2), s(162), width - s(4), s(298), page_ == WindowsHomePage::send);
+    move(forgetAll_, left + s(20), s(330), std::min(width - s(40), s(220)),
+         s(theme::controlMinHeight), page_ == WindowsHomePage::settings);
     // The Source form is created after the panel and inherits its current DPI.
     if (const auto field = GetDlgItem(sendPanel_, WindowsSourceView::endpointControl);
         field && SendMessageW(field, WM_GETFONT, 0, 0) != reinterpret_cast<LRESULT>(body_)) {
@@ -259,8 +276,9 @@ bool WindowsDeviceHome::command(int id) {
     const bool shortcut = id == quickSendCommand || id == quickReceiveCommand;
     if (id == quickSendCommand) id = sendCommand;
     if (id == quickReceiveCommand) id = receiveCommand;
-    if (id < devicesCommand || id > helpCommand) return false;
-    page_ = static_cast<WindowsHomePage>(id - devicesCommand);
+    if ((id < devicesCommand || id > helpCommand) && id != settingsCommand) return false;
+    page_ = id == settingsCommand ? WindowsHomePage::settings
+                                 : static_cast<WindowsHomePage>(id - devicesCommand);
     if (page_ != WindowsHomePage::receive) SetWindowTextW(addresses_, L"");
     layout();
     refresh_addresses();
@@ -316,9 +334,11 @@ bool WindowsDeviceHome::draw_button(const DRAWITEMSTRUCT& item) const {
     const auto id = static_cast<int>(item.CtlID);
     const bool sourceButton = id == WindowsSourceView::shareControl || id == WindowsSourceView::stopControl;
     const bool stopCurrent = id == stopCurrentCommand;
-    if (!sourceButton && !stopCurrent && (id < devicesCommand || id > refreshCommand)) return false;
-    const bool nav = id >= devicesCommand && id <= helpCommand;
-    const bool active = nav && id - devicesCommand == static_cast<int>(page_);
+    if (!sourceButton && !stopCurrent && id != settingsCommand && id != forgetAllCommand
+        && (id < devicesCommand || id > refreshCommand)) return false;
+    const bool nav = (id >= devicesCommand && id <= helpCommand) || id == settingsCommand;
+    const int navIndex = id == settingsCommand ? 4 : id - devicesCommand;
+    const bool active = nav && navIndex == static_cast<int>(page_);
     const bool shortcut = id == quickSendCommand || id == quickReceiveCommand;
     const bool pressed = item.itemState & ODS_SELECTED;
     const bool disabled = item.itemState & ODS_DISABLED;
@@ -337,8 +357,8 @@ bool WindowsDeviceHome::draw_button(const DRAWITEMSTRUCT& item) const {
     wchar_t label[128]{};
     GetWindowTextW(item.hwndItem, label, static_cast<int>(std::size(label)));
     if (nav) {
-        constexpr const wchar_t* icons[]{L"\uE772", L"\uE74A", L"\uE896", L"\uE897"};
-        text(dc, icon_, {s(12), 0, s(48), area.bottom}, icons[id - devicesCommand], fg, centered);
+        constexpr const wchar_t* icons[]{L"\uE772", L"\uE74A", L"\uE896", L"\uE897", L"\uE713"};
+        text(dc, icon_, {s(12), 0, s(48), area.bottom}, icons[navIndex], fg, centered);
         text(dc, body_, {s(56), 0, area.right - s(8), area.bottom}, label, fg, row);
         if (active) box(dc, {s(1), s(12), s(5), area.bottom - s(12)}, colors_.accent, colors_.accent, s(4));
     } else if (shortcut) {
@@ -387,6 +407,7 @@ void WindowsDeviceHome::paint(HDC dc) {
     RECT client{};
     GetClientRect(window_, &client);
     const auto s = [this](int value) { return MulDiv(value, dpi_, 96); };
+    const bool compact = client.bottom < s(480);
     const int saved = SaveDC(dc);
     FillRect(dc, &client, canvas_);
     const RECT side{0, 0, s(192), client.bottom};
@@ -401,7 +422,7 @@ void WindowsDeviceHome::paint(HDC dc) {
     }
     const auto left = s(228);
     const auto right = client.right - s(36);
-    const wchar_t* headings[]{L"连接设备", L"投出本机", L"接收画面", L"连接帮助"};
+    const wchar_t* headings[]{L"连接设备", L"投出本机", L"接收画面", L"连接帮助", L"设置"};
     text(dc, title_, {left,s(26),right,s(80)}, headings[static_cast<int>(page_)], colors_.text, row);
     if (page_ == WindowsHomePage::devices) {
         text(dc, body_, {left,s(448),right,client.bottom - s(12)},
@@ -419,6 +440,16 @@ void WindowsDeviceHome::paint(HDC dc) {
                                          : L"有多个地址时，请选择与发送设备处于同一网络的地址。", colors_.secondary);
         text(dc, body_, {left,s(448),right,client.bottom-s(12)},
             L"默认仅查看。控制需要对端授权，并在镜像窗口中单独开启。", colors_.secondary);
+    } else if (page_ == WindowsHomePage::settings) {
+        box(dc, {left,s(150),right,s(400)}, colors_.surface, colors_.outline, s(30));
+        text(dc, heading_, {left+s(20),s(168),right-s(20),s(205)},
+             L"配对与隐私", colors_.text, row);
+        text(dc, body_, {left+s(20),s(214),right-s(20),s(316)},
+             L"配对后，设备可使用本机保存的凭据再次连接。撤销信任会停止当前会话、移除本机所有配对记录并退出。",
+             colors_.secondary);
+        if (!compact) text(dc, body_, {left,s(424),right,client.bottom-s(12)},
+            L"重新连接时需要再次配对。若对方仍保留旧记录，请同时在对方设备上移除配对。",
+            colors_.secondary);
     } else {
         const auto section = [&](int top, const wchar_t* title, const wchar_t* detail) {
             text(dc, heading_, {left,s(top),right,s(top+35)}, title, colors_.text, row);

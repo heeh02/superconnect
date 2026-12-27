@@ -19,6 +19,7 @@
 #include "win/windows_window_controller.hpp"
 #include "win/windows_device_home.hpp"
 #include "win/windows_mirror_window.hpp"
+#include "win/windows_peer_secret_store.hpp"
 #include <wtsapi32.h>
 #include <windows.h>
 #include <windowsx.h>
@@ -52,6 +53,7 @@ std::atomic<HWND> gWindow{nullptr};
 std::atomic<bool> gReceiverStopCompleted{false};
 bool gClosePromptOpen = false;
 bool gRolePromptOpen = false;
+bool gForgetTrustedOnExit = false;
 std::uint64_t gSourceIntentRevision = 0;
 std::jthread gReceiverStopWorker;
 std::mutex gPresentationMutex;
@@ -111,7 +113,9 @@ bool drain_presentation() {
     if (!gPresentation) return false;
     bool changed = false;
     for (const auto& event : events) {
+        const auto before = gPresentation->snapshot().generation;
         const auto result = gPresentation->apply(event);
+        if (result.accepted && before != gPresentation->snapshot().generation) ++gSourceIntentRevision;
         changed = result.changed || changed;
         if (result.accepted && gInputHost
             && superconnect::windows_should_reproject_native_input(event.fact)) {
@@ -249,6 +253,20 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
             return 0;
         }
         if (gRolePromptOpen || gClosePromptOpen) return 0;
+        if (LOWORD(wParam) == superconnect::WindowsDeviceHome::forgetAllCommand && HIWORD(wParam) == BN_CLICKED) {
+            const auto revision = gSourceIntentRevision;
+            gClosePromptOpen = true;
+            const auto answer = MessageBoxW(window,
+                L"将停止当前会话、清除本机保存的所有配对记录并退出。请先关闭其他正在运行的 Superconnect。\n\n重新连接需要再次配对，可能也需在对方设备移除旧配对。确定继续？",
+                L"清除配对并退出", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
+            gClosePromptOpen = false;
+            if (answer != IDYES || revision != gSourceIntentRevision || !IsWindow(window)) return 0;
+            gForgetTrustedOnExit = true;
+            release_remote_input("trust_revoked");
+            if (gServer) gServer->stop_current_peer();
+            DestroyWindow(window);
+            return 0;
+        }
         if (LOWORD(wParam) == superconnect::WindowsSourceView::shareControl
             && HIWORD(wParam) == BN_CLICKED && gSourceController && gPresentation
             && gSourceController->has_valid_share_request()
@@ -367,6 +385,19 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         }
         gMirror.destroy(); gHome.destroy();
         gPresentation.reset();
+        if (gForgetTrustedOnExit) {
+            // Every Source/Receiver worker and authenticator is gone before persistent trust changes.
+            bool cleared = false;
+            try {
+                const auto& composition = superconnect::windows_product_runtime_composition();
+                cleared = composition.peerCredentialDirectory
+                    && superconnect::WindowsPeerSecretStore(composition.peerCredentialDirectory).forget_all();
+            } catch (...) {}
+            if (!cleared) MessageBoxW(nullptr,
+                L"当前会话已停止，但未能清除全部配对记录。请关闭其他 Superconnect 实例，重新打开应用后再从设置中清除配对。",
+                L"配对记录未完全清除", MB_OK | MB_ICONERROR);
+            gForgetTrustedOnExit = false;
+        }
         PostQuitMessage(0);
         return 0;
     }

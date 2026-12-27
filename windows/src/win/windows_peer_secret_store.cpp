@@ -10,6 +10,7 @@
 #include <wincrypt.h>
 
 #include <cctype>
+#include <cwchar>
 #include <algorithm>
 #include <fstream>
 #include <memory>
@@ -71,7 +72,8 @@ WindowsPeerSecretStore::WindowsPeerSecretStore(std::filesystem::path relativeDir
     PWSTR local = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &local))) {
         const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owned(local, CoTaskMemFree);
-        root_ = std::filesystem::path(owned.get()) / std::move(relativeDirectory);
+        localAppData_ = std::filesystem::path(owned.get());
+        root_ = localAppData_ / std::move(relativeDirectory);
     }
 }
 
@@ -131,6 +133,50 @@ bool WindowsPeerSecretStore::store(
                             CRYPTPROTECT_UI_FORBIDDEN, &sealed.value)
         && sealed.value.pbData && sealed.value.cbData != 0
         && replace_encrypted_file(path, sealed.value);
+}
+
+bool WindowsPeerSecretStore::forget_all() const noexcept {
+    if (root_.empty() || localAppData_.empty()) return false;
+    try {
+        // The Windows KnownFolder is the anchor. Each application-owned path component below
+        // it must be an ordinary directory, including parents of the final pairing directory.
+        const auto relative = root_.lexically_relative(localAppData_);
+        if (relative.empty() || relative.has_root_path()) return false;
+        auto cursor = localAppData_;
+        for (const auto& component : relative) {
+            if (component == L".." || component == L".") return false;
+            cursor /= component;
+            const DWORD attributes = GetFileAttributesW(cursor.c_str());
+            if (attributes == INVALID_FILE_ATTRIBUTES) {
+                const auto error = GetLastError();
+                return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+            }
+            if (!(attributes & FILE_ATTRIBUTE_DIRECTORY)
+                || (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+        }
+
+        std::error_code error;
+        std::filesystem::directory_iterator entry(root_, error);
+        if (error) return false;
+        std::vector<std::filesystem::path> records;
+        const std::filesystem::directory_iterator end;
+        while (entry != end) {
+            const auto path = entry->path();
+            if (_wcsicmp(path.extension().c_str(), L".bin") == 0) records.push_back(path);
+            entry.increment(error);
+            if (error) return false;
+        }
+        bool complete = true;
+        for (const auto& path : records) {
+            const DWORD item = GetFileAttributesW(path.c_str());
+            // DeleteFile removes a file/link itself. Never follow a directory or junction.
+            if (item == INVALID_FILE_ATTRIBUTES || (item & FILE_ATTRIBUTE_DIRECTORY)
+                || !DeleteFileW(path.c_str())) complete = false;
+        }
+        return complete;
+    } catch (...) {
+        return false;
+    }
 }
 
 }  // namespace superconnect
