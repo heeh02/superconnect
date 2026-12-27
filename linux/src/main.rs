@@ -60,7 +60,7 @@ fn options() -> Result<Options, String> {
                     S: explicitly share/stop selected X11 window (default: this application).\n\
                     Y/N: approve/decline peer. Esc: stop both streams. R: listen again. Q: quit.\n\
                     Pairing identity is temporary for this application launch.\n\
-                    If first pairing is interrupted, restart Linux for a fresh identity and consent.");
+                    If first pairing is interrupted, restart this app for a fresh identity and consent.");
                 std::process::exit(0);
             }
             _ => return Err(format!("unknown option {arg}")),
