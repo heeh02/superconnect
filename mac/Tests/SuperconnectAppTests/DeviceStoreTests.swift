@@ -87,6 +87,38 @@ final class DeviceStoreTests: XCTestCase {
         store.stop()
     }
 
+    func testSameLinkLocalAddressOnDifferentInterfacesKeepsDistinctCards() {
+        let source = FakeDiscovery()
+        let store = DeviceStore(sources: [source])
+        store.start()
+        defer { store.stop() }
+
+        let manual = wirelessDevice(id: "manual:fe80::1%en0:8888", host: "fe80::1%en0")
+        let elsewhere = wirelessDevice(id: "mdns:Other", host: "fe80::1%en1", peerKey: "0123456789abcdef")
+        let same = wirelessDevice(id: "mdns:Same", host: "FE80::1%en0")
+        source.publish([manual, same, elsewhere])
+        pump()
+
+        XCTAssertEqual(Set(store.devices.map(\.id)), Set([manual.id, elsewhere.id]))
+        XCTAssertEqual(store.devices.first { $0.id == manual.id }?.endpoint, manual.endpoint)
+        XCTAssertNil(store.devices.first { $0.id == manual.id }?.peerKey)
+    }
+
+    func testMatchingPeerKeyStillMergesScopedAddressesAcrossInterfaces() {
+        let source = FakeDiscovery()
+        let store = DeviceStore(sources: [source])
+        store.start()
+        defer { store.stop() }
+        let peer = "0123456789abcdef"
+        source.publish([
+            wirelessDevice(id: "mdns:Tablet", host: "fe80::1%en0", peerKey: peer),
+            wirelessDevice(id: "ble:Tablet", host: "fe80::1%en1", peerKey: peer),
+        ])
+        pump()
+        XCTAssertEqual(store.devices.count, 1)
+        XCTAssertEqual(store.devices.first?.peerKey, peer)
+    }
+
     /// A connected card's snapshot goes stale when the tablet re-resolves under the SAME id
     /// (mDNS remove+add with the new IP): the refresher must hand back the new endpoint.
     func testCurrentEndpointRefreshesSameIdCard() {

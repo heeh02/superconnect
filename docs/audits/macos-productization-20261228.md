@@ -17,6 +17,7 @@ The maintainer requested workstation execution and no paid GitHub-hosted Actions
 | Virtual displays | Private `CGVirtualDisplay*` adapter | Experimental; this review provides no public-API or distribution compatibility claim. |
 | Lifecycle | Rust source-lifecycle policy with Swift native effects | Stop/cancel now fences callbacks before awaiting OS completion. Wire and C ABI are unchanged. |
 | UI | Shared generated theme, source/receiver workspaces, inline onboarding | Navigation uses native material with opaque accessibility fallback. Onboarding observes Reduce Motion. Video surfaces are unchanged. |
+| Manual devices | Typed address persisted in UserDefaults, then passed to the existing TCP path | The draft now validates host/port and preserves scoped IPv6 when grouping devices. Invalid text stays editable. |
 | Build/distribution | Swift package, canonical Rust static archive, universal app script | Apple Silicon/Intel and ad-hoc/signed paths exist. Native build and signing remain external gates. |
 
 ## Lifecycle changes
@@ -54,6 +55,29 @@ pairing rule, control permission, timestamp format or ABI is changed.
 The production source seal was regenerated with `tools/mac_production_source_seal.py` after the
 source review. This binds the reviewed bytes; it is not a native execution receipt.
 
+## Manual address and IPv6 follow-up
+
+The earlier view model split the last decimal component of a bare IPv6 address into a port and
+accepted port zero. `ManualWirelessEndpoint` now validates numeric literals with Darwin
+`inet_pton`, accepts ordinary hostnames, keeps the default port 8888, and requires `[IPv6]:port`
+for an explicit IPv6 port. Invalid input does not mutate or publish the device list. The UI
+retains that input and explains how to correct it. Adding an address neither connects nor pairs.
+
+Existing bracketed hosts normalize when read from UserDefaults; malformed stored entries are
+excluded without rewriting the stored data during the read. An address already mis-split by the
+old application cannot be reconstructed reliably and may need re-entry. Existing IPv4/hostname
+IDs retain their format. DeviceStore now keeps the interface scope in endpoint keys, so
+`fe80::1%en0` and `fe80::1%en1` are not merged merely because their address literals match.
+The existing shared peer-key grouping across interfaces remains unchanged.
+
+The source-only follow-up was reviewed at local commits `974af50387c0a431399c988dfdc663dbd10145e3`
+and `9516c2a16b4f2da428933d3942591f49b5e14c82`. Dashboard, Bluetooth opt-in, module-size and all ten
+static inventory checks passed. A tree-sitter syntax check found no parse errors in the seven
+changed Swift files; it is not Swift type checking. The actual `mac/test-core-active.sh` entry
+exited 69 with `apple_toolchain_missing_xctest`. Five manual-entry/discovery tests and two scoped
+DeviceStore tests are added but unexecuted. Native XCTest discovery must regenerate the
+`mac-swift` inventory on the Apple host; no test-list output was fabricated here.
+
 ## Native regression and device gate still required
 
 `ProducerLifecycleTests` retains the existing three callback/drain/restart regressions and adds:
@@ -72,6 +96,7 @@ archive="$(bash tools/build-mac-core-ffi.sh --host)"
 export SC_MAC_CORE_FFI_LIBRARY_PATH="$archive"
 tools/with-apple-toolchain.sh xcrun swift build --package-path mac --product superconnect-app-standard -j 2
 bash mac/test-core-active.sh -j 2 --filter 'SuperconnectCoreTests|SuperconnectMacPlatformTests|SuperconnectAppTests|ProducerLifecycleTests'
+tools/with-apple-toolchain.sh xcrun swift test --package-path mac --disable-sandbox list
 ```
 
 Then test actual ScreenCaptureKit start/cancel/stop, repeated reconnects, screen-recording consent,
@@ -80,3 +105,7 @@ light/dark/high-contrast appearance, Reduce Transparency and Reduce Motion. Use 
 non-private test window or desktop. Record the exact installed app identity, macOS/Xcode versions,
 source commit, codec, dimensions, network and measurement method. Cross-platform directions must
 be accepted independently, with a visible stop path on both devices.
+
+Also check manual entry, invalid-port feedback, IPv6 scope, removal and persistence in a controlled
+app profile. Confirm that adding an address sends no connection or trust request. The seven
+manual-address/DeviceStore regressions are separate from the seven producer-lifecycle tests.

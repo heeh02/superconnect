@@ -349,18 +349,8 @@ final class AppViewModel: ObservableObject {
     /// (wired serials, mDNS) are not removable.
     func isManualWireless(_ id: String) -> Bool { id.hasPrefix("manual:") }
 
-    /// Add a tablet by typed address: "192.168.1.5" (port 8888) or "192.168.1.5:9000".
-    func addManualWirelessDevice(_ text: String) {
-        let t = text.trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty else { return }
-        var host = t
-        var port: UInt16 = 8888
-        // Trailing ":port" → split it off (IPv4 only for the MVP; bare IPv6 isn't supported here).
-        if let colon = t.lastIndex(of: ":"), let p = UInt16(t[t.index(after: colon)...]) {
-            host = String(t[..<colon])
-            port = p
-        }
-        manualDiscovery.add(host: host, port: port)
+    func addManualWirelessDevice(_ text: String) -> Bool {
+        manualDiscovery.add(text)
     }
 
     /// Remove a manual device — tearing down its link first if connected.

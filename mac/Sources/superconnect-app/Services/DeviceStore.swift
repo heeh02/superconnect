@@ -239,12 +239,10 @@ final class DeviceStore: ObservableObject {
         return rep
     }
 
-    /// Normalize a wireless endpoint to a merge key: strip any IPv6 zone (`%en0`) and lowercase, so
-    /// the same tablet reached by several sources collapses. Distinct tablets have distinct IPs, so
-    /// this never merges two real devices. (IPv4-vs-IPv6 forms of one host don't collapse — an
-    /// accepted residual; see docs/CONFLICTS.md.)
+    /// The same link-local IPv6 address can name different devices on different interfaces.
+    /// Preserve the scope verbatim. A shared peerKey still groups a device across interfaces.
     static func endpointKey(host: String, port: UInt16) -> String {
-        let h = host.split(separator: "%", maxSplits: 1).first.map(String.init) ?? host
-        return h.lowercased() + ":" + String(port)
+        let scope = host.firstIndex(of: "%") ?? host.endIndex
+        return host[..<scope].lowercased() + String(host[scope...]) + ":" + String(port)
     }
 }
