@@ -39,6 +39,10 @@ public final class Producer {
     var lastRealFrameID: UInt64 = 0   // the source frame a heartbeat resend duplicates (FrameToken)
     var heartbeat: ProducerHeartbeatDriver?
     var lifecycle = ProducerLifecycle()
+    // Owned by encodeQueue. A stop must drain an in-flight OS start before the next generation
+    // can install callbacks or begin capture; cancelling a Swift caller cannot cancel SCK itself.
+    var captureStartTask: Task<Void, Error>?
+    var captureStopTask: Task<Void, Never>?
     /// Strictly-increasing encoder timeline (FR120): VideoToolbox requires monotonic PTS; the REAL
     /// SCK capture timestamp is used whenever present and only clamped forward by ONE TICK (1 ns at
     /// the 1e9 timeline) when a resend or a missing PTS would otherwise go backwards. Replaces the

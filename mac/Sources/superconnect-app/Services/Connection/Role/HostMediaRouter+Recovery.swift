@@ -117,10 +117,9 @@ extension HostMediaRouter {
     }
 
     private func submitRecoveryAnchor(_ identity: PortableRecoveryIdentity) {
-        guard let pending = pendingRecoveryAnchor,
+        guard identity.generation == streamEpoch, let pending = pendingRecoveryAnchor,
               UInt64(UInt32(truncatingIfNeeded: pending.accessUnit.token.sourceFrameID)) == identity.sourceFrameID,
-              isCurrentProducer(ObjectIdentifier(pending.producer)),
-              let control = pending.context.session.recoveryAnchorControlFrame(identity) else {
+              isCurrentProducer(ObjectIdentifier(pending.producer)) else {
             mediaRecovery.routeUnavailable(generation: identity.generation)
             return
         }
@@ -130,21 +129,31 @@ extension HostMediaRouter {
                 guard let self,
                       self.isCurrentProducer(ObjectIdentifier(pending.producer)),
                       self.hooks?.isCurrentGeneration(pending.context.generation) == true,
-                      self.mediaRecovery.snapshot()?.recoveryID == identity.recoveryID,
-                      self.mediaRecovery.snapshot()?.sourceFrameID == identity.sourceFrameID else {
+                      self.streamEpoch == identity.generation,
+                      let live = self.mediaRecovery.snapshot(),
+                      live.generation == identity.generation,
+                      live.recoveryID == identity.recoveryID,
+                      live.sourceFrameID == identity.sourceFrameID else {
                     if let ticket = pending.ticket {
                         _ = self?.mediaLedger.settle(ticket, as: .dropped(.staleProducer))
                     }
                     return
                 }
-                pending.context.session.sendVideoEpoch(gopEpoch, firstFrameSeq: firstFrameSequence)
-                pending.writer.writeRecovery(
-                    pending.accessUnit, metadata: pending.metadata, recoveryControl: control
+                // Keep only the identity while beginGop is pending. A stale GOP must never
+                // allocate a CONTROL record, and video_epoch must precede recovery_anchor.
+                let connectionGeneration = pending.context.generation
+                let ticket = pending.ticket
+                pending.writer.write(
+                    pending.accessUnit, metadata: pending.metadata,
+                    recovery: ReliableVideoRecovery(
+                        identity: identity, epoch: gopEpoch, firstFrameSequence: firstFrameSequence)
                 ) { [weak self, weak producer = pending.producer] outcome in
                     self?.lifeQ.async {
                         guard let self else { return }
-                        let current = producer.map { self.isCurrentProducer(ObjectIdentifier($0)) } == true
-                        if let ticket = pending.ticket {
+                        let current = self.streamEpoch == identity.generation
+                            && self.hooks?.isCurrentGeneration(connectionGeneration) == true
+                            && producer.map { self.isCurrentProducer(ObjectIdentifier($0)) } == true
+                        if let ticket {
                             _ = self.mediaLedger.settleReliable(
                                 ticket, completion: current ? .current(outcome) : .stale)
                         }

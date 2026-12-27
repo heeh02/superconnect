@@ -26,6 +26,7 @@ struct DashboardView: View {
     // never trap the receiving path behind Screen Recording authorization.
     #endif
     @State private var newWirelessIP: String = ""
+    @State private var invalidWirelessAddress = false
 
     var body: some View {
         Group {
@@ -114,6 +115,7 @@ struct DashboardView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
+            .background(SuperconnectNavigationSurface())
             Divider()
             if section == .settings {
                 SettingsView(vm: vm)
@@ -151,7 +153,7 @@ struct DashboardView: View {
                 sidebar
                     .frame(width: sidebarWidth)
                     .frame(maxHeight: .infinity)
-                    .background(SuperconnectTheme.sidebar)
+                    .background(SuperconnectNavigationSurface())
                 Divider()
                 sourceDetail
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -226,7 +228,7 @@ struct DashboardView: View {
         }
         .padding(.horizontal, SuperconnectTheme.padding)
         .padding(.vertical, 10)
-        .background(SuperconnectTheme.sidebar)
+        .background(SuperconnectNavigationSurface())
     }
     #endif
 
@@ -283,17 +285,24 @@ struct DashboardView: View {
         }
     }
 
-    /// Footer: add a device by IP for wireless connect (the mDNS-blocked fallback). Accepts
-    /// "192.168.1.5" or "192.168.1.5:9000"; the device must have 「无线模式」 turned on.
+    /// Manual fallback for receivers on networks where Bonjour is unavailable.
     @ViewBuilder private var addWirelessFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "wifi").foregroundStyle(.secondary).font(.caption)
-                TextField("设备 IP（无线）", text: $newWirelessIP)
+                TextField("设备 IP 或主机名", text: $newWirelessIP)
                     .textFieldStyle(.roundedBorder)
+                    .onChange(of: newWirelessIP) { _, _ in invalidWirelessAddress = false }
                     .onSubmit { submitWirelessIP() }
+                    .help("默认端口 8888。可输入 192.168.1.5:9000 或 [2001:db8::1]:9000。")
                 Button("添加") { submitWirelessIP() }
-                    .disabled(newWirelessIP.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(newWirelessIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if invalidWirelessAddress {
+                Text("请输入有效的 IP 或主机名。端口范围为 1–65535，IPv6 指定端口时请用 [地址]:端口。")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             #if !SC_INTERNAL_ROOT_TEST_ACCESS
             Divider()
@@ -316,9 +325,11 @@ struct DashboardView: View {
     }
 
     private func submitWirelessIP() {
-        let text = newWirelessIP.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return }
-        vm.addManualWirelessDevice(text)
+        guard vm.addManualWirelessDevice(newWirelessIP) else {
+            invalidWirelessAddress = true
+            return
+        }
+        invalidWirelessAddress = false
         newWirelessIP = ""
     }
 

@@ -173,11 +173,18 @@ public final class Session {
     // MARK: - Outgoing
 
     func sendPayload(channel: Channel, flags: FrameFlags = [], payload: Data) {
-        guard let frame = framedPayload(channel: channel, flags: flags, payload: payload) else {
-            rustSession?.transportFailed("SC-RECORD-v1 seal failed")
-            return
+        guard let driver = rustSession else { return }
+        // Hello/auth effects already run inside the driver's recursive owner. Use that same
+        // owner through TCP queue admission for controls from the encoder, timer and receive loop.
+        driver.withOutboundAdmission {
+            guard let frame = driver.frameOutbound(
+                channel: channel.rawValue, flags: flags.rawValue, payload: payload
+            ) else {
+                driver.transportFailed("SC-RECORD-v1 seal failed")
+                return
+            }
+            transport.send(frame)
         }
-        transport.send(frame)
     }
 
     public var hasAuthenticatedRecords: Bool {

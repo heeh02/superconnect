@@ -10,14 +10,18 @@ import Combine
 final class ManualDiscovery: DeviceDiscovery {
     let kind: TransportKind = .wireless
 
-    private struct Entry: Codable, Hashable { let host: String; let port: UInt16 }
+    private struct Entry: Decodable { let host: String; let port: UInt16 }
 
     private static let defaultsKey = "sc.manualWirelessDevices"
     private let subject = CurrentValueSubject<[Device], Never>([])
     private let lock = NSLock()
-    private var entries: [Entry]
+    private let defaults: UserDefaults
+    private var entries: [ManualWirelessEndpoint]
 
-    init() { entries = ManualDiscovery.load() }
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        entries = ManualDiscovery.load(from: defaults)
+    }
 
     var devices: AnyPublisher<[Device], Never> { subject.eraseToAnyPublisher() }
 
@@ -27,17 +31,17 @@ final class ManualDiscovery: DeviceDiscovery {
     /// Stable id for a manual entry (so the coordinator/store key on it consistently).
     static func deviceID(host: String, port: UInt16) -> String { "manual:\(host):\(port)" }
 
-    /// Add a tablet by IP (default port 8888). Idempotent; persists + republishes.
-    func add(host: String, port: UInt16 = 8888) {
-        let h = host.trimmingCharacters(in: .whitespaces)
-        guard !h.isEmpty else { return }
+    /// Invalid input changes neither persisted devices nor the current publication.
+    func add(_ text: String) -> Bool {
+        guard let endpoint = ManualWirelessEndpoint(text) else { return false }
         lock.lock()
-        if !entries.contains(where: { $0.host == h && $0.port == port }) {
-            entries.append(Entry(host: h, port: port))
+        if !entries.contains(endpoint) {
+            entries.append(endpoint)
             save()
         }
         lock.unlock()
         publish()
+        return true
     }
 
     func remove(id: String) {
@@ -54,7 +58,7 @@ final class ManualDiscovery: DeviceDiscovery {
         lock.lock(); let snapshot = entries; lock.unlock()
         let devs = snapshot.map { e in
             Device(id: ManualDiscovery.deviceID(host: e.host, port: e.port),
-                   name: "无线 · " + e.host,
+                   name: "无线 · " + e.displayAddress,
                    transport: .wireless,
                    capabilities: .canReceive,            // tablet receives; Mac hosts (today)
                    endpoint: .tcp(host: e.host, port: e.port))
@@ -65,13 +69,18 @@ final class ManualDiscovery: DeviceDiscovery {
     /// MUST be called under `lock`.
     private func save() {
         if let data = try? JSONEncoder().encode(entries) {
-            UserDefaults.standard.set(data, forKey: ManualDiscovery.defaultsKey)
+            defaults.set(data, forKey: ManualDiscovery.defaultsKey)
         }
     }
 
-    private static func load() -> [Entry] {
-        guard let data = UserDefaults.standard.data(forKey: defaultsKey),
-              let arr = try? JSONDecoder().decode([Entry].self, from: data) else { return [] }
-        return arr
+    private static func load(from defaults: UserDefaults) -> [ManualWirelessEndpoint] {
+        guard let data = defaults.data(forKey: defaultsKey),
+              let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return [] }
+        var seen = Set<ManualWirelessEndpoint>()
+        return entries.compactMap { entry in
+            guard let endpoint = ManualWirelessEndpoint(storedHost: entry.host, port: entry.port),
+                  seen.insert(endpoint).inserted else { return nil }
+            return endpoint
+        }
     }
 }

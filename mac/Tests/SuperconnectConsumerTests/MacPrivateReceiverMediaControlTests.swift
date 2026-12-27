@@ -52,7 +52,9 @@ final class MacPrivateReceiverMediaControlTests: XCTestCase {
             recoveryID: 0xFFFF_FFFF_0000_0001,
             sourceFrameID: 0x89AB_CDEF
         )
-        let framedAnchor = try XCTUnwrap(sender.recoveryAnchorControlFrame(identity))
+        let payload = try XCTUnwrap(MediaRecoveryControl(type: .anchor, identity: identity).wirePayload)
+        sender.sendPayload(channel: .control, payload: payload)
+        let framedAnchor = try XCTUnwrap(transport.sent.last)
         let anchor = try driver.receive(wireFrame(framedAnchor)).get()
         XCTAssertEqual(anchor.context.owner.rawValue, 7)
         XCTAssertEqual(anchor.context.wireGeneration.rawValue, 70)
