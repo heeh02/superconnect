@@ -31,7 +31,21 @@ public:
         return last_ + std::chrono::nanoseconds(1'000'000'000 / current_);
     }
 
-    void admitted(Time now) noexcept { last_ = now; }
+    void admitted(Time now) noexcept {
+        // Keep a small amount of timer overshoot out of the next deadline.
+        // Anchoring every tick at its wake-up time can skip a compositor
+        // refresh whenever a 60 Hz frame arrives a few microseconds early.
+        // Never bank a missed period, or repay more than 1/8 of a period.
+        const auto target = next();
+        const auto period = target - last_;
+        if (!current_ || last_ == Time{}
+            || now < target || now - target >= period) {
+            last_ = now;
+            return;
+        }
+        const auto limit = std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(2));
+        last_ = (std::max)(target, now - (std::min)(limit, period / 8));
+    }
 
     void queued(std::uint64_t sourceFrameId) noexcept {
         queuedIds_[writeIndex_] = sourceFrameId;

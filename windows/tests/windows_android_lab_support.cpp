@@ -32,6 +32,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <syncstream>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -106,6 +107,25 @@ public:
         const auto delivered = now_us();
         std::scoped_lock lock(mutex_);
         all_->remember(frame.sourceFrameId, delivered);
+        ++captured;
+    }
+
+    std::atomic<std::uint64_t> captured = 0, encoded = 0;
+    std::atomic<bool> hardware = false, fallback = false, drained = false;
+    void encoder_path(const MfH264EncoderReport& report) {
+        using Path = MfH264EncoderReport::Path;
+        if (report.path == Path::hardware) hardware = true;
+        if (report.path == Path::fallback) fallback = true;
+        if (report.path == Path::drainComplete) drained = true;
+        const auto tag = report.path == Path::hardware ? "hardware"
+            : report.path == Path::fallback ? "fallback"
+            : report.path == Path::software ? "software"
+            : report.path == Path::drainComplete ? "drained" : "aborted";
+        std::string name;
+        for (const auto ch : report.name) name += ch >= 32 && ch <= 126 ? static_cast<char>(ch) : '?';
+        std::osyncstream(std::cout) << "ENCODER path=" << tag << " stage=" << report.stage
+            << " hr=0x" << std::hex << static_cast<DWORD>(report.status)
+            << " adapter=0x" << report.adapter.LowPart << " name=" << name << std::endl;
     }
 
     void print_age(bool final) {
@@ -465,7 +485,7 @@ public:
         SourceSessionCallbacks callbacks,
         std::uint64_t generation,
         LabObserver& observer
-    ) : session_(
+    ) : observer_(observer), session_(
             std::move(localPeerId), std::move(deviceName), videoConfig,
             std::move(authenticator), observe(std::move(callbacks), observer), generation) {}
 
@@ -488,7 +508,9 @@ public:
         std::uint32_t captureTimeMs,
         bool keyframe
     ) override {
-        return session_.send_video(annexB, sourceFrameId, captureTimeMs, keyframe);
+        const bool sent = session_.send_video(annexB, sourceFrameId, captureTimeMs, keyframe);
+        if (sent) ++observer_.encoded;
+        return sent;
     }
 
 private:
@@ -503,6 +525,7 @@ private:
         return callbacks;
     }
 
+    LabObserver& observer_;
     SourceSession session_;
 };
 
@@ -813,9 +836,11 @@ int run_desktop_soak(const Options& options) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const auto monitor = options.testWindow ? RealWgcMonitor{}
         : select_real_wgc_monitor(*options.realWgcMonitorIndex);
-    RealWgcMarkerWindow marker(options.testWindow ? nullptr : &monitor);
-    const auto width = options.testWindow ? RealWgcMarkerWindow::testWidth : monitor.width;
-    const auto height = options.testWindow ? RealWgcMarkerWindow::testHeight : monitor.height;
+    RealWgcMarkerWindow marker(options.testWindow ? nullptr : &monitor, options.fullHd);
+    const auto width = !options.testWindow ? monitor.width :
+        options.fullHd ? RealWgcMarkerWindow::hdWidth : RealWgcMarkerWindow::testWidth;
+    const auto height = !options.testWindow ? monitor.height :
+        options.fullHd ? RealWgcMarkerWindow::hdHeight : RealWgcMarkerWindow::testHeight;
     GUID guid{};
     require(SUCCEEDED(CoCreateGuid(&guid)), "test peer identity unavailable");
     const auto* bytes = reinterpret_cast<const unsigned char*>(&guid);
@@ -832,6 +857,8 @@ int run_desktop_soak(const Options& options) {
     config.deviceName = "Desktop lab " + local.substr(local.size() - 8);
     config.videoConfig.refreshRate = 60;
     if (options.testWindow) {
+        config.preferHardwareEncoder = options.encoder != "software";
+        config.callbacks.onEncoderPath = [&observer](const auto& report) { observer.encoder_path(report); };
         auto capture = std::make_shared<WindowsSourceCapture>();
         config.effects.startCapture = [capture, &observer, window = marker.handle(), rate = config.videoConfig.refreshRate](
             HMONITOR, std::uint64_t generation, WindowsSourceCapture::FrameCallback callback,
@@ -861,6 +888,7 @@ int run_desktop_soak(const Options& options) {
     auto lastProgress = startup;
     std::optional<Clock::time_point> first;
     std::uint64_t count = 0, tick = 0;
+    std::uint64_t startTick = 0, startCaptured = 0, startEncoded = 0, startRendered = 0;
     for (;;) {
         if (std::filesystem::exists(options.stopFile)) {
             throw std::runtime_error("cancelled by local stop file");
@@ -876,7 +904,13 @@ int run_desktop_soak(const Options& options) {
             require(progress.session_generation && stages[0] >= stages[1]
                     && stages[1] >= stages[2] && stages[2] >= stages[3],
                     "inconsistent receiver progress");
-            if (!first) first = now;
+            if (!first) {
+                first = now;
+                startTick = tick;
+                startCaptured = observer.captured;
+                startEncoded = observer.encoded;
+                startRendered = stages[3];
+            }
             count = stages[3];
             lastProgress = now;
         }
@@ -893,12 +927,21 @@ int run_desktop_soak(const Options& options) {
                       << " complete=" << stages[0] << " submitted=" << stages[1]
                       << " output=" << stages[2] << " renderCalled=" << stages[3]
                       << " lastId=" << progress.latest_source_frame_ids[3];
-            if (options.testWindow) observer.print_age(false);
+            if (options.testWindow) {
+                if (first) {
+                    std::cout << " animationDelta=" << tick - startTick
+                              << " captureDelta=" << observer.captured - startCaptured
+                              << " encodedDelta=" << observer.encoded - startEncoded
+                              << " renderDelta=" << count - startRendered;
+                }
+                observer.print_age(false);
+            }
             std::cout << std::endl;
             lastReport = now;
         }
         if (done) break;
-        std::this_thread::sleep_for(50ms);
+        // DwmFlush already synchronizes the test marker with the compositor.
+        if (!options.fullRate) std::this_thread::sleep_for(50ms);
     }
     require(observer.progress_at_least(kFrameCount), "insufficient frame progress");
     observer.throw_if_failed();
@@ -909,6 +952,11 @@ int run_desktop_soak(const Options& options) {
     require(final.state == WindowsSourceRuntimeState::idle && !final.captureRunning
             && !final.encoderRunning && !final.transportRunning, "desktop soak did not drain");
     auth->reset();
+    if (options.encoder == "hardware") {
+        require(observer.hardware && !observer.fallback && observer.drained,
+                "hardware output and clean drain required");
+    }
+    if (options.encoder == "software") require(!observer.hardware, "unexpected hardware selection");
     std::cout << "PASS realWgc=1 idle=1 physicalScanout=false";
     if (options.testWindow) observer.print_age(true);
     std::cout << std::endl;

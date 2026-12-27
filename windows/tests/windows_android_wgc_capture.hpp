@@ -36,7 +36,8 @@ public:
     // With no monitor this is an opaque, non-activating test window. Its HWND
     // is the sole capture target, never the display behind it.
     static constexpr int testWidth = 640, testHeight = 360;
-    explicit RealWgcMarkerWindow(const RealWgcMonitor* monitor = nullptr);
+    static constexpr int hdWidth = 1920, hdHeight = 1080;
+    explicit RealWgcMarkerWindow(const RealWgcMonitor* monitor = nullptr, bool fullHd = false);
     HWND handle() const noexcept { return window_; }
     ~RealWgcMarkerWindow();
 

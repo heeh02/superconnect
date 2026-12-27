@@ -99,6 +99,12 @@ and malformed-input tests exercise those canonical adapters; no C++ codec fallba
   secrets at rest with DPAPI.
   Enrollment secrets are persisted only after the peer proves successful decryption, and native
   Windows CI checks HMAC, P-256 ECDH/HKDF and AES-GCM against `proto/auth-vectors.json`.
+- Source first tries an asynchronous H.264 hardware transform on the capture adapter. A D3D11 video
+  processor converts BGRA to NV12. The transform must return one access unit for each submitted
+  frame with the same timestamp. An incompatible adapter, missing transform, missed event deadline
+  or invalid output switches the rest of that generation to Microsoft's synchronous H.264 encoder.
+  The fallback reuses the same raw frame and must supply a fresh IDR with SPS/PPS before sending.
+  A driver call itself may still block outside the event wait deadline.
 - H.264 Annex-B decoding implemented with the Microsoft Media Foundation decoder in low-latency mode.
 - The decoder binds an `IMFDXGIDeviceManager` only when the MFT reports D3D11 awareness. Hardware NV12
   `IMFDXGIBuffer` surfaces go directly to the D3D11 video processor; unsupported drivers retain the
@@ -252,6 +258,52 @@ Real-WGC mode can establish desktop capture to the Android decoder/Surface callb
 neither mode establishes physical Android scanout, latency, sustained quality, normal UI
 flow or release signing.
 
+#### Window-only and encoder checks
+
+Use an interactive test session. Run these opt-in checks from the Release build
+directory. The first command captures only a visible test window created in the
+same process and exercises close and restart. The second uses generated D3D11
+textures and requires a compatible hardware H.264 encoder. It checks timestamps,
+frame identity, forced IDR, a switch to a WARP texture and software fallback.
+The WARP switch exercises an adapter mismatch. Physical GPU removal requires a separate test.
+
+```powershell
+.\superconnect_windows_android_lab_tests.exe --run --check-window-capture
+.\superconnect_windows_android_lab_tests.exe --run --check-hardware-encoder
+```
+
+For a live loopback run on one Windows machine, use separate terminals. Start the
+source first and copy the complete temporary name following `PAIR_CHECK`. Confirm
+`target=owned-window` and the dimensions. The following example uses 640×360.
+
+```powershell
+$stop = Join-Path $env:TEMP ("sc-stop-" + [guid]::NewGuid())
+.\superconnect_windows_android_lab_tests.exe --run --test-window --encoder auto --host 127.0.0.1 --port 18993 --soak-seconds 30 --stop-file $stop
+```
+
+Start the receiver promptly in a second terminal after replacing the placeholder
+with that exact temporary name. Record the path printed by the first two lines.
+
+```powershell
+$approve = Join-Path $env:TEMP ("sc-allow-" + [guid]::NewGuid())
+$approve
+.\superconnect_windows_android_receiver_lab_tests.exe --run --port 18993 --expect-name "Desktop lab REPLACE" --approve-file $approve --soak-seconds 27
+```
+
+Only after confirming the expected peer and `PAIR_REQUEST matched=1`, write the
+ASCII text `APPROVE` to that fresh path in a third terminal. The receiver accepts
+one new request. Click the test window to abort. Check both process exits, the
+receiver's stage counts and the source's idle state.
+
+Use `--encoder hardware` to require hardware output and a clean hardware drain,
+or `--encoder software` for the synchronous path. Add `--full-rate` to remove the
+50 ms pause between animation updates. Add `--window-1080p` only when the visible
+work area can fit the whole 1920×1080 test window. These flags apply only to
+`--test-window`. The animation frequency, capture callbacks, sends and receiver
+render calls are separate observations. `callbackToFeedbackSamples` measures from
+the source's WGC texture callback to receipt of matching render feedback on that
+same machine. Reports may be sparse. No optical presentation time is measured.
+
 #### Sustained desktop checks with the normal Android activity
 
 Use a disposable local Android emulator, a fresh test directory, and an unlocked
@@ -302,7 +354,7 @@ approval path from another terminal. Grant the Android system prompt, run a
 continuously changing test screen for over 30 minutes, then stop from the app.
 A static screen can legitimately stop producing frames and is unsuitable for
 this workload. Verify `renderSpanUs`, `maxGapUs`, disconnect, exit status and
-system projection release. Both tools accept 15–3600 seconds. Shorter smoke
+system projection release. Both tools accept 15–7200 seconds. Shorter smoke
 runs do not establish 30-minute stability.
 
 ### G1 Mac-peer test build

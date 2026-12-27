@@ -14,6 +14,15 @@
 
 namespace superconnect {
 
+struct MfH264EncoderReport {
+    enum class Path { hardware, software, fallback, drainComplete, drainAborted };
+    Path path;
+    std::wstring name;
+    LUID adapter;
+    const char* stage;
+    HRESULT status;
+};
+
 struct MfH264SourceEncoderConfig {
     int width = 0;
     int height = 0;
@@ -23,6 +32,8 @@ struct MfH264SourceEncoderConfig {
     int frameRateNumerator = 60;
     int frameRateDenominator = 1;
     std::uint32_t bitrate = 8'000'000;
+    bool preferHardware = false;
+    std::function<void(const MfH264EncoderReport&)> onEncoderPath;
 };
 
 struct MfH264EncodedFrame {
@@ -33,7 +44,7 @@ struct MfH264EncodedFrame {
     std::vector<std::uint8_t> annexB;
 };
 
-/// Synchronous Microsoft H.264 encoder owned by one worker thread. Input textures are AddRef'd
+/// Worker-owned H.264 encoder with a synchronous Microsoft fallback. Input textures are AddRef'd
 /// into a bounded queue, copied to NV12 on that worker, and released before the next frame. This
 /// adapter does not own authorization, protocol records or network output.
 class MfH264SourceEncoder {

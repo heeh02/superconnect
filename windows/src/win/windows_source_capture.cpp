@@ -193,7 +193,10 @@ struct WindowsSourceCapture::Impl : std::enable_shared_from_this<Impl> {
             if (maximumRate) {
                 if (auto pacing = localSession.try_as<capture::IGraphicsCaptureSession5>()) {
                     try {
-                        pacing.MinUpdateInterval(foundation::TimeSpan{10'000'000 / maximumRate});
+                        // WGC enforces a minimum interval, not a target rate.
+                        // A slightly early compositor tick must not skip an entire
+                        // refresh. The source worker still enforces the exact cap.
+                        pacing.MinUpdateInterval(foundation::TimeSpan{9'000'000 / maximumRate});
                     } catch (const winrt::hresult_error&) {
                         OutputDebugStringW(L"Superconnect: WGC cadence hint unavailable\n");
                     }

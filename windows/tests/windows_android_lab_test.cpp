@@ -20,6 +20,9 @@ struct ParsedOptions final {
     bool run = false;
     bool realWgc = false;
     bool testWindow = false;
+    bool fullHd = false;
+    bool fullRate = false;
+    std::optional<std::string> encoder;
     std::optional<std::string> host;
     std::optional<std::string> port;
     std::optional<std::string> presentedSignal;
@@ -60,6 +63,14 @@ ParsedOptions parse(int argc, char** argv) {
             take_value(index, argc, argv, parsed.soakSeconds, argument, parsed.error);
         } else if (argument == "--stop-file") {
             take_value(index, argc, argv, parsed.stopFile, argument, parsed.error);
+        } else if (argument == "--window-1080p") {
+            if (parsed.fullHd) parsed.error = "duplicate --window-1080p";
+            parsed.fullHd = true;
+        } else if (argument == "--full-rate") {
+            if (parsed.fullRate) parsed.error = "duplicate --full-rate";
+            parsed.fullRate = true;
+        } else if (argument == "--encoder") {
+            take_value(index, argc, argv, parsed.encoder, argument, parsed.error);
         } else if (argument == "--test-window") {
             if (parsed.testWindow) parsed.error = "duplicate --test-window";
             parsed.testWindow = true;
@@ -113,8 +124,11 @@ std::optional<std::uint32_t> parse_unsigned(std::string_view value) {
 
 int main(int argc, char** argv) {
     if (argc == 3 && std::string_view(argv[1]) == "--run"
-        && std::string_view(argv[2]) == "--check-window-capture") {
+        && (std::string_view(argv[2]) == "--check-window-capture"
+            || std::string_view(argv[2]) == "--check-hardware-encoder")) {
         try {
+            if (std::string_view(argv[2]) == "--check-hardware-encoder")
+                return superconnect::windows_android_lab::check_hardware_encoder();
             return superconnect::windows_android_lab::check_owned_window_capture();
         } catch (const std::exception& error) {
             std::cerr << "FAIL: " << error.what() << '\n';
@@ -124,6 +138,12 @@ int main(int argc, char** argv) {
     const auto parsed = parse(argc, argv);
     if (!parsed.error.empty()) {
         std::cerr << "FAIL: " << parsed.error << '\n';
+        return 1;
+    }
+    if (((parsed.fullHd || parsed.fullRate || parsed.encoder) && !parsed.testWindow)
+        || (parsed.encoder && parsed.encoder != "hardware" && parsed.encoder != "software"
+            && parsed.encoder != "auto")) {
+        std::cerr << "FAIL: window-only flags require --test-window; --encoder auto|hardware|software\n";
         return 1;
     }
     if (parsed.testWindow && (parsed.realWgc || parsed.monitorIndex
@@ -173,6 +193,9 @@ int main(int argc, char** argv) {
             .presentedSignal = parsed.presentedSignal.value_or(""),
             .realWgcMonitorIndex = monitorIndex,
             .testWindow = parsed.testWindow,
+            .fullHd = parsed.fullHd,
+            .fullRate = parsed.fullRate,
+            .encoder = parsed.encoder.value_or("auto"),
             .soakSeconds = duration,
             .stopFile = parsed.stopFile.value_or(""),
         });
