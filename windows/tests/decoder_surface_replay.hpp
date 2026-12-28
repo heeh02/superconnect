@@ -170,16 +170,16 @@ inline int run(const std::filesystem::path& directory) {
         std::size_t presentSuccesses = 0;
         superconnect::MfVideoDecoder decoder(
             [&](ID3D11Texture2D* texture, UINT subresource,
-                const superconnect::DecoderFrameFact&) {
+                const superconnect::DecoderFrameFact& frame) {
                 ++outputs;
-                const auto result = renderer.present_texture(texture, subresource);
+                const auto result = renderer.present_texture(texture, subresource, frame.nominalRange);
                 if (result.surfaceAccepted) ++acceptedSurfaces;
                 if (result.presentedClientWidth > 0) ++presentSuccesses;
                 return result.surfaceAccepted;
             },
-            [&](std::vector<std::uint8_t> pixels, const superconnect::DecoderFrameFact&) {
+            [&](std::vector<std::uint8_t> pixels, const superconnect::DecoderFrameFact& frame) {
                 ++outputs;
-                const auto result = renderer.present_nv12(pixels);
+                const auto result = renderer.present_nv12(pixels, frame.nominalRange);
                 if (result.surfaceAccepted) ++acceptedSurfaces;
                 if (result.presentedClientWidth > 0) ++presentSuccesses;
                 return result.surfaceAccepted;

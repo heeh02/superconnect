@@ -3,6 +3,7 @@
 #ifdef _WIN32
 
 #include "core/receiver_session.hpp"
+#include "win/nv12_nominal_range.hpp"
 
 #include <d3d11.h>
 #include <mfidl.h>
@@ -25,6 +26,8 @@ struct DecoderFrameFact {
     bool anchor = false;
     std::uint64_t streamEpoch = 0;
     std::uint64_t recoveryId = 0;
+    // Updated at output, since a queued input can precede an MF stream change.
+    Nv12NominalRange nominalRange = Nv12NominalRange::studio;
 };
 
 class MfVideoDecoder {
@@ -78,6 +81,7 @@ private:
     UINT32 codedWidth_ = 0;
     UINT32 codedHeight_ = 0;
     LONG outputStride_ = 0;
+    Nv12NominalRange outputRange_ = Nv12NominalRange::studio;
     LONGLONG nextTimestamp_ = 0;
     std::map<LONGLONG, DecoderFrameFact> pendingFrames_;
     bool mfStarted_ = false;

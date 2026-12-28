@@ -161,12 +161,12 @@ internal class ControlPanel(
             else if (s.wifiIp.isEmpty()) "未连接 Wi-Fi"
             else if (s.lanPort > 0) "${s.wifiIp} : ${s.lanPort}"
             else "正在监听 ${s.wifiIp}")
-        caption(col, if (s.wirelessOn) "同一 Wi‑Fi 下的 Mac 可自动发现，或手动输入上面的地址连接。"
-        else "开启后同网段 Mac 可无线连接；无线切换不会重启 USB 连接。")
+        caption(col, if (s.wirelessOn) "同一 Wi‑Fi 下，支持自动发现的设备可以找到本机。也可在发送端手动输入上面的地址和端口。"
+        else "开启后，同一 Wi‑Fi 下的设备可无线连接。切换无线模式不会重启 USB 连接。")
 
         section(col, "已配对设备")
         if (s.pairedPeers.isEmpty()) {
-            caption(col, "暂无。首次无线连接时在本机点「允许」即可记住该 Mac。")
+            caption(col, "暂无。首次连接时，核对设备名称并点「允许」即可记住该设备。")
         } else {
             for (peer in s.pairedPeers) {
                 col.addView(LinearLayout(context).apply {
@@ -197,7 +197,7 @@ internal class ControlPanel(
         cheatRow(col, "方向键 / 功能键", "已映射，直接用外接键盘")
 
         section(col, "画质设置")
-        caption(col, "分辨率 / 刷新率 / 编码 / 码率由 Mac 端自动协商，可在 Mac 菜单栏 App 中调整。")
+        caption(col, "如果发送端提供画质设置，可在发送端调整分辨率、刷新率、编码或码率。")
     }
 
     private fun rowLp() = LinearLayout.LayoutParams(

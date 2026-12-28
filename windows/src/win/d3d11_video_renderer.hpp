@@ -2,11 +2,14 @@
 
 #ifdef _WIN32
 
+#include "win/nv12_nominal_range.hpp"
+
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <wrl/client.h>
 
 #include <cstdint>
+#include <optional>
 #include <span>
 
 namespace superconnect {
@@ -27,13 +30,15 @@ public:
     bool initialize(HWND window);
     bool configure(int videoWidth, int videoHeight);
     ID3D11Device* device() const noexcept { return device_.Get(); }
-    D3DRenderSubmission present_texture(ID3D11Texture2D* texture, UINT subresourceIndex);
-    D3DRenderSubmission present_nv12(std::span<const std::uint8_t> nv12);
+    D3DRenderSubmission present_texture(
+        ID3D11Texture2D* texture, UINT subresourceIndex, Nv12NominalRange range);
+    D3DRenderSubmission present_nv12(std::span<const std::uint8_t> nv12, Nv12NominalRange range);
     void resize();
     void reset();
 
 private:
     bool rebuild_processor();
+    void set_stream_range(Nv12NominalRange range);
 
     HWND window_ = nullptr;
     int videoWidth_ = 0;
@@ -46,6 +51,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Texture2D> inputTexture_;
     Microsoft::WRL::ComPtr<ID3D11VideoProcessorEnumerator> processorEnumerator_;
     Microsoft::WRL::ComPtr<ID3D11VideoProcessor> processor_;
+    D3D11_VIDEO_PROCESSOR_COLOR_SPACE initialStreamSpace_{};
+    std::optional<Nv12NominalRange> appliedRange_;
 };
 
 }  // namespace superconnect

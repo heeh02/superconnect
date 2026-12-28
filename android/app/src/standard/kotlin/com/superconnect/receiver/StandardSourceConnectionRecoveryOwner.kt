@@ -32,7 +32,7 @@ internal class StandardSourceConnectionRecoveryOwner(
     private val mediaOwner = StandardSourceConnectionRecoveryMediaOwner(
         executor, firstFrameTimeoutMs, mediaProgress, cancellationSlots, mediaRoute,
         { binding }, { attachment }, ::enqueue, ::failBinding, { terminalDetail = it },
-        ::syncEvidence, ::publish,
+        ::syncEvidence, ::publish, log, ::acceptingResize,
     )
     private var suppressSameDiscovery = false; private var accepting = true
     private var started = false; private var stopped = false; private var stopStarted = false; private var stopLocalSuccess = true; private var executorDrained = false
@@ -62,6 +62,8 @@ internal class StandardSourceConnectionRecoveryOwner(
     /** Requests a capture-geometry replacement inside the existing authenticated binding. */
     fun reconfigureMedia(configuration: StandardSourceVideoConfiguration) =
         enqueue { mediaOwner.reconfigureMedia(configuration) }
+    private fun acceptingResize(): Boolean =
+        !platformTerminal && synchronized(stateLock) { accepting && !stopped }
     fun submitMedia(unit: StandardEncodedAccessUnit): Boolean = mediaOwner.submitMedia(unit)
     fun snapshot(): StandardSourceRecoverySnapshot = synchronized(stateLock) { published }
     fun evidenceSnapshot(): StandardSourceEvidenceSnapshot? = evidenceState.snapshot()
@@ -331,6 +333,7 @@ internal class StandardSourceConnectionRecoveryOwner(
         attempt("media watchdog stop") { mediaProgress.stop(current.token) }
         if (!cancellationSlots.cancelHeartbeat() && failure == null) failure = IllegalStateException("heartbeat stop")
         if (!cancellationSlots.cancelFirstFrame() && failure == null) failure = IllegalStateException("first-frame stop")
+        if (!cancellationSlots.cancelResize() && failure == null) failure = IllegalStateException("resize stop")
         failure?.let {
             platformTerminal = true
             terminalDetail = "binding teardown failed: ${it.javaClass.simpleName}"

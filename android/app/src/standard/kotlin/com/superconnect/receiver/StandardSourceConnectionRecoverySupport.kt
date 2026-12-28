@@ -286,6 +286,12 @@ internal class StandardSourceRecoveryCancellationSlots(
     var heartbeatTask: StandardSourceRecoveryTask? = null
     var heartbeatDeadline: StandardSourceRecoveryTask? = null
     var firstFrameDeadline: StandardSourceRecoveryTask? = null
+    var resizeRetry: StandardSourceRecoveryTask? = null
+    fun cancelResize(): Boolean {
+        val task = resizeRetry
+        resizeRetry = null // Invalidate callbacks even if physical cancellation needs a retry.
+        return cancellations.cancel("resize retry", task) {}
+    }
     fun cancelHeartbeat(): Boolean {
         val task = heartbeatTask; val deadline = heartbeatDeadline
         return cancellations.cancel("heartbeat", task) {
@@ -316,18 +322,24 @@ internal class StandardSourceConnectionRecoveryMediaOwner(
     private val setTerminalDetail: (String) -> Unit,
     private val syncEvidence: () -> Unit,
     private val publish: () -> Unit,
+    private val log: (String) -> Unit,
+    private val accepting: () -> Boolean,
 ) {
     private var nextEncoderToken = StandardSourceRecoverySeed.take()
+    private val resizeDelaysMs = longArrayOf(25, 50, 100, 200, 400, 800)
 
     fun submitMedia(unit: StandardEncodedAccessUnit): Boolean = mediaRoute.submit(unit)
 
-    fun reconfigureMedia(configuration: StandardSourceVideoConfiguration) {
+    fun reconfigureMedia(configuration: StandardSourceVideoConfiguration, retry: Int = 0) {
+        // A return to the active geometry supersedes a queued resize, too.
+        if (!cancellationSlots.cancelResize() || !accepting()) return
         val current = binding() ?: return
         val media = attachment() ?: return
         if (current.intentionalClose || !current.configured || current.streamEpoch == null ||
             current.reconfiguring || current.configuration == configuration) return
         val replacement = media.reconfigureEncoder ?: return
         val oldGate = current.encoderGate ?: return
+        if (!oldGate.isCurrent()) return
         var nextToken = standardSourceNextPositive(nextEncoderToken)
         while (nextToken == current.token || nextToken == oldGate.token) {
             nextToken = standardSourceNextPositive(nextToken)
@@ -365,6 +377,7 @@ internal class StandardSourceConnectionRecoveryMediaOwner(
                 current.encoderGate = nextGate
                 current.configuration = configuration
                 current.reconfiguring = false
+                log("capture resize active ${configuration.width}x${configuration.height}")
                 syncEvidence(); requestFreshKeyframe(current); publish()
             } }
         } }
@@ -372,10 +385,22 @@ internal class StandardSourceConnectionRecoveryMediaOwner(
             oldGate.cancel()
             // A grace timer armed against the old Surface must not terminate its replacement.
             if (current.mediaWatchdogStarted) mediaProgress.start(current, checkNotNull(current.streamEpoch))
-        }
-        if (!accepted) {
+        } else {
             current.reconfiguring = false
             nextGate.cancel()
+            // No configuration was queued. Keep the active encoder until admission succeeds.
+            if (!accepting() || current.intentionalClose || !oldGate.isCurrent()) return
+            val delay = resizeDelaysMs.getOrNull(retry)
+                ?: return media.fatal("capture resize was not admitted")
+            log("capture resize not admitted, retry in ${delay}ms")
+            lateinit var task: StandardSourceRecoveryTask
+            task = executor.schedule(delay) { enqueue {
+                if (cancellationSlots.resizeRetry !== task) return@enqueue
+                cancellationSlots.resizeRetry = null
+                if (binding() === current && current.encoderGate === oldGate && oldGate.isCurrent())
+                    reconfigureMedia(configuration, retry + 1)
+            } }
+            cancellationSlots.resizeRetry = task
         }
     }
 
