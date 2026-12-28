@@ -187,23 +187,7 @@ description_matches_target() {
     x86_64-apple-darwin|x86_64-apple-ios)
       [[ "$description_lower" == *"mach-o"* && "$description_lower" == *"x86_64"* ]]
       ;;
-    aarch64-linux-android|aarch64-unknown-linux-ohos)
-      [[ "$description_lower" == *"elf"* \
-        && ( "$description_lower" == *"aarch64"* || "$description_lower" == *"arm64"* ) ]]
-      ;;
-    x86_64-unknown-linux-gnu)
-      [[ "$description_lower" == *"elf"* \
-        && ( "$description_lower" == *"x86-64"* || "$description_lower" == *"x86_64"* ) ]]
-      ;;
-    x86_64-pc-windows-msvc)
-      [[ "$description_lower" == *"coff"* \
-        && ( "$description_lower" == *"x86-64"* || "$description_lower" == *"x86_64"* \
-          || "$description_lower" == *"amd64"* ) ]]
-      ;;
-    aarch64-pc-windows-msvc)
-      [[ "$description_lower" == *"coff"* \
-        && ( "$description_lower" == *"aarch64"* || "$description_lower" == *"arm64"* ) ]]
-      ;;
+    *) return 1 ;;
   esac
 }
 
@@ -258,7 +242,7 @@ apple_object_matches_target() {
 verify_archive_architecture() {
   local archive="$1"
   local triple="$2"
-  local ar_bin file_bin objdump_bin objdump_output members extract_dir member candidate
+  local ar_bin file_bin objdump_bin members extract_dir member candidate
   local description description_lower apple_objects=0
 
   [[ -f "$archive" ]] || {
@@ -266,29 +250,27 @@ verify_archive_architecture() {
     return 1
   }
   archive="$(cd "$(dirname "$archive")" && pwd -P)/$(basename "$archive")"
-  objdump_bin="$(resolve_objdump || true)"
-  if [[ -n "$objdump_bin" ]] && ! is_apple_target "$triple"; then
-    objdump_output="$($objdump_bin -f "$archive" 2>&1 || true)"
-    description_lower="$(printf '%s' "$objdump_output" | tr '[:upper:]' '[:lower:]')"
-    if [[ "$description_lower" == *"file format"* ]]; then
-      # New LLVM/GNU objdump versions may print a generic `elf64-little` format and put the
-      # actual machine on a separate `architecture:` line. Validate the complete report instead
-      # of rejecting the first format line before its architecture fact is read.
-      if description_matches_target "$triple" "$description_lower"; then
-        description="$(printf '%s\n' "$objdump_output" | awk '
-          /file format/ && !format { format=$0 }
-          /architecture:/ && !arch { arch=$0 }
-          END { print format (arch ? "; " arch : "") }
-        ')"
-        printf 'ok: archive target %s (%s)\n' "$triple" "$description"
-        return 0
-      fi
-      description="$(printf '%s\n' "$objdump_output" | awk '/file format|architecture:/ { print; if (++n == 2) exit }')"
-      printf 'core_ffi_wrong_arch: %s: %s\n' "$triple" "$description" >&2
-      return 1
-    fi
+  if ! is_apple_target "$triple"; then
+    # Object identity comes from each binary header. Tool reports contain arbitrary
+    # archive paths and member names, and extracting by name loses duplicates.
+    python3 -IB - "$SOURCE_ROOT/tools" "$archive" "$triple" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+from core_ffi_archive_validator import verify_object_machines
+from core_ffi_receipt_common import ReceiptError
+
+try:
+    count = verify_object_machines(Path(sys.argv[2]), sys.argv[3])
+except (OSError, ReceiptError) as error:
+    sys.exit(f"core_ffi_wrong_arch: {sys.argv[3]}: {error}")
+print(f"ok: archive target {sys.argv[3]} ({count} verified objects)")
+PY
+    return $?
   fi
 
+  objdump_bin="$(resolve_objdump || true)"
   ar_bin="$(resolve_ar)"
   if ! members="$("$ar_bin" -t "$archive" 2>/dev/null)"; then
     printf 'core_ffi_invalid_archive: %s\n' "$archive" >&2
@@ -319,18 +301,13 @@ verify_archive_architecture() {
       continue
     fi
     if description_matches_target "$triple" "$description_lower"; then
-      if is_apple_target "$triple"; then
-        if ! apple_object_matches_target "$triple" "$candidate" "$objdump_bin"; then
-          printf 'core_ffi_wrong_apple_platform: %s: %s\n' "$triple" "$description" >&2
-          rm -rf -- "$extract_dir"
-          return 1
-        fi
-        apple_objects=$((apple_objects + 1))
-        continue
+      if ! apple_object_matches_target "$triple" "$candidate" "$objdump_bin"; then
+        printf 'core_ffi_wrong_apple_platform: %s: %s\n' "$triple" "$description" >&2
+        rm -rf -- "$extract_dir"
+        return 1
       fi
-      printf 'ok: archive target %s (%s)\n' "$triple" "$description"
-      rm -rf -- "$extract_dir"
-      return 0
+      apple_objects=$((apple_objects + 1))
+      continue
     fi
     printf 'core_ffi_wrong_arch: %s: %s\n' "$triple" "$description" >&2
     rm -rf -- "$extract_dir"

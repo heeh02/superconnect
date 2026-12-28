@@ -6,6 +6,7 @@ import collections
 import os
 import re
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -71,7 +72,7 @@ def _is_object(payload: bytes) -> bool:
     return payload[:2] in {b"\x4c\x01", b"\x64\x86", b"\xc0\x01", b"\x64\xaa"}
 
 
-def archive_members(raw: bytes) -> list[tuple[str, bytes, bytes]]:
+def archive_members(raw: bytes, *, include_indices: bool = True) -> list[tuple[str, bytes, bytes]]:
     if not raw.startswith(AR_MAGIC):
         fail("archive-format-magic")
     offset = len(AR_MAGIC)
@@ -109,7 +110,10 @@ def archive_members(raw: bytes) -> list[tuple[str, bytes, bytes]]:
             except UnicodeError as error:
                 raise ReceiptError("archive-bsd-name") from error
             payload = stored[name_length:]
-        members.append((name, payload, stored))
+        # Recognize reserved GNU/COFF linker and long-name records by their raw
+        # headers. A /<decimal> reference is an ordinary member, even if repeated.
+        if include_indices or name_field not in {"/", "//", "/SYM64/"}:
+            members.append((name, payload, stored))
         offset = data_end
         if size % 2:
             if offset >= len(raw) or raw[offset : offset + 1] != b"\n":
@@ -118,6 +122,66 @@ def archive_members(raw: bytes) -> list[tuple[str, bytes, bytes]]:
     if offset != len(raw) or not members:
         fail("archive-trailing-bytes")
     return members
+
+
+def _elf_relocatable(payload: bytes, machine: int) -> bool:
+    if len(payload) < 64 or payload[:7] != b"\x7fELF\x02\x01\x01":
+        return False
+    # ELF64, little endian, ET_REL. Reject linked images and truncated section tables.
+    kind, actual, version = struct.unpack_from("<HHI", payload, 16)
+    section_offset = struct.unpack_from("<Q", payload, 40)[0]
+    header_size, _, _, entry_size, count = struct.unpack_from("<5H", payload, 52)
+    if (kind, actual, version, header_size, entry_size) != (1, machine, 1, 64, 64):
+        return False
+    if section_offset < header_size or section_offset + entry_size > len(payload):
+        return False
+    if not count:  # Extended e_shnum lives in section zero's sh_size.
+        count = struct.unpack_from("<Q", payload, section_offset + 32)[0]
+    return count > 0 and section_offset + count * entry_size <= len(payload)
+
+
+def _coff_object(payload: bytes, machine: int) -> bool:
+    if len(payload) < 20:
+        return False
+    if payload[:4] != b"\x00\x00\xff\xff":
+        actual, count, _, _, _, optional_size, flags = struct.unpack_from("<HHIIIHH", payload)
+        return (
+            actual == machine and optional_size == 0 and not flags & 2
+            and count > 0 and 20 + 40 * count <= len(payload)
+        )
+    version, actual = struct.unpack_from("<HH", payload, 4)
+    if actual != machine:
+        return False
+    if version == 0:  # COFF short import header followed by symbol and DLL names.
+        size = struct.unpack_from("<I", payload, 12)[0]
+        names = payload[20:].split(b"\0")
+        return size == len(payload) - 20 and len(names) >= 3 and all(names[:2]) and not names[-1]
+    if version != 2 or len(payload) < 56:
+        return False
+    # ANON_OBJECT_HEADER_BIGOBJ has a distinct class ID and a 32-bit section count.
+    if payload[12:28] != bytes.fromhex("c7a1bad1eebaa94baf20faf66aa4dcb8"):
+        return False
+    count = struct.unpack_from("<I", payload, 44)[0]
+    return count > 0 and 56 + 40 * count <= len(payload)
+
+
+def verify_object_machines(archive: Path, target: str) -> int:
+    """Inspect every member in storage order, including duplicate object names."""
+    machines = {
+        "aarch64-linux-android": (_elf_relocatable, 183),
+        "aarch64-unknown-linux-ohos": (_elf_relocatable, 183),
+        "x86_64-unknown-linux-gnu": (_elf_relocatable, 62),
+        "x86_64-pc-windows-msvc": (_coff_object, 0x8664),
+        "aarch64-pc-windows-msvc": (_coff_object, 0xAA64),
+    }
+    if target not in machines:
+        fail("unsupported-object-target")
+    check, expected = machines[target]
+    members = archive_members(archive.read_bytes(), include_indices=False)
+    for index, (_, payload, _) in enumerate(members, start=1):
+        if not check(payload, expected):
+            fail(f"member-{index}-invalid-or-wrong-machine")
+    return len(members)
 
 
 def verify_archive_marker(archive: Path, expected: bytes) -> None:

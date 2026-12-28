@@ -4,37 +4,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/sc-core-arch-fixture.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-archive="$TMP/libsuperconnect_core.a"
-touch "$archive"
-
-cat > "$TMP/objdump-aarch64" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' \
-  'member.o: file format elf64-little' \
-  'architecture: aarch64'
-EOF
-cat > "$TMP/objdump-x86" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' \
-  'member.o: file format elf64-little' \
-  'architecture: i386:x86-64'
-EOF
-chmod +x "$TMP/objdump-aarch64" "$TMP/objdump-x86"
-
-SC_CORE_OBJDUMP_BIN="$TMP/objdump-aarch64" \
-  bash "$ROOT/tools/build-core-ffi.sh" --verify-archive "$archive" \
-    --target aarch64-linux-android --profile ffi-release \
-  | grep -Fq 'ok: archive target aarch64-linux-android'
-
-if SC_CORE_OBJDUMP_BIN="$TMP/objdump-x86" \
-  bash "$ROOT/tools/build-core-ffi.sh" --verify-archive "$archive" \
-    --target aarch64-linux-android --profile ffi-release \
-    >"$TMP/wrong.log" 2>&1; then
-  printf 'core_architecture_fixture_accepted_wrong_machine\n' >&2
-  exit 1
-fi
-grep -Fq 'core_ffi_wrong_arch: aarch64-linux-android' "$TMP/wrong.log"
-
 clang_bin="$(command -v clang 2>/dev/null || true)"
 source "$ROOT/tools/lib/rust-toolchain.sh"
 sc_load_rust_toolchain "$ROOT"
@@ -57,6 +26,75 @@ file_bin="$(command -v file 2>/dev/null || true)"
     "$clang_bin" "$objdump_bin" "$ar_bin" "$bash_bin" "$file_bin" >&2
   exit 1
 }
+
+# Build real cross-target objects. Retain both entries when two names collide.
+machine_ar="$(command -v llvm-ar 2>/dev/null || printf '%s' "$ar_bin")"
+printf 'int sc_arch_fixture(void) { return 1; }\n' > "$TMP/fixture.c"
+for target in aarch64-linux-android x86_64-unknown-linux-gnu \
+    x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
+  mkdir "$TMP/$target"
+  "$clang_bin" -target "$target" -c "$TMP/fixture.c" -o "$TMP/$target/member.o"
+  "$machine_ar" rcs "$TMP/$target.a" "$TMP/$target/member.o"
+done
+
+verify_machine() {
+  local expected="$1" target="$2" input="$3" status=0
+  bash "$ROOT/tools/build-core-ffi.sh" --verify-archive "$input" \
+    --target "$target" --profile ffi-release >"$TMP/machine.log" 2>&1 || status=$?
+  if [[ "$expected" == pass && "$status" == 0 ]]; then
+    grep -Fq "ok: archive target $target" "$TMP/machine.log" && return 0
+  elif [[ "$expected" == fail && "$status" == 1 ]]; then
+    grep -Fq "core_ffi_wrong_arch: $target" "$TMP/machine.log" && return 0
+  fi
+  cat "$TMP/machine.log" >&2
+  printf 'core_archive_machine_fixture_failed: %s %s %s exit=%s\n' \
+    "$expected" "$target" "$input" "$status" >&2
+  exit 1
+}
+
+arm=aarch64-linux-android
+x64=x86_64-unknown-linux-gnu
+win=x86_64-pc-windows-msvc
+win_arm=aarch64-pc-windows-msvc
+for target in "$arm" "$x64" "$win" "$win_arm"; do
+  verify_machine pass "$target" "$TMP/$target.a"
+done
+verify_machine pass aarch64-unknown-linux-ohos "$TMP/$arm.a"
+verify_machine fail "$arm" "$TMP/$x64.a"
+verify_machine fail "$win" "$TMP/$win_arm.a"
+verify_machine fail "$win_arm" "$TMP/$win.a"
+verify_machine fail "$x64" "$TMP/$win.a"
+cp "$TMP/$x64.a" "$TMP/$arm/wrong.a"
+verify_machine fail "$arm" "$TMP/$arm/wrong.a"
+cp "$TMP/$x64/member.o" "$TMP/aarch64.o"
+"$machine_ar" rcs "$TMP/wrong-label.a" "$TMP/aarch64.o"
+verify_machine fail "$arm" "$TMP/wrong-label.a"
+"$machine_ar" rcs "$TMP/mixed.a" "$TMP/$arm/member.o" "$TMP/aarch64.o"
+verify_machine fail "$arm" "$TMP/mixed.a"
+SC_CORE_OBJDUMP_BIN=/bin/false verify_machine fail "$arm" "$TMP/mixed.a"
+"$machine_ar" qc "$TMP/repeated.a" "$TMP/$arm/member.o" "$TMP/$x64/member.o"
+[[ "$("$machine_ar" t "$TMP/repeated.a" | grep -cx member.o)" == 2 ]]
+verify_machine fail "$arm" "$TMP/repeated.a"
+"$machine_ar" qc "$TMP/repeated.lib" "$TMP/$win/member.o" "$TMP/$win_arm/member.o"
+verify_machine fail "$win" "$TMP/repeated.lib"
+python3 - "$TMP" "$arm" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+original = (root / sys.argv[2] / "member.o").read_bytes()
+for name, offset, field in [("unknown", 18, 0), ("linked", 16, 3), ("class32", 4, 1)]:
+    data = bytearray(original)
+    data[offset] = field
+    (root / (name + ".o")).write_bytes(data)
+(root / "truncated.o").write_bytes(original[:64])
+PY
+for kind in unknown linked class32 truncated; do
+  # Broken headers must reach the verifier. Index generation would parse and reject them first.
+  "$machine_ar" qcS "$TMP/$kind.a" "$TMP/$arm/member.o" "$TMP/$kind.o"
+  verify_machine fail "$arm" "$TMP/$kind.a"
+done
+printf 'core_archive_machine_fixture_real_elf_coff_ok\n'
 
 apple_tool_bin="$TMP/apple-tool-bin"
 mkdir -p "$apple_tool_bin"
