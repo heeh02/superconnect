@@ -148,7 +148,31 @@ internal class ControlPanel(
         }
 
         section(col, "协同状态")
-        col.addView(ReceiverSessionInspectorView(context, s.inspectorSource), rowLp())
+        val diagnostics = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        col.addView(Button(context).apply {
+            text = "查看连接诊断"
+            contentDescription = "展开连接诊断"
+            isAllCaps = false
+            textSize = SuperconnectTheme.bodySize
+            setTextColor(accent)
+            setOnClickListener {
+                val expand = diagnostics.childCount == 0
+                if (expand) {
+                    diagnostics.addView(ReceiverSessionInspectorView(context, s.inspectorSource), rowLp())
+                    diagnostics.visibility = View.VISIBLE
+                } else {
+                    // Detaching the inspector also cancels its periodic refresh.
+                    diagnostics.removeAllViews()
+                    diagnostics.visibility = View.GONE
+                }
+                text = if (expand) "收起连接诊断" else "查看连接诊断"
+                contentDescription = if (expand) "收起连接诊断" else "展开连接诊断"
+            }
+        }, rowLp())
+        col.addView(diagnostics, rowLp())
 
         section(col, "连接状态")
         infoRow(col, "状态", receiverPresentationCopy(s.presentation).headline)
