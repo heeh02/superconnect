@@ -1,9 +1,12 @@
 # Shared GUI owner
 
-Apply the repository contract. Shared inputs belong to the integration-test owner or one explicitly
-delegated GUI owner; native views belong to the persistent platform task that ships them. A resumed
-owner inherits existing shared WIP and does not start a competing generator lane.
-Edit tokens/interaction authority, regenerate outputs and reconcile all five adoption decisions.
+Apply the [contribution rules](../CONTRIBUTING.md) and
+[Issue/PR workflow](../docs/CONTRIBUTOR_WORKFLOW.md). Assign one shared-input owner in the current
+Issue/PR; native views stay with their platform owners. Preserve existing shared WIP and use an
+explicit handoff before changing its owner. Old assignments do not resume paused work or authorize
+a competing generator run.
+Edit tokens/interaction authority, regenerate outputs and reconcile all five maintained-platform
+adoption decisions and any affected experimental Linux/WSL consumer.
 Keep implementation status separate from missing device evidence; generated constants alone do
 not prove product consumption.
 

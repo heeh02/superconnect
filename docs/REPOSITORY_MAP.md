@@ -2,9 +2,10 @@
 
 Current platform capabilities belong in [ARCHITECTURE.md](ARCHITECTURE.md) and the architecture
 registry. This map owns file placement, not another copy of the capability matrix.
-Persistent task ownership, integration flow and evidence levels live in
-[PROJECT_MANAGEMENT_PLAN.md](PROJECT_MANAGEMENT_PLAN.md); current execution/resume scope lives only
-in [PROPOSAL.md](PROPOSAL.md). Directory ownership does not itself start or resume a task.
+Task ownership, scope, blockers and handoffs are recorded in Issues and PRs through the
+[contributor workflow](CONTRIBUTOR_WORKFLOW.md). [PROPOSAL.md](PROPOSAL.md) records design
+decisions and their qualifications; it is not a task allocator. Directory ownership or an old
+handoff does not itself start or resume a task.
 
 ## Owners and dependencies
 
@@ -30,11 +31,12 @@ in [PROPOSAL.md](PROPOSAL.md). Directory ownership does not itself start or resu
 GUI sends intent to composition; composition connects native effects to Rust's public API.
 Pairing, session consent and OS permissions limit available effects. The site reflects verified releases.
 
-Platform activation follows the current productization scope in PROPOSAL; the Windows–WSL
-development composition remains a separate laboratory path from consumer platform acceptance.
-Each changed module has one explicit owner; the successor may delegate bounded implementation
-and independent review. Cross-platform candidate assembly and test execution belong to the
-integration-test owner. Keep native, Core and website changes with the appropriate module
+Current maintainer scope and the linked Issue/PR determine whether a platform task is active;
+the design restrictions in PROPOSAL still apply. The Windows–WSL development composition remains
+a separate laboratory path from consumer platform acceptance.
+Each changed module has one explicit owner. Record bounded implementation and independent review
+assignments in the Issue/PR. The integration owner coordinates cross-platform candidate assembly
+and authorized test execution. Keep native, Core and website changes with the appropriate module
 ownership. Shared paths still have one explicit writer per change.
 
 ## Tests and generated files
@@ -90,13 +92,21 @@ compatibility period. Avoid creating a new mandatory scanner for each individual
 | Signed artifacts/raw device evidence | Private evidence storage |
 | Credentials, signing keys, profiles | External secret store |
 
-Use a bounded pool of lane worktrees, each with owner, base, task and active process noted in its
-handoff. A new persistent task first inherits a suitable existing lane and WIP; it does not create a
-replacement worktree merely because the session is new. Independent lanes may have different SHAs,
-which must remain distinct until integration. Do not share writable compiler output directories
-across jobs. Reuse a lane sequentially after integration. Remove it only after the owner finishes,
-status is clean, unique commits are preserved and no process uses it. Never delete dirty work or
-active dependency caches.
+GitHub source/history, Issues/PRs and approved release assets form the resumption record after a
+project workspace is retired. Do not depend on an old workstation path or private file library.
+Publish only reviewed, shareable evidence; keep credentials and private raw logs out of public
+assets. Mark unavailable historical evidence explicitly and rerun the necessary gates when needed
+for a subsequently authorized acceptance claim.
+
+Use a bounded pool of lane worktrees, each with owner, base, task and active process recorded in
+the Issue/PR handoff. Inspect existing WIP and explicitly transfer ownership before reusing a lane;
+a new session does not imply a new worktree or permission to take over another task.
+Independent lanes may have different SHAs, which must remain distinct until integration.
+Use one Git writer per checkout and do not share writable compiler output directories across jobs.
+Reuse a lane sequentially after integration. Remove it only after the owner finishes, status is
+clean, unique commits are preserved and no process uses it. Never delete dirty work or active
+dependency caches. Follow [CONTRIBUTING's storage policy](../CONTRIBUTING.md#workstation-storage)
+for drive placement, free-space reserves and cleanup.
 
 For a cross-peer run, the integration-test owner freezes one immutable artifact/config set and
 records expected package/bundle/version/binary/Core identities separately from identities observed
