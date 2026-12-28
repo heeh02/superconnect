@@ -3,6 +3,7 @@ package com.superconnect.receiver
 import android.content.Intent
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CopyOnWriteArrayList
 
 private class HandoffPlatform : StandardSourceConnectionPlatform {
     var closed = 0
@@ -79,6 +80,32 @@ private val permissionTarget = StandardSourceTarget("test", "test", "127.0.0.1",
 private fun combinedLeaseCoversProjectionResourceDrain() {
     val owner = testOwner(HandoffPlatform())
     check(StandardSourceRecoveryDrain.claim(owner))
+    val handoff = StandardProjectionHandoff
+    val posted = CopyOnWriteArrayList<StandardProjectionStatus>()
+    val first = StandardProjectionStatusObserver { posted += it }
+    check(handoff.registerObserver(first) == null)
+    val id = handoff.publish(StandardProjectionRequest(0, inertIntent(), owner))
+    val starting = posted.single()
+    var stops = 0
+    check(handoff.consume(id, StandardProjectionStopOwner { stops++ }) != null)
+    val streaming = StandardProjectionStatus(StandardProjectionPhase.Streaming)
+    handoff.update(id, streaming)
+    check(handoff.accepts(first, streaming) && !handoff.accepts(first, starting))
+    check(!handoff.accepts(first, streaming.copy()))
+    handoff.stopCurrent("explicit stop")
+    handoff.stopCurrent("repeated stop")
+    val stopping = posted.last()
+    check(stopping.phase == StandardProjectionPhase.Stopping && !stopping.isTerminal)
+    check(stops == 1 && handoff.hasCurrent() && !handoff.accepts(first, streaming))
+    check(handoff.accepts(first, stopping))
+    handoff.unregisterObserver(first)
+    val recreated = StandardProjectionStatusObserver { posted += it }
+    check(handoff.registerObserver(recreated) === stopping)
+    check(!handoff.accepts(first, stopping) && handoff.accepts(recreated, stopping))
+    for (late in listOf(starting, streaming, StandardProjectionStatus(StandardProjectionPhase.Recovering))) {
+        handoff.update(id, late)
+        check(handoff.currentStatus() === stopping && posted.last() === stopping)
+    }
     val recoveryDrained = CountDownLatch(1)
     StandardSourceRecoveryDrain.submitHoldingLease(owner) { recoveryDrained.countDown() }
     check(recoveryDrained.await(2, TimeUnit.SECONDS))
@@ -92,6 +119,9 @@ private fun combinedLeaseCoversProjectionResourceDrain() {
         check(stack.own { if (releaseFails) error("blocked physical resource") })
     }
     check(!resources.closeAndReport())
+    check(handoff.hasCurrent() && handoff.currentStatus() === stopping && posted.none { it.isTerminal }) {
+        "network drain was wrongly treated as projection release"
+    }
     val blocked = testOwner(HandoffPlatform())
     check(!StandardSourceRecoveryDrain.claim(blocked)) {
         "combined lease opened while encoder/projection resource remained live"
@@ -99,9 +129,33 @@ private fun combinedLeaseCoversProjectionResourceDrain() {
     StandardSourceRecoveryDrain.discard(blocked)
     releaseFails = false
     check(resources.closeAndReport())
+    val stopped = StandardProjectionStatus(StandardProjectionPhase.Stopped)
+    handoff.update(id, stopped)
+    check(posted.single { it.isTerminal } === stopped && handoff.accepts(recreated, stopped))
+    check(!handoff.hasCurrent() && handoff.currentStatus() == null)
     StandardSourceRecoveryDrain.releaseLease(owner)
     awaitReleased(contender)
     awaitReleased(blocked)
+    val next = testOwner(HandoffPlatform())
+    val nextId = handoff.publish(StandardProjectionRequest(0, inertIntent(), next))
+    val nextStarting = posted.last()
+    check(nextStarting == starting && nextStarting !== starting)
+    check(!handoff.accepts(recreated, stopped) && !handoff.accepts(recreated, starting))
+    handoff.update(id, stopped)
+    check(handoff.accepts(recreated, nextStarting))
+    check(handoff.consume(nextId, StandardProjectionStopOwner { error("already stopping") }) != null)
+    // Notification or system revocation can initiate Stop without a UI click.
+    handoff.update(nextId, StandardProjectionStatus(StandardProjectionPhase.Stopping))
+    handoff.stopCurrent("duplicate UI stop")
+    handoff.update(nextId, streaming)
+    check(handoff.currentStatus()?.phase == StandardProjectionPhase.Stopping)
+    val failed = StandardProjectionStatus(StandardProjectionPhase.Failed, "encoder failed")
+    handoff.update(nextId, failed)
+    check(posted.last() === failed && handoff.accepts(recreated, failed))
+    handoff.unregisterObserver(recreated)
+    check(!handoff.accepts(recreated, failed))
+    StandardSourceRecoveryDrain.submit(next)
+    awaitReleased(next)
 }
 
 private fun permissionDenialReturnsReadyOwnerForRetry() {
@@ -118,6 +172,68 @@ private fun permissionDenialReturnsReadyOwnerForRetry() {
     check(StandardProjectionPermissionHandoff.consumeResult(retry.id).second === owner)
     StandardSourceRecoveryDrain.submit(owner)
     awaitReleased(owner)
+}
+
+private fun blockedDisconnectWaitsForDrain(before: String) {
+    val blockingPlatform = object : StandardSourceConnectionPlatform {
+        private val path = StandardSourcePathObservation(1, "wifi", null, null)
+        override fun start(observer: (StandardSourcePathObservation) -> Unit) = observer(path)
+        override fun observation() = path
+        override fun discoveryFingerprint() = "blocking"
+        override fun makeTransport(defaultRoute: Boolean) = StandardSourceRouteTransport(
+            StandardSourceDialRouteKind.Preferred, 1, "wifi", HandoffTransport(),
+        )
+        override fun close() = Unit
+    }
+    val blockingSession = BlockingCloseSession()
+    val blockingOwner = StandardSourceConnectionRecoveryOwner(
+        StandardSourceEndpoint("10.0.0.2", 9), blockingPlatform, { blockingSession },
+    ).also(StandardSourceConnectionRecoveryOwner::start)
+    val events = CopyOnWriteArrayList<StandardProjectionStatus>()
+    val terminal = CountDownLatch(1)
+    val observer = StandardProjectionStatusObserver { event ->
+        events += event
+        if (event.isTerminal) terminal.countDown()
+    }
+    val handoff = StandardProjectionHandoff
+    check(handoff.registerObserver(observer) == null)
+    check(StandardSourceRecoveryDrain.claim(blockingOwner))
+    val pending = if (before == "pending") handoff.publish(
+        StandardProjectionRequest(0, inertIntent(), blockingOwner)) else null
+    val permission = if (before == "permission") StandardProjectionPermissionHandoff.publish(
+        blockingOwner, permissionTarget) else null
+    check(blockingSession.started.await(2, TimeUnit.SECONDS))
+    val returnStarted = System.nanoTime()
+    when {
+        pending != null -> handoff.cancel(pending, "nonblocking UI teardown")
+        permission != null -> {
+            val cancelled = checkNotNull(StandardProjectionPermissionHandoff.cancel(permission.id))
+            handoff.stopBeforeService(cancelled)
+            val ignored = StandardProjectionPermissionHandoff.consumeResult(permission.id)
+            check(ignored.first && ignored.second == null)
+        }
+        else -> handoff.stopBeforeService(blockingOwner)
+    }
+    check(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - returnStarted) < 100) {
+        "handoff cancel blocked the UI owner"
+    }
+    check(StandardSourceRecoveryDrain.retainedForTesting(blockingOwner))
+    val closeBlocked = blockingSession.closeEntered.await(2, TimeUnit.SECONDS)
+    check(closeBlocked && handoff.currentStatus()?.phase == StandardProjectionPhase.Stopping)
+    check(events.none { it.isTerminal })
+    check(handoff.registerObserver(observer) === events.last())
+    val blockedReconnect = testOwner(HandoffPlatform())
+    val contenderClaimed = StandardSourceRecoveryDrain.claim(blockedReconnect)
+    if (closeBlocked) check(!contenderClaimed) {
+        "new RecoveryOwner overlapped a blocked pre-FGS drain" }
+    StandardSourceRecoveryDrain.discard(blockedReconnect)
+    blockingSession.releaseClose.countDown()
+    awaitReleased(blockingOwner)
+    awaitReleased(blockedReconnect)
+    check(terminal.await(2, TimeUnit.SECONDS))
+    check(events.single { it.isTerminal }.phase == StandardProjectionPhase.Stopped)
+    check(handoff.accepts(observer, events.last()) && handoff.currentStatus() == null)
+    handoff.unregisterObserver(observer)
 }
 
 fun main() {
@@ -192,39 +308,7 @@ fun main() {
     StandardSourceRecoveryDrain.submit(freshOwner)
     awaitReleased(freshOwner)
 
-    val blockingPlatform = object : StandardSourceConnectionPlatform {
-        private val path = StandardSourcePathObservation(1, "wifi", null, null)
-        override fun start(observer: (StandardSourcePathObservation) -> Unit) = observer(path)
-        override fun observation() = path
-        override fun discoveryFingerprint() = "blocking"
-        override fun makeTransport(defaultRoute: Boolean) = StandardSourceRouteTransport(
-            StandardSourceDialRouteKind.Preferred, 1, "wifi", HandoffTransport(),
-        )
-        override fun close() = Unit
-    }
-    val blockingSession = BlockingCloseSession()
-    val blockingOwner = StandardSourceConnectionRecoveryOwner(
-        StandardSourceEndpoint("10.0.0.2", 9), blockingPlatform, { blockingSession },
-    ).also(StandardSourceConnectionRecoveryOwner::start)
-    val blockingId = StandardProjectionHandoff.publish(
-        StandardProjectionRequest(0, inertIntent(), blockingOwner))
-    check(blockingSession.started.await(2, TimeUnit.SECONDS))
-    val returnStarted = System.nanoTime()
-    StandardProjectionHandoff.cancel(blockingId, "nonblocking UI teardown")
-    check(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - returnStarted) < 100) {
-        "handoff cancel blocked the UI owner"
-    }
-    check(StandardSourceRecoveryDrain.retainedForTesting(blockingOwner))
-    val closeBlocked = blockingSession.closeEntered.await(2, TimeUnit.SECONDS)
-    check(closeBlocked || !StandardSourceRecoveryDrain.retainedForTesting(blockingOwner))
-    val blockedReconnect = testOwner(HandoffPlatform())
-    val contenderClaimed = StandardSourceRecoveryDrain.claim(blockedReconnect)
-    if (closeBlocked) check(!contenderClaimed) {
-        "new RecoveryOwner overlapped a blocked pre-FGS drain" }
-    StandardSourceRecoveryDrain.discard(blockedReconnect)
-    blockingSession.releaseClose.countDown()
-    awaitReleased(blockingOwner)
-    awaitReleased(blockedReconnect)
+    for (before in listOf("pending", "permission", "activity")) blockedDisconnectWaitsForDrain(before)
     combinedLeaseCoversProjectionResourceDrain()
     permissionDenialReturnsReadyOwnerForRetry()
 
@@ -296,6 +380,7 @@ fun main() {
             awaitReleased(current)
         }
     }
+    println("ok: stopping waits for Activity, consent, handoff or FGS drain and fences delayed observers")
     println("ok: MediaProjection consent survives Activity recreation without owner splice")
     println("ok: invalid source targets fail before replacing a live connection")
     println("ok: handoff observer failure cannot strand a pending RecoveryOwner")

@@ -104,7 +104,7 @@ internal class StandardWorkspaceChrome(private val context: Context,
     }
 
     private fun connectSource(host: String, port: Int) {
-        if (!attached) return
+        if (!attached || state.isStopping) return
         val endpoint = standardSourceEndpointFromInput(host, port) ?: run {
             state = state.copy(
                 connection = StandardSourceConnectionState.Failed,
@@ -115,6 +115,7 @@ internal class StandardWorkspaceChrome(private val context: Context,
         }
         val normalizedHost = endpoint.host
         disconnectSource(resetControlConsent = false)
+        if (state.isStopping) return
         if (StandardSourceRecoveryDrain.hasOwner()) {
             state = state.copy(
                 connection = StandardSourceConnectionState.Recovering,
@@ -201,13 +202,14 @@ internal class StandardWorkspaceChrome(private val context: Context,
         stopProjection("explicit disconnect")
         val owned = sourceOwner
         sourceOwner = null
-        owned?.let(StandardSourceRecoveryDrain::submit)
+        owned?.let(StandardProjectionHandoff::stopBeforeService)
         if (resetControlConsent) {
             resetSourceControl()
         }
-        // A previous connect may already have handed its failed owner to the drain. The user
-        // must still be able to leave that waiting UI; the next connect checks the drain gate.
-        state = state.disconnected()
+        // A rebuilt Activity may not have the handoff ID. Read the process owner after Stop.
+        state = if (StandardProjectionHandoff.currentStatus()?.phase == StandardProjectionPhase.Stopping) {
+            state.stopping()
+        } else state.disconnected()
         render()
     }
 
@@ -296,7 +298,10 @@ internal class StandardWorkspaceChrome(private val context: Context,
     }
 
     override fun onProjectionStatus(status: StandardProjectionStatus) {
-        if (attached) ui.post { projectionStatus(status) }
+        ui.post {
+            if (attached && sourceOwner == null && StandardProjectionPermissionHandoff.current() == null &&
+                StandardProjectionHandoff.accepts(this, status)) projectionStatus(status)
+        }
     }
 
     private fun projectionStatus(status: StandardProjectionStatus) {
@@ -308,9 +313,8 @@ internal class StandardWorkspaceChrome(private val context: Context,
                 connection = StandardSourceConnectionState.Recovering, connectionFailure = null)
             StandardProjectionPhase.Streaming -> state.copy(
                 connection = StandardSourceConnectionState.Streaming, connectionFailure = null)
-            StandardProjectionPhase.Stopped -> state.copy(
-                screenSource = StandardScreenSourceState.PermissionNotRequested,
-                connection = StandardSourceConnectionState.Closed, connectionFailure = null)
+            StandardProjectionPhase.Stopping -> state.stopping()
+            StandardProjectionPhase.Stopped -> state.disconnected()
             StandardProjectionPhase.Failed -> state.copy(
                 screenSource = StandardScreenSourceState.PermissionNotRequested,
                 connection = StandardSourceConnectionState.Failed,
@@ -350,7 +354,8 @@ internal class StandardWorkspaceChrome(private val context: Context,
 
     private fun select(workspace: StandardWorkspace) {
         if (!attached) return
-        if (standardWorkspaceNeedsStopConfirmation(state.workspace, workspace, sourceSessionActive())) {
+        if (!state.isStopping && standardWorkspaceNeedsStopConfirmation(
+                state.workspace, workspace, sourceSessionActive())) {
             AlertDialog.Builder(context)
                 .setTitle("停止当前投屏？")
                 .setMessage("切换到接收画面会停止当前投屏并断开连接。")
@@ -415,9 +420,8 @@ internal class StandardWorkspaceChrome(private val context: Context,
     private fun stopProjection(reason: String) {
         if (permissionRequestId != 0L) {
             StandardProjectionPermissionHandoff.cancel(permissionRequestId)?.let(
-                StandardSourceRecoveryDrain::submit)
+                StandardProjectionHandoff::stopBeforeService)
         }
-        if (projectionHandoff != 0L) StandardProjectionHandoff.cancel(projectionHandoff, reason)
         projectionHandoff = 0
         StandardMediaProjectionService.stop(context, reason)
     }

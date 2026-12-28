@@ -128,6 +128,7 @@ internal class StandardSourceDashboardView(
         val previous = currentState
         currentState = state
         headline.text = when {
+            state.isStopping -> "正在停止"
             state.connection == StandardSourceConnectionState.Streaming -> "正在共享画面"
             state.connection == StandardSourceConnectionState.Recovering -> "正在恢复连接"
             state.canRequestProjection -> "准备开始投屏"
@@ -150,9 +151,11 @@ internal class StandardSourceDashboardView(
             StandardSourceConnectionState.Closed -> "连接设备"
             StandardSourceConnectionState.Failed -> "重新连接"
             StandardSourceConnectionState.Streaming -> "停止共享并断开"
+            StandardSourceConnectionState.Stopping -> "正在停止"
             else -> receiverExperienceCopy(ReceiverExperienceCopyKeys.disconnect)
         }
         connectButton.sourceConnectionButton(state.connection)
+        connectButton.isEnabled = !state.isStopping
         connectButton.contentDescription = connectButton.text.toString()
         val controlSessionActive = state.intent.inputPolicy == IntentV2InputPolicy.RemoteControl &&
             state.connection in setOf(
@@ -160,6 +163,7 @@ internal class StandardSourceDashboardView(
                 StandardSourceConnectionState.Streaming,
             )
         notice.text = when {
+            state.isStopping -> "正在停止，请稍候"
             controlSessionActive ->
                 "远程控制已开启  ·  本次会话"
             state.connection == StandardSourceConnectionState.Streaming ->
@@ -172,7 +176,7 @@ internal class StandardSourceDashboardView(
         targetStatus.text = state.connection.toSourceTargetStatus(state.discoveryStatus(discovered.size))
         targetDetail.text = state.targetDetail(manualExpanded)
         actionStatus.text = state.actionStatus
-        actionDetail.text = when (state.interactionPolicy) {
+        actionDetail.text = if (state.isStopping) "" else when (state.interactionPolicy) {
             StandardInteractionPolicy.AwaitingTarget ->
                 "先连接接收设备，再开始投屏。"
             StandardInteractionPolicy.ViewOnly -> if (controlSessionActive) {

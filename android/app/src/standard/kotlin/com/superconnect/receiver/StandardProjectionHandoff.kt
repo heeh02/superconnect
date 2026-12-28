@@ -4,7 +4,7 @@ import android.content.Intent
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicLong
 
-internal enum class StandardProjectionPhase { Starting, Recovering, Streaming, Stopped, Failed }
+internal enum class StandardProjectionPhase { Starting, Recovering, Streaming, Stopping, Stopped, Failed }
 
 internal data class StandardProjectionStatus(val phase: StandardProjectionPhase, val detail: String? = null) {
     val isTerminal: Boolean get() = phase == StandardProjectionPhase.Stopped ||
@@ -82,80 +82,97 @@ internal object StandardProjectionHandoff {
             StandardProjectionOwnedRequest(id, value.request)
         }
 
-    fun cancel(id: Long, detail: String) {
-        val request: StandardProjectionRequest?
-        val callback: StandardProjectionStatusObserver?
-        synchronized(lock) {
-            val value = pending
-            if (value?.id != id) return
-            pending = null
-            request = value.request
-            status = null
-            callback = observer.get()
-        }
-        request?.recoveryOwner?.let(StandardSourceRecoveryDrain::submit)
-        notify(callback, StandardProjectionStatus(StandardProjectionPhase.Stopped, detail))
-    }
+    fun cancel(id: Long, detail: String) =
+        stop(detail, pendingId = id)
 
-    fun failPending(id: Long, detail: String) {
-        val request: StandardProjectionRequest?
-        val callback: StandardProjectionStatusObserver?
-        synchronized(lock) {
-            val value = pending
-            if (value?.id != id) return
-            pending = null
-            request = value.request
-            status = null
-            callback = observer.get()
-        }
-        request?.recoveryOwner?.let(StandardSourceRecoveryDrain::submit)
-        notify(callback, StandardProjectionStatus(StandardProjectionPhase.Failed, detail))
-    }
+    fun failPending(id: Long, detail: String) =
+        stop(detail, pendingId = id, failure = true)
 
     fun update(id: Long, value: StandardProjectionStatus) {
         val callback: StandardProjectionStatusObserver?
         synchronized(lock) {
-            if (activeId != id || status?.isTerminal == true) return
+            if (id == 0L || activeId != id) return
+            if (status?.phase == StandardProjectionPhase.Stopping && !value.isTerminal) return
+            status = value
             callback = observer.get()
             if (value.isTerminal) {
-                status = null
                 activeId = 0
                 activeOwner = null
                 activeService = null
-            } else status = value
+            }
         }
         notify(callback, value)
     }
 
     fun registerObserver(value: StandardProjectionStatusObserver): StandardProjectionStatus? =
-        synchronized(lock) { observer = WeakReference(value); status }
+        synchronized(lock) { observer = WeakReference(value); status?.takeUnless { it.isTerminal } }
 
     fun unregisterObserver(value: StandardProjectionStatusObserver) = synchronized(lock) {
         if (observer.get() === value) observer = WeakReference(null)
     }
 
-    fun currentStatus(): StandardProjectionStatus? = synchronized(lock) { status }
+    fun currentStatus(): StandardProjectionStatus? = synchronized(lock) { status?.takeUnless { it.isTerminal } }
+
+    /** Called when the posted UI callback runs. An equal phase from another owner is stale. */
+    fun accepts(observer: StandardProjectionStatusObserver, event: StandardProjectionStatus): Boolean =
+        synchronized(lock) { this.observer.get() === observer && status === event }
+
     fun hasCurrent(): Boolean = synchronized(lock) { pending != null || activeId != 0L }
     private fun holds(owner: StandardSourceConnectionRecoveryOwner): Boolean = synchronized(lock) {
         pending?.request?.recoveryOwner === owner || activeOwner === owner
     }
-    fun stopCurrent(reason: String) {
+
+    fun stopCurrent(reason: String) = stop(reason)
+
+    private fun stop(reason: String, pendingId: Long? = null, failure: Boolean = false) {
         val request: StandardProjectionRequest?
         val service: StandardProjectionStopOwner?
         val callback: StandardProjectionStatusObserver?
+        val stopping = StandardProjectionStatus(StandardProjectionPhase.Stopping)
         synchronized(lock) {
+            if (pendingId != null && pending?.id != pendingId) return
             request = pending?.request
-            if (request != null) {
-                pending = null
-                status = null
-            }
             service = activeService
+            if (request == null && service == null) return
+            if (status?.phase == StandardProjectionPhase.Stopping) return
+            pending = null
+            status = stopping
             callback = observer.get()
         }
+        notify(callback, stopping)
         if (request != null) {
-            StandardSourceRecoveryDrain.submit(request.recoveryOwner)
-            notify(callback, StandardProjectionStatus(StandardProjectionPhase.Stopped, reason))
+            val terminal = if (failure) StandardProjectionPhase.Failed else StandardProjectionPhase.Stopped
+            drainBeforeService(request.recoveryOwner, stopping, StandardProjectionStatus(terminal, reason))
         } else service?.requestStop(reason)
+    }
+
+    /** A disconnected Activity or cancelled consent prompt has no FGS resources to drain. */
+    fun stopBeforeService(owner: StandardSourceConnectionRecoveryOwner) {
+        val stopping = StandardProjectionStatus(StandardProjectionPhase.Stopping)
+        val callback = synchronized(lock) {
+            if (pending != null || activeId != 0L || !StandardSourceRecoveryDrain.isCurrent(owner)) return
+            status = stopping
+            observer.get()
+        }
+        notify(callback, stopping)
+        drainBeforeService(owner, stopping, StandardProjectionStatus(StandardProjectionPhase.Stopped))
+    }
+
+    private fun drainBeforeService(
+        owner: StandardSourceConnectionRecoveryOwner,
+        stopping: StandardProjectionStatus,
+        result: StandardProjectionStatus,
+    ) {
+        StandardSourceRecoveryDrain.submit(owner) { drained ->
+            if (!drained) return@submit
+            val callback = synchronized(lock) {
+                // The slot may have been reused between releasing the lease and this callback.
+                if (status !== stopping) return@submit
+                status = result
+                observer.get()
+            }
+            notify(callback, result)
+        }
     }
 
     private fun notify(observer: StandardProjectionStatusObserver?, value: StandardProjectionStatus) {

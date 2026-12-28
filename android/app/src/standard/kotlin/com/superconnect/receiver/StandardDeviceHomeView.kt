@@ -99,13 +99,16 @@ internal class StandardDeviceHomeView(
             StandardSourceConnectionState.Recovering,
             StandardSourceConnectionState.Ready,
             StandardSourceConnectionState.Streaming,
+            StandardSourceConnectionState.Stopping,
         )
         val input = when (state.intent.inputPolicy) {
             IntentV2InputPolicy.ViewOnly -> "仅查看"
             IntentV2InputPolicy.RemoteControl -> "控制已授权"
             IntentV2InputPolicy.RequestControl -> "等待控制"
         }
-        session.text = if (!active) {
+        session.text = if (state.isStopping) {
+            "正在停止投屏并断开连接，请稍候。"
+        } else if (!active) {
             "当前没有活动会话\n选择一个动作开始。"
         } else {
             "当前会话\n${state.connection.displayName()} · $input\n${state.selectedTarget?.displayName ?: "正在准备目标设备"}"
@@ -113,7 +116,7 @@ internal class StandardDeviceHomeView(
         session.contentDescription = session.text
         sourceButton.text = if (active) "返回投屏" else
             receiverExperienceCopy(ReceiverExperienceCopyKeys.sendThisDevice)
-        stopButton.visibility = if (active) View.VISIBLE else View.GONE
+        stopButton.visibility = if (active && !state.isStopping) View.VISIBLE else View.GONE
     }
 
     private fun versionName(): String = runCatching {
@@ -169,6 +172,7 @@ private fun StandardSourceConnectionState.displayName(): String = when (this) {
     StandardSourceConnectionState.Recovering -> "正在恢复"
     StandardSourceConnectionState.Ready -> "已连接，等待投屏"
     StandardSourceConnectionState.Streaming -> "正在投屏"
+    StandardSourceConnectionState.Stopping -> "正在停止"
     StandardSourceConnectionState.Closed -> "已停止"
     StandardSourceConnectionState.Failed -> "连接失败"
 }
