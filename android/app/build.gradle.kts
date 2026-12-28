@@ -23,6 +23,11 @@ val configuredStorePath = keystoreProps.getProperty("storeFile")?.takeIf { it.is
 val configuredStoreFile = configuredStorePath?.let(rootProject::file)
     ?: rootProject.file(".release-signing-not-configured")
 
+// Explicit local trial build with its own Android sandbox. All ordinary builds keep their IDs.
+val standardPreview = providers.gradleProperty("scStandardPreview").map { value ->
+    value.toBooleanStrictOrNull() ?: throw GradleException("scStandardPreview must be true or false")
+}.orElse(false).get()
+
 android {
     namespace = "com.superconnect.receiver"
     compileSdk = 35
@@ -92,11 +97,28 @@ android {
     sourceSets["standard"].manifest.srcFile("src/standard/AndroidManifest.xml")
     sourceSets["standard"].java.srcDirs("src/standard/kotlin")
     sourceSets["standard"].res.srcDirs("src/standard/res")
+    if (standardPreview) {
+        sourceSets.maybeCreate("standardDebug").res.srcDir("src/preview/res")
+    }
     // The internal root package reuses the reviewed Standard receiver/source implementation. Its
     // separate flavor supplies only identity/resources; it has no alternate protocol or Core path.
     sourceSets["root"].manifest.srcFile("src/standard/AndroidManifest.xml")
     sourceSets["root"].java.srcDirs("src/standard/kotlin")
     sourceSets["root"].res.srcDirs("src/root/res")
+}
+
+if (standardPreview) {
+    androidComponents {
+        // Exclude unsupported task graphs before AGP creates any packages or signing tasks.
+        beforeVariants { candidate ->
+            if (candidate.name != "standardDebug") candidate.enable = false
+        }
+        onVariants(selector().withBuildType("debug").withFlavor("edition" to "standard")) { variant ->
+            val id = "com.superconnect.receiver.preview"
+            variant.applicationId.set(id)
+            variant.androidTest?.applicationId?.set("$id.test")
+        }
+    }
 }
 
 dependencies {

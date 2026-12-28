@@ -85,8 +85,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     @Volatile private var productLowLatencyEnabled = false
     internal lateinit var receiverDisplayController: ReceiverDisplayModeController
     override fun onCreate(savedInstanceState: Bundle?) {
+        applySystemAppearance()
         super.onCreate(savedInstanceState)
-        actionBar?.hide()   // no "Superconnect" title bar — full-bleed video
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this).apply { setBackgroundColor(SuperconnectTheme.videoBackdrop) }
         surfaceView = SurfaceView(this).also { it.holder.addCallback(this) }

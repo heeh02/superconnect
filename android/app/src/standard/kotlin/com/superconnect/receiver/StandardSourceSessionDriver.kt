@@ -39,14 +39,15 @@ internal class StandardSourceSessionDriver(
     private val deadline get() = resources.second
     private val scheduler = deadline.scheduler
     private val mediaRecovery = StandardSourceMediaRecoveryOwner(
-        scheduler, ::dispatch, { terminal }, reducer::sealFrame,
+        scheduler, ::dispatch, { terminal },
         { pendingKeyframe = true }, log)
     private val media = StandardSourceSessionMediaOwner(transport::trySend,
         { onKeyframeRequested?.invoke() },
         { reason, classification -> dispatch { failTransport(reason, classification) } },
         { dispatch(::mediaSubmitted) }, reducer::sealFrame,
         recoveryAnchor = mediaRecovery::prepareAnchor,
-        recoverySubmitted = mediaRecovery::localSubmitted)
+        recoverySubmitted = mediaRecovery::localSubmitted,
+        sendControl = { payload, video -> transport.trySendControl(payload, video, reducer::sealFrame) })
     private val dispatcher = StandardSourceSessionDispatch(
         transport::close, deadline::close, media::close, ::closeCapability, reducer::close,
         { onSnapshot }, { onKeyframeRequested }, lock,
@@ -140,6 +141,7 @@ internal class StandardSourceSessionDriver(
             StandardSourceSessionPhase.Ready, StandardSourceSessionPhase.Streaming) },
         transport, reducer::sealFrame) { dispatch {
             failTransport("heartbeat send failed", StandardSourceSessionFailure.Network) } }
+    override fun mediaActivitySnapshot(): StandardSourceMediaLedgerSnapshot? = media.snapshot()
     override fun evidenceSnapshot(): StandardSourceEvidenceSnapshot? =
         standardSourceEvidenceSnapshot(::evidenceState, endpoint, localPeerId,
             transport::connectionBindingSha256, media::snapshot)

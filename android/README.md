@@ -40,6 +40,25 @@ android/build-apk.sh --standard --no-install
 # android/superconnect-standard-debug.apk
 ```
 
+### Install a separate development preview
+
+Use this opt-in build to try Superconnect alongside an existing Standard install. The launcher
+shows **Superconnect Preview**. The package `com.superconnect.receiver.preview` has separate
+app data, device identity and pairing approvals. It does not update Standard or migrate trust.
+Only run one receiver at a time because both installations use the same listening port.
+
+```bash
+android/build-apk.sh --standard-preview --no-install
+# android/superconnect-standard-preview-debug.apk
+```
+
+The equivalent Gradle option is `-PscStandardPreview=true` with `:app:assembleStandardDebug`.
+This option excludes release and internal root builds. Add `:app:assembleStandardDebugAndroidTest`
+to build instrumentation for the preview package. Its test ID is
+`com.superconnect.receiver.preview.test`. The normal Standard commands keep their original IDs.
+
+### Internal debug build
+
 The maintainer-only G1 identity has a separate, explicit debug target. It reuses the exact Standard
 receiver/source and Rust/JNI composition, but keeps its existing package, data and signer identity;
 it is never a release or public-download artifact:

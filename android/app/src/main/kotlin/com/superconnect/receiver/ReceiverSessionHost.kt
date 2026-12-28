@@ -169,8 +169,10 @@ class ReceiverSessionHost(
             val session = sessions[peer.id]?.takeIf { it.generation == generation } ?: return false
             Pair(peer, session)
         }
-        val sealed = selected.second.sealApplicationFrame(channel, flags, payload) ?: return false
-        return try { selected.first.trySend(sealed) } finally { sealed.fill(0) }
+        return selected.second.sendApplicationFrame(channel, flags, payload) {
+            activePeer === selected.first && generation == controlGeneration &&
+                (reset || generation == inputGeneration)
+        }
     }
 
     internal fun sendInputReset(generation: Long, reason: String): Boolean {
@@ -187,9 +189,13 @@ class ReceiverSessionHost(
             if (session.generation != sessionGeneration) null else Pair(active, session)
         } ?: return false
         val payload = json.toByteArray(Charsets.UTF_8)
-        val sealed = selected.second.sealApplicationFrame(Channel.CONTROL.value, 0, payload)
-            ?: return false
-        return selected.first.trySendReceiverProgress(sealed)
+        return try {
+            selected.first.trySendReceiverProgress(payload) { draft ->
+                selected.second.sendApplicationFrame(Channel.CONTROL.value, 0, draft) {
+                    activePeer === selected.first && selected.second.generation == sessionGeneration
+                }
+            }
+        } finally { payload.fill(0) }
     }
 
     /** Called by onAuthorized while this exact Session is ready. No Activity lock is held. */

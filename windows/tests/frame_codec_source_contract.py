@@ -22,7 +22,7 @@ INPUT_ENCODE_EXPECTED = "std::array<std::uint8_t, kInputRecordSize> output{}; co
 INPUT_REPLACE_EXPECTED = "const auto converted = rust_event(event); std::uint8_t replaceable = 0; return sc_input_is_replaceable_v1(&converted, &replaceable) == SC_OK && replaceable == 1;"
 VIDEO_EXPECTED = "if (payload.empty()) return std::nullopt; ScVideoMetaDecodeV1 decoded{}; decoded.struct_size = sizeof(decoded); decoded.api_version = SC_API_VERSION_V1; if (sc_video_meta_decode_v1(payload.data(), payload.size(), &decoded) != SC_OK || decoded.result == SC_VIDEO_META_MALFORMED) { return std::nullopt; } if (decoded.result == SC_VIDEO_META_VALID) { const auto offset = static_cast<std::size_t>(decoded.payload_offset); if (offset >= payload.size()) return std::nullopt; return ReceivedVideoAccessUnitView{ .payload = payload.subspan(offset), .keyframe = decoded.is_keyframe != 0, .metadataPresent = true, .sourceFrameId = decoded.source_frame_id, .streamEpoch = decoded.stream_epoch, }; } return ReceivedVideoAccessUnitView{ .payload = payload, .keyframe = (frameFlags & 0x01U) != 0, };"
 CODEC_CALLS = ("sc_input_encode_v1", "sc_input_is_replaceable_v1", "sc_video_meta_decode_v1")
-CORE_SOURCES = ("src/core/receiver_media_recovery.cpp", "src/core/receiver_session.cpp", "src/core/receiver_session_artifacts.cpp", "src/core/receiver_session_effects.cpp", "src/core/receiver_session_error_wire.cpp", "src/core/receiver_session_handshake_timer.cpp", "src/core/receiver_session_ingress.cpp", "src/core/receiver_staged_ingress.cpp", "src/core/source_session.cpp", "src/core/source_session_auth.cpp", "src/core/source_session_capability.cpp", "src/core/source_session_ingress.cpp", "src/core/source_session_media.cpp",
+CORE_SOURCES = ("src/core/receiver_media_recovery.cpp", "src/core/receiver_session.cpp", "src/core/receiver_session_artifacts.cpp", "src/core/receiver_session_effects.cpp", "src/core/receiver_session_error_wire.cpp", "src/core/receiver_session_handshake_timer.cpp", "src/core/receiver_session_ingress.cpp", "src/core/receiver_session_output.cpp", "src/core/receiver_staged_ingress.cpp", "src/core/source_session.cpp", "src/core/source_session_auth.cpp", "src/core/source_session_capability.cpp", "src/core/source_session_ingress.cpp", "src/core/source_session_media.cpp",
                 "src/core/capability_intent_v2_ffi_adapter.cpp", "src/core/frame_codec.cpp", "src/core/input_codec.cpp", "src/core/received_video_access_unit.cpp", "src/core/rust_auth_v1.cpp", "src/core/rust_admission.cpp", "src/core/rust_capability.cpp", "src/core/rust_input_ownership.cpp", "src/core/rust_listener_lifecycle.cpp", "src/core/rust_media_ledger.cpp", "src/core/rust_receiver_presentation.cpp", "src/core/rust_receiver_progress.cpp", "src/core/rust_connection_recovery.cpp", "src/core/rust_secure_connection.cpp", "src/core/rust_session.cpp", "src/core/rust_source_lifecycle.cpp", "src/core/receiver_session_capability.cpp", "src/core/receiver_session_capability_intent_v2.cpp", "src/input/input_ownership_driver.cpp", "src/listener/listener_lifecycle_driver.cpp", "src/media/receiver_progress_driver.cpp", "src/media/receiver_progress_feedback.cpp")
 AUTH_SEALS = {
     # WAVE-STAGED-INGRESS-v1 moves the sole ingress owner into a single-frame staged loop. Every
@@ -32,20 +32,24 @@ AUTH_SEALS = {
     # decoding, proof ownership and fail-closed routing remain unchanged.
     # Reviewed phone control rejects VIEW_ONLY input and exposes the existing typed reset seal
     # for real writer completion. Peer profile retention is native binding data, not auth logic.
+    # The output owner serializes seal and FIFO admission, fences final sends and
+    # leaves synchronous completion waits outside its lock. The native wrapper
+    # serializes each full Core operation without changing ABI call ownership.
+    "core/receiver_session_output.cpp": "fe5db817517dcbe422c3a267b64c4c860cf324171051210d92473015fd517286",
     # Reproduce with: frame_codec_source_contract.py --print-auth-seals windows/src
-    "core/receiver_session.cpp": "ac1912da32f38e33be86a03cdb15ea1e67a694148030f0cd06cc28371679043e",
+    "core/receiver_session.cpp": "ce7a33634b7edb752a200c92b1b0388dae7f1d94b8a40369643371c1134b6fa5",
     "core/receiver_session_artifacts.cpp": "e2878a361658cf0e5cd77f9920195534b39233442d47de3b29538f7d83a9c720",
     "core/receiver_session_effects.cpp": "dadf8dc91266da550a49740031032b909a0f9908b4cf0a8234a5119b04771f6e",
-    "core/receiver_session_error_wire.cpp": "5ca2005a733044bf69bfb51c9ce6b6cfbdcb2fc8d33ddba1b11e9189d1566a2b",
-    "core/receiver_session.hpp": "85416977f8a715084e25632d3a016b64b9fb629d24bba30065f4aec367fc3e25",
+    "core/receiver_session_error_wire.cpp": "f448aa949cfc11beb016128c4a100d7d1f7502733c280317f9f803d97e9bae71",
+    "core/receiver_session.hpp": "bb4057e6b3be140d387153242a16c253e01554634699cf5af58764dae63230d9",
     "core/receiver_session_ingress.cpp": "3569b7ec5ab7cce12b535f9ce5cefb7ed7ec141af8e847b53083bf56142cb62a",
     "core/receiver_staged_ingress.cpp": "3eddcedc3026bad3bd11acb0e6d6b0da1cd46c1f66302f9b5d95a7a2e369f98e",
     "core/receiver_staged_ingress.hpp": "920646f4b83819c480d0d94fcc2f3d2ea6f5e19524fd012d8822570bd08798c9",
     # Windows Source now constructs the same canonical owner as INITIATOR/HOST and submits
     # fully populated typed ScSessionEventV1 values; Receiver defaults and staged ingress stay
     # unchanged.
-    "core/rust_secure_connection.cpp": "3949882d2c4afbf887fee46a758d00bbf88ad050fedee4b8c36bd65600d61817",
-    "core/rust_secure_connection.hpp": "564dcfc004d4ae1d39af9a459f95703f40483c637e904260704d48686e5c7a3a",
+    "core/rust_secure_connection.cpp": "dd22709e6f83c3d52525c6fd99849e827560a50cc16d4ca19ec6d3297f447698",
+    "core/rust_secure_connection.hpp": "7c194e98c9b57dcd4731e555eb6276fdf5ede64032f6f93c507a5a6332a9fb03",
     # Product composition injects a relative credential directory. Standard keeps its
     # existing Peers directory and development identities have isolated roots. An absolute
     # path or dot segment fails closed. DPAPI, Rust proof checks and SDK include order remain.
@@ -53,8 +57,10 @@ AUTH_SEALS = {
     # interface with the receiver, including the failure-preserving replacement.
     "win/cng_receiver_authenticator.cpp": "76c2ede970594b5cd28fd32a778c8c7966980fa45e54669ce2c711e139e799ba",
     "win/cng_receiver_authenticator.hpp": "8b70f7ed653b1d016a738155a09def324c44b4af3e02496d4348448dd7dbea80",
-    "win/windows_peer_secret_store.cpp": "51e3a1208a9b137335b258cbecf93ac9a49449c5924582e3292c8e2852e58988",
-    "win/windows_peer_secret_store.hpp": "b45b29e98fff448eb471a6091ed4c991688e6e48a1871171697bb371a7f7be73",
+    # Reviewed trust reset adds a KnownFolder anchor and nonrecursive record removal after
+    # native owners drain. Existing DPAPI load/store and proof ownership are unchanged.
+    "win/windows_peer_secret_store.cpp": "30e014a965fdceb12b209d69b71fa67385f40288021578c0643c831c1ae503b8",
+    "win/windows_peer_secret_store.hpp": "5ea21f8d7b5c7b2364e5ff272619c3dff5aaa27dba93b038f46f92f960d62468",
 }
 PUSH_ORDER = (
     ("ScStatus status = sc_frame_decoder_push_v1(decoder, bytes.data(), bytes.size());", 0),

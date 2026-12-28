@@ -1,15 +1,28 @@
 #!/bin/zsh
 set -euo pipefail
+EXPECTED_PACKAGE=com.superconnect.receiver
+EXPECTED_LABEL=Superconnect
+PREVIEW=0
+if [[ "${1:-}" == --standard-preview ]]; then
+  PREVIEW=1
+  EXPECTED_PACKAGE=com.superconnect.receiver.preview
+  EXPECTED_LABEL="Superconnect Preview"
+  shift
+fi
 if [[ "$#" -ne 1 ]]; then
-  print -u2 -- 'usage: check-android-product-compositions.sh <standard.apk>'
+  print -u2 -- 'usage: check-android-product-compositions.sh [--standard-preview] <standard.apk>'
   exit 64
+fi
+if (( PREVIEW )) && [[ -z "${SC_ANDROID_AAPT2:-}" || "${SC_ANDROID_NATIVE_FIXTURE:-0}" == 1 ]]; then
+  print -u2 -- 'android_preview_requires_aapt2_and_real_native_artifact'
+  exit 1
 fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/tools/android-recovery-composition-contract.zsh"
 source "$ROOT/tools/android-product-composition-helpers.zsh"
 "$ROOT/tools/check-android-admission-boundary.sh"
 "$ROOT/tools/check-android-wire-boundary.sh"
-"$ROOT/tools/check-android-manifest-flavors.sh"
+zsh "$ROOT/tools/check-android-manifest-flavors.sh"
 APK="$1"
 CHECK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/sc-android-standard-check.XXXXXX")"
 trap 'rm -rf "$CHECK_TMP"' EXIT
@@ -291,7 +304,7 @@ if [[ -n "${SC_ANDROID_AAPT2:-}" ]]; then
   python3 "$ROOT/tools/android_manifest_contract.py" merge \
     --main "$ROOT/android/app/src/main/AndroidManifest.xml" \
     --overlay "$ROOT/android/app/src/standard/AndroidManifest.xml" \
-    --package com.superconnect.receiver --output "$CHECK_TMP/expected.xml"
+    --package "$EXPECTED_PACKAGE" --output "$CHECK_TMP/expected.xml"
   "$SC_ANDROID_AAPT2" dump packagename "$APK" > "$CHECK_TMP/package.txt"
   "$SC_ANDROID_AAPT2" dump xmltree "$APK" --file AndroidManifest.xml > "$CHECK_TMP/manifest.txt"
   "$SC_ANDROID_AAPT2" dump permissions "$APK" > "$CHECK_TMP/permissions.txt"
@@ -309,11 +322,14 @@ if [[ -n "${SC_ANDROID_AAPT2:-}" ]]; then
   if grep -Eq 'com[.]superconnect[.]purchase_channel|android.intent.category.BROWSABLE|com[.]huawei[.]hms' "$CHECK_TMP/manifest.txt"; then
     print -u2 -- 'android_standard_obsolete_manifest_route'; exit 1
   fi
-  [[ "$($SC_ANDROID_AAPT2 dump packagename "$APK")" == com.superconnect.receiver ]] || {
+  [[ "$($SC_ANDROID_AAPT2 dump packagename "$APK")" == "$EXPECTED_PACKAGE" ]] || {
     print -u2 -- 'android_standard_wrong_package'; exit 1
   }
   BADGING="$($SC_ANDROID_AAPT2 dump badging "$APK")"
-  grep -Fqx "application-label:'Superconnect'" <<< "$BADGING" || {
+  if (( PREVIEW )) && ! grep -Fqx 'application-debuggable' <<< "$BADGING"; then
+    print -u2 -- 'android_preview_must_be_debuggable'; exit 1
+  fi
+  grep -Fqx "application-label:'$EXPECTED_LABEL'" <<< "$BADGING" || {
     print -u2 -- 'android_standard_wrong_label'; exit 1
   }
   for manifest_value in android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION \

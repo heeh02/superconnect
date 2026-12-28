@@ -158,6 +158,9 @@ private fun runLoopback(
     val publishProgress = AtomicReference<((Long) -> ReceiverProgressFeedbackResult)?>(null)
     val sendRawControl = AtomicReference<((String) -> Unit)?>(null)
     val sendPeerBye = AtomicReference<(() -> Unit)?>(null)
+    val delayedWriter = AtomicReference<Thread?>()
+    val atAdmission = CountDownLatch(1)
+    val releaseAdmission = CountDownLatch(1)
 
     thread(name = "sc-source-loopback-receiver", isDaemon = true) {
         try {
@@ -172,6 +175,10 @@ private fun runLoopback(
             val nextWriteOperation = AtomicLong(1)
             val frameWriter = OrderedFrameWriter { bytes, binding, completion ->
                 check((binding == null) == (completion == null))
+                if (Thread.currentThread() === delayedWriter.get()) {
+                    atAdmission.countDown()
+                    check(releaseAdmission.await(8, TimeUnit.SECONDS))
+                }
                 val operation = WriteOperationId(nextWriteOperation.getAndIncrement())
                 try {
                     writeFrame(bytes)
@@ -228,11 +235,8 @@ private fun runLoopback(
                 "receiver session fatal")) }
             val publisher = ReceiverProgressFeedbackPublisher(
                 sendReliableReplaceableControl = { generation, json ->
-                    if (generation != receiver.generation) false else {
-                        val sealed = receiver.sealApplicationFrame(Channel.CONTROL.value, 0,
-                            json.toByteArray(Charsets.UTF_8))
-                        if (sealed == null) false else { writeFrame(sealed); true }
-                    }
+                    generation == receiver.generation &&
+                        receiver.sendApplicationFrame(Channel.CONTROL.value, 0, json.toByteArray())
                 },
                 nowMs = progressClock::get,
             )
@@ -242,15 +246,15 @@ private fun runLoopback(
                 publisher.publish(receiver.generation, 11,
                     receiverProgressSnapshot(11, count), awaitingKeyframe = false)
             }
-            sendRawControl.set { json -> receiver.sealApplicationFrame(
-                Channel.CONTROL.value, 0, json.toByteArray(Charsets.UTF_8))?.let(writeFrame)
-                    ?: error("receiver secure CONTROL unavailable") }
+            sendRawControl.set { json -> check(receiver.sendApplicationFrame(
+                Channel.CONTROL.value, 0, json.toByteArray())) { "receiver secure CONTROL unavailable" } }
             sendPeerBye.set {
                 val payload = checkNotNull(SessionControlNative.nativeEncode(
                     SessionControlNative.KIND_BYE, 0, 0, 0, 0, 0))
                 try {
-                    receiver.sealApplicationFrame(Channel.CONTROL.value, 0, payload)?.let(writeFrame)
-                        ?: error("receiver secure BYE unavailable")
+                    check(receiver.sendApplicationFrame(Channel.CONTROL.value, 0, payload)) {
+                        "receiver secure BYE unavailable"
+                    }
                 } finally {
                     payload.fill(0)
                 }
@@ -295,9 +299,9 @@ private fun runLoopback(
     check(passive.runtimeBinding()?.inputPolicy == IntentV2InputPolicy.ViewOnly)
     val text = checkNotNull(ControlEnvelopeNative.encodeText("must stay local"))
     val reset = checkNotNull(InputOwnershipNative.nativeEncodeInputReset("right_alt"))
-    check(passive.sealApplicationFrame(Channel.INPUT.value, 0, byteArrayOf(1)) == null)
-    check(passive.sealApplicationFrame(Channel.CONTROL.value, 0, text) == null)
-    check(passive.sealApplicationFrame(Channel.CONTROL.value, 0, reset) == null)
+    check(!passive.sendApplicationFrame(Channel.INPUT.value, 0, byteArrayOf(1)))
+    check(!passive.sendApplicationFrame(Channel.CONTROL.value, 0, text))
+    check(!passive.sendApplicationFrame(Channel.CONTROL.value, 0, reset))
     text.fill(0)
     reset.fill(0)
     val keyframeRequests = AtomicInteger(0)
@@ -325,7 +329,33 @@ private fun runLoopback(
         source.snapshot().phase == StandardSourceSessionPhase.Streaming
     }
 
-    for (count in 1L..3L) {
+    // Hold real progress after sealing but before the writer accepts it. A keyframe request
+    // on another thread must wait, then both records must reach the production source.
+    val publication = AtomicReference<ReceiverProgressFeedbackResult?>()
+    val progressThread = thread(start = false, isDaemon = true) {
+        publication.set(publishProgress.get()?.invoke(1))
+    }
+    delayedWriter.set(progressThread)
+    progressThread.start()
+    check(atAdmission.await(2, TimeUnit.SECONDS))
+    val keyframeThread = thread(isDaemon = true) { passive.requestKeyframe() }
+    try {
+        awaitSource("keyframe writer never reached the session monitor") {
+            keyframeThread.state == Thread.State.BLOCKED || !keyframeThread.isAlive
+        }
+        check(keyframeThread.isAlive) { "keyframe request overtook a sealed receiver progress record" }
+    } finally {
+        releaseAdmission.countDown()
+    }
+    progressThread.join(2_000)
+    keyframeThread.join(2_000)
+    check(!progressThread.isAlive && !keyframeThread.isAlive)
+    check(publication.get() == ReceiverProgressFeedbackResult.Sent)
+    awaitSource("ordered progress and concurrent keyframe request did not both arrive") {
+        source.snapshot().receiverProgressDiagnostic.latest?.renderCalled == 1L &&
+            keyframeRequests.get() == 2
+    }
+    for (count in 2L..3L) {
         check(publishProgress.get()?.invoke(count) == ReceiverProgressFeedbackResult.Sent)
     }
     awaitSource("periodic receiver_progress was not published") {

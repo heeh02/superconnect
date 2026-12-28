@@ -8,7 +8,7 @@
 namespace superconnect {
 
 void WindowsSourceRuntime::handle_session_ready() {
-    if (stopInFlight_ || !session_ || activeGeneration_ == 0 || !intent_) return;
+    if (stop_requested() || stopInFlight_ || !session_ || activeGeneration_ == 0 || !intent_) return;
     clear_media_backpressure();
     pacing_.reset(config_.videoConfig.refreshRate);
     const auto config = MfH264SourceEncoderConfig{
@@ -41,10 +41,13 @@ void WindowsSourceRuntime::handle_session_ready() {
                 event.generation = failedGeneration;
                 static_cast<void>(post(std::move(event)));
             })) {
-        begin_stop(StopMode::terminal);
+        if (!stop_requested()) begin_stop(StopMode::terminal);
         return;
     }
+    // Native startup can block. Record ownership before checking cancellation
+    // so the worker drains every successful start exactly once.
     encoderStarted_ = true;
+    if (stop_requested()) return;
     if (!effects_.startCapture) {
         begin_stop(StopMode::terminal);
         return;
@@ -64,10 +67,11 @@ void WindowsSourceRuntime::handle_session_ready() {
                 event.generation = failedGeneration;
                 static_cast<void>(post(std::move(event)));
             })) {
-        begin_stop(StopMode::terminal);
+        if (!stop_requested()) begin_stop(StopMode::terminal);
         return;
     }
     captureStarted_ = true;
+    if (stop_requested()) return;
     set_state(WindowsSourceRuntimeState::ready);
 }
 
@@ -107,6 +111,7 @@ void WindowsSourceRuntime::submit_pending_raw_frame() {
         begin_stop(StopMode::terminal);
         return;
     }
+    if (stop_requested()) return;
     auto frame = std::move(*pendingRawFrame_);
     pendingRawFrame_.reset();
     pacing_.admitted(now);
@@ -139,6 +144,7 @@ void WindowsSourceRuntime::handle_encoded(MfH264EncodedFrame frame) {
         begin_stop(StopMode::terminal);
         return;
     }
+    if (stop_requested()) return;
     mediaWriteAdmission_ = true;
     const bool sent = session_->send_video(
         std::span(frame.annexB.data(), frame.annexB.size()),
@@ -147,6 +153,7 @@ void WindowsSourceRuntime::handle_encoded(MfH264EncodedFrame frame) {
             std::max<std::int64_t>(0, frame.timestamp100ns / 10'000)),
         frame.keyframe);
     mediaWriteAdmission_ = false;
+    if (stop_requested()) return;
     if (!sent) {
         clear_media_backpressure();
         begin_stop(StopMode::terminal);

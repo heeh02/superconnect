@@ -15,6 +15,42 @@ import java.util.concurrent.atomic.AtomicReference
 private fun plainFrame(channel: Int, flags: Int, payload: ByteArray): ByteArray =
     FrameCodec.encode(channel, flags, payload)
 
+private fun aLedgerReadCannotExcludeResumedVideoOrPublishAfterClose() {
+    val configured = CountDownLatch(1)
+    val sampling = CountDownLatch(1)
+    val release = CountDownLatch(1)
+    val written = CountDownLatch(1)
+    val observed = AtomicReference<Result<StandardSourceMediaLedgerSnapshot?>>()
+    val owner = StandardSourceSessionMediaOwner(
+        send = { true }, keyframe = {}, fatal = { reason, _ -> error(reason) },
+        submitted = written::countDown, frame = ::plainFrame,
+        beforeSnapshot = {
+            sampling.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+        },
+    )
+    check(owner.begin(188, StandardSourceVideoConfiguration(640, 480, 30), configured::countDown))
+    check(configured.await(2, TimeUnit.SECONDS))
+    val sampler = Thread({ observed.set(runCatching { owner.snapshot() }) }, "media-ledger-read")
+    sampler.start()
+    try {
+        check(sampling.await(2, TimeUnit.SECONDS))
+        val resumed = StandardEncodedAccessUnit(byteArrayOf(0, 0, 1, 0x65), true, 1_000, 188)
+        check(deliverStandardEncodedAccessUnit(resumed, owner::offer)) {
+            "observer excluded the first resumed frame from writer admission"
+        }
+        check(written.await(2, TimeUnit.SECONDS) && resumed.isReleased)
+        owner.close()
+    } finally {
+        release.countDown()
+        sampler.join(2_000)
+        owner.close()
+    }
+    check(!sampler.isAlive && observed.get().getOrThrow() == null) {
+        "a delayed media sample published after writer retirement"
+    }
+}
+
 private fun retryableWriterFinalization() {
     val closeAttempts = AtomicInteger(0)
     val frees = AtomicInteger(0)
@@ -202,9 +238,7 @@ private fun recoveryAnchorAndIdrUseOneOrderedWrite() {
         recoveryAnchor = { sourceFrameId ->
             recovery.pendingAnchor(sourceFrameId) { identity ->
                 val payload = checkNotNull(MediaRecoveryNative.encode(MediaRecoveryWireType.Anchor, identity))
-                try {
-                    StandardSourcePreparedRecovery(identity, plainFrame(Channel.CONTROL.value, 0, payload))
-                } finally { payload.fill(0) }
+                StandardSourcePreparedRecovery(identity, payload)
             }
         },
         recoverySubmitted = recovery::localSubmitted,
@@ -336,6 +370,7 @@ private fun sameSessionGeometryConfigBarrier() {
 }
 
 fun main() {
+    aLedgerReadCannotExcludeResumedVideoOrPublishAfterClose()
     threadStartFailureKeepsTheExactLedgerOwned()
     val writes = Collections.synchronizedList(mutableListOf<ByteArray>())
     val borrowedWrites = Collections.synchronizedList(mutableListOf<ByteArray>())

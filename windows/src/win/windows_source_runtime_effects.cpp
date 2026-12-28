@@ -95,7 +95,8 @@ void WindowsSourceRuntime::install_default_effects() {
             WindowsSourceCapture::TerminalCallback terminal
         ) {
             if (!intent_ || monitor != intent_->monitor.monitor
-                || !WindowsSourceView::monitor_available(intent_->monitor)) return false;
+                || !WindowsSourceView::monitor_available(intent_->monitor)
+                || stop_requested()) return false;
             return capture_->start(
                 monitor, generation, std::move(callback), std::move(terminal), config_.videoConfig.refreshRate);
         };
@@ -122,7 +123,7 @@ SourceSessionCallbacks WindowsSourceRuntime::make_source_callbacks() {
     const auto sessionGeneration = activeGeneration_;
     callbacks.openTransport = [this](std::uint64_t operation) {
         if (operation == 0 || !intent_ || activeGeneration_ == 0 || activeAttempt_ == 0
-            || !effects_.startTransport) return false;
+            || !effects_.startTransport || stop_requested()) return false;
         const WindowsSourceTransportIdentity identity{
             activeGeneration_, activeAttempt_, operation};
         activeTransport_ = identity;
@@ -138,7 +139,7 @@ SourceSessionCallbacks WindowsSourceRuntime::make_source_callbacks() {
         SourceSessionCallbacks::WriteCompletion completion
     ) {
         if (!activeTransport_ || bytes.empty() || nextWriteOperation_ == 0
-            || !effects_.writeTransport) return false;
+            || !effects_.writeTransport || (mediaWriteAdmission_ && stop_requested())) return false;
         const auto operation = nextWriteOperation_++;
         if (nextWriteOperation_ == 0) return false;
         const auto kind = mediaWriteAdmission_ ? PendingWriteKind::media

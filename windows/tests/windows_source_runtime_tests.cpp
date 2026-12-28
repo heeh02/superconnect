@@ -15,6 +15,7 @@
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <semaphore>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -403,9 +404,11 @@ void require(bool condition, std::string_view message) {
     if (!condition) throw std::runtime_error(std::string(message));
 }
 
-void start_fake_source_streaming(WindowsSourceRuntime& runtime, Harness& harness) {
+WindowsSourceTransportIdentity request_fake_source_ready(
+    WindowsSourceRuntime& runtime, Harness& harness, int round = 1
+) {
     require(runtime.share(test_intent(), true), "fake Source generation is queued");
-    require(wait_for(harness, [&] { return harness.transportStarts.load() == 1; }),
+    require(wait_for(harness, [&] { return harness.transportStarts.load() == round; }),
             "fake Source generation reaches transport");
 
     std::function<void(WindowsSourceTransportIdentity)> connected;
@@ -420,7 +423,7 @@ void start_fake_source_streaming(WindowsSourceRuntime& runtime, Harness& harness
     require(wait_for(harness, [&] { return harness.pendingWriteCount.load() == 1; }),
             "fake Source control record reaches the writer");
     harness.complete_write();
-    require(wait_for(harness, [&] { return harness.writeCompletions.load() == 1; }),
+    require(wait_for(harness, [&] { return harness.writeCompletions.load() == round; }),
             "fake Source control record completes");
 
     FakeSourceSession* session = nullptr;
@@ -432,6 +435,11 @@ void start_fake_source_streaming(WindowsSourceRuntime& runtime, Harness& harness
     session->set_records_active(true);
     session->signal_keyframe();
     session->signal_ready();
+    return identity;
+}
+
+void start_fake_source_streaming(WindowsSourceRuntime& runtime, Harness& harness) {
+    const auto identity = request_fake_source_ready(runtime, harness);
     require(wait_for(harness, [&] {
         return harness.encoderStarts.load() == 1 && harness.captureStarts.load() == 1;
     }), "fake Source Ready starts capture and encode effects");
@@ -993,6 +1001,206 @@ void run_media_failure_tests() {
     }
 }
 
+enum class PauseAt { encoder, capture, submitted };
+
+struct EffectPause {
+    std::binary_semaphore entered{0};
+    std::binary_semaphore resume{0};
+    std::atomic_bool timedOut{false};
+
+    void block() {
+        entered.release();
+        if (!resume.try_acquire_for(5s)) timedOut.store(true);
+    }
+
+    template <typename Callback>
+    void after_first_success(Callback& effect) {
+        effect = [this, original = effect, first = true](auto&&... args) mutable {
+            const bool ok = original(std::forward<decltype(args)>(args)...);
+            if (ok && std::exchange(first, false)) {
+                block();
+            }
+            return ok;
+        };
+    }
+};
+
+bool run_stop_admission(PauseAt at, bool shutdown) {
+    Harness harness;
+    EffectPause pause;
+    std::atomic_int ready{0};
+    auto config = make_config(harness);
+    config.callbacks.onState = [&](superconnect::WindowsSourceRuntimeState state) {
+        if (state == superconnect::WindowsSourceRuntimeState::ready) ready.fetch_add(1);
+        harness.notify();
+    };
+    if (at == PauseAt::encoder) pause.after_first_success(config.effects.startEncoder);
+    if (at == PauseAt::capture) pause.after_first_success(config.effects.startCapture);
+    if (at == PauseAt::submitted) pause.after_first_success(config.effects.submitEncoderFrame);
+
+    WindowsSourceRuntime runtime(std::move(config));
+    const auto identity = request_fake_source_ready(runtime, harness);
+    const auto frame = [&](std::uint64_t id) {
+        std::function<void(WindowsSourceFrame)> capture;
+        {
+            std::scoped_lock lock(harness.mutex);
+            capture = harness.capture;
+        }
+        require(capture != nullptr, "stop fixture has the fake capture callback");
+        capture(WindowsSourceFrame{
+            identity.generation, id, 640, 480, DXGI_MODE_ROTATION_IDENTITY,
+            static_cast<std::int64_t>(id) * 1'000'000, {}, 0,
+        });
+    };
+    if (at == PauseAt::submitted) {
+        require(wait_for(harness, [&] { return ready.load() == 1; }),
+                "source becomes ready before a simulated encoder output");
+        frame(7);
+    }
+    require(pause.entered.try_acquire_for(2s), "owner reached the controlled effect");
+    // Capture callbacks may arrive while startCapture is still returning. A later
+    // frame must not replace a frame on the other side of the user's Stop.
+    if (at == PauseAt::capture) frame(7);
+    if (shutdown) runtime.shutdown();
+    else require(runtime.stop(), "stop was accepted while the owner was busy");
+    if (at == PauseAt::capture) frame(8);
+    pause.resume.release();
+    require(wait_for(harness, [&] { return harness.idleNotifications.load() == 1; }),
+            "source drained after cancellation");
+    require(!pause.timedOut.load(), "Stop returns without waiting for the paused driver");
+
+    const int expectedCapture = at == PauseAt::encoder ? 0 : 1;
+    const int expectedReady = at == PauseAt::submitted ? 1 : 0;
+    {
+        std::scoped_lock lock(harness.mutex);
+        std::cout << "stop-admission " << (shutdown ? "shutdown" : "stop")
+                  << " paused=" << (at == PauseAt::encoder ? "encoder" :
+                                      at == PauseAt::capture ? "capture" : "submitted")
+                  << " capture=" << harness.captureStarts.load()
+                  << " ready=" << ready.load()
+                  << " submitted=" << harness.encoderSubmissions.load()
+                  << " firstId=" << (harness.encoderFrameIds.empty() ? 0 : harness.encoderFrameIds.front())
+                  << " videos=" << harness.videoSends.load()
+                  << " writes=" << harness.pendingWriteCount.load()
+                  << " encoderStops=" << harness.encoderStops.load() << std::endl;
+    }
+    const bool clean = runtime.snapshot().state == superconnect::WindowsSourceRuntimeState::idle
+        && !runtime.snapshot().sourceStartQueued && ready.load() == expectedReady
+        && harness.encoderStarts.load() == 1 && harness.encoderStops.load() == 1
+        && harness.captureStarts.load() == expectedCapture && harness.captureStops.load() == expectedCapture
+        && harness.transportStops.load() == 1 && harness.encoderSubmissions.load() == expectedReady
+        && harness.videoSends.load() == 0 && harness.pendingWriteCount.load() == 0;
+    if (shutdown) {
+        require(!runtime.share(test_intent(), true), "shutdown does not admit new sharing");
+    } else if (at == PauseAt::encoder) {
+        const int priorReady = ready.load();
+        const auto fresh = request_fake_source_ready(runtime, harness, 2);
+        require(fresh.generation != identity.generation, "new Share gets a fresh generation");
+        require(wait_for(harness, [&] { return ready.load() == priorReady + 1; }),
+                "previous stop does not block a new generation");
+        require(runtime.stop() && wait_for(harness, [&] { return harness.idleNotifications.load() == 2; }),
+                "fresh generation stops cleanly");
+    }
+    return clean;
+}
+
+void run_cancel_queued_share(bool shutdown) {
+    Harness harness;
+    EffectPause idle;
+    auto config = make_config(harness);
+    config.callbacks.onIdle = [&, notify = config.callbacks.onIdle] {
+        notify();
+        if (harness.idleNotifications.load() == 1) idle.block();
+    };
+    WindowsSourceRuntime runtime(std::move(config));
+    require(runtime.stop(), "Stop while idle is harmless");
+    request_fake_source_ready(runtime, harness);
+    require(wait_for(harness, [&] { return harness.captureStarts.load() == 1; }),
+            "idle Stop cannot cancel a later Share");
+    require(runtime.stop() && idle.entered.try_acquire_for(2s),
+            "owner pauses after publishing Idle");
+    require(runtime.share(test_intent(), true) && runtime.snapshot().sourceStartQueued,
+            "fresh Share is queued while the old idle callback returns");
+    if (shutdown) runtime.shutdown();
+    else require(runtime.stop(), "Stop cancels a queued Share");
+    require(!runtime.share(test_intent(), true), "cancellation rejects a concurrent Share");
+    idle.resume.release();
+    require(wait_for(harness, [&] { return harness.idleNotifications.load() == 2; }),
+            "worker acknowledges cancellation of queued Share");
+    const auto snapshot = runtime.snapshot();
+    require(!idle.timedOut.load() && !snapshot.sourceStartQueued && snapshot.generation == 0
+                && snapshot.state == superconnect::WindowsSourceRuntimeState::idle
+                && harness.transportStarts.load() == 1 && harness.encoderStarts.load() == 1
+                && harness.captureStarts.load() == 1,
+            "cancelled queued Share cannot start transport, encoder or capture");
+}
+
+void run_full_queue_stop(bool cancelImmediately) {
+    Harness harness;
+    EffectPause startup;
+    EffectPause drain;
+    auto config = make_config(harness);
+    startup.after_first_success(config.effects.startCapture);
+    if (cancelImmediately) {
+        config.effects.stopEncoder = [&, stop = config.effects.stopEncoder] {
+            stop();
+            drain.block();
+        };
+    }
+    {
+        WindowsSourceRuntime runtime(std::move(config));
+        request_fake_source_ready(runtime, harness);
+        require(startup.entered.try_acquire_for(2s), "owner pauses with a live Source");
+        // Fill the bounded queue without overflow. A second Share is invalid
+        // even if this queue is full and must not close the current session.
+        {
+            std::scoped_lock lock(harness.mutex);
+            for (int i = 0; i < 128; ++i) harness.session->signal_keyframe();
+        }
+        require(!runtime.share(test_intent(), true), "duplicate Share rejected at capacity");
+        if (cancelImmediately) {
+            require(runtime.stop() && runtime.stop(), "Stop is coalesced outside the full queue");
+        }
+        startup.resume.release();
+        if (!cancelImmediately) {
+            require(wait_for(harness, [&] { return harness.keyframeRequests.load() == 128; }),
+                    "rejected Share cannot turn a full queue into a terminal overflow");
+            require(runtime.stop(), "stop after completing outstanding requests");
+        } else {
+            require(drain.entered.try_acquire_for(2s), "Stop drains despite a full queue");
+            runtime.shutdown();
+            require(!runtime.stop(), "ordinary Stop cannot downgrade Shutdown");
+            drain.resume.release();
+        }
+        require(wait_for(harness, [&] { return harness.idleNotifications.load() == 1; }),
+                "Stop finishes its owner drain");
+        if (cancelImmediately) {
+            require(!runtime.share(test_intent(), true) && !runtime.stop(),
+                    "Shutdown during user drain permanently closes admission");
+        }
+    }
+    require(!startup.timedOut.load() && !drain.timedOut.load()
+                && harness.keyframeRequests.load() == (cancelImmediately ? 0 : 128)
+                && harness.encoderStops.load() == 1 && harness.captureStops.load() == 1
+                && harness.transportStops.load() == 1
+                && (!cancelImmediately || harness.idleNotifications.load() == 1),
+            "full-queue cancellation drains each successful start once");
+}
+
+void run_stop_admission_tests() {
+    bool passed = run_stop_admission(PauseAt::encoder, false);
+    passed = run_stop_admission(PauseAt::encoder, true) && passed;
+    passed = run_stop_admission(PauseAt::capture, false) && passed;
+    passed = run_stop_admission(PauseAt::submitted, false) && passed;
+    require(passed, "cancelled Source admitted new capture, Ready, encode or video work");
+    run_cancel_queued_share(false);
+    run_cancel_queued_share(true);
+    run_full_queue_stop(false);
+    run_full_queue_stop(true);
+    std::cout << "stop-admission queued-share=cancelled idle-restart=ok"
+                 " full-queue=drained shutdown-during-stop=closed\n";
+}
+
 void run_rejected_share() {
     Harness harness;
     WindowsSourceRuntime runtime(make_config(harness));
@@ -1079,8 +1287,10 @@ void run_stale_session_callbacks() {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
+        run_stop_admission_tests();
+        if (argc == 2 && std::string_view(argv[1]) == "--stop-admission-only") return 0;
         Harness controlHarness;
         WindowsSourceRuntime controlRuntime(make_config(controlHarness));
         exercise_controller_barrier(controlRuntime, controlHarness);

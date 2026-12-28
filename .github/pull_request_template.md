@@ -55,3 +55,7 @@ consumers are affected and why the other platforms require no change; do not inv
 - Required Core/security/platform/QA reviewers:
 - Rollback plan:
 - Residual risk and unsupported claims:
+
+Current validation uses authorized local workstations. Do not dispatch paid hosted Actions
+without maintainer authorization. Name the exact tested source SHA and distinguish local logs
+from a GitHub check result.

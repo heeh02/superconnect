@@ -9,10 +9,14 @@ internal class StandardSourceSessionMediaOwner(
     private val frame: (Int, Int, ByteArray) -> ByteArray,
     private val recoveryAnchor: (Long) -> StandardSourcePreparedRecovery? = { null },
     private val recoverySubmitted: (MediaRecoveryIdentity) -> Unit = {},
+    private val sendControl: (ByteArray, ByteArray?) -> Boolean = { payload, video ->
+        withSourceControlFrame(payload, video, frame, send)
+    },
+    private val beforeSnapshot: () -> Unit = {},
     private val writerFactory: (Long) -> StandardSourceMediaWriter = { streamEpoch ->
         StandardSourceMediaWriter(streamEpoch, send = send, frame = frame, requestKeyframe = keyframe,
             fatal = fatal, submitted = submitted, recoveryAnchor = recoveryAnchor,
-            recoverySubmitted = recoverySubmitted)
+            recoverySubmitted = recoverySubmitted, sendControl = sendControl)
     },
 ) : AutoCloseable {
     private val lock = Any()
@@ -86,15 +90,20 @@ internal class StandardSourceSessionMediaOwner(
         finally { synchronized(lock) { busy = false } }
     }
 
+    /**
+     * Sampling must not block the first new AU after a long still display. The writer serializes
+     * ledger reads with finalization and retains its closed snapshot. Recheck ownership afterwards
+     * so a late read cannot publish for a retired writer. Never nest the two owners' locks.
+     */
     fun snapshot(): StandardSourceMediaLedgerSnapshot? {
         val owned = synchronized(lock) {
             if (closed || closing || busy) return null
-            val exact = writer ?: return null
-            busy = true
-            exact
+            writer ?: return null
         }
-        return try { owned.snapshot() } finally {
-            synchronized(lock) { busy = false }
+        beforeSnapshot()
+        val result = owned.snapshot()
+        return synchronized(lock) {
+            result.takeIf { !closed && !closing && writer === owned }
         }
     }
 

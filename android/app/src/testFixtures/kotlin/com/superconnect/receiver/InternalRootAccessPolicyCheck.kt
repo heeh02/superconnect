@@ -33,5 +33,11 @@ fun main() {
         applicationId = InternalRootAccessPolicy.ROOT_APPLICATION_ID,
         flavor = "standard",
     ))
+    expect(!InternalRootAccessPolicy.controlEnabled(
+        flag = true,
+        debug = true,
+        applicationId = "com.superconnect.receiver.preview",
+        flavor = InternalRootAccessPolicy.ROOT_FLAVOR,
+    ))
     println("internal root access policy checks ok")
 }

@@ -19,6 +19,7 @@
 #include "win/windows_window_controller.hpp"
 #include "win/windows_device_home.hpp"
 #include "win/windows_mirror_window.hpp"
+#include "win/windows_peer_secret_store.hpp"
 #include <wtsapi32.h>
 #include <windows.h>
 #include <windowsx.h>
@@ -51,6 +52,9 @@ superconnect::WindowsPairingPrompt gPairingPrompt;
 std::atomic<HWND> gWindow{nullptr};
 std::atomic<bool> gReceiverStopCompleted{false};
 bool gClosePromptOpen = false;
+bool gRolePromptOpen = false;
+bool gForgetTrustedOnExit = false;
+std::uint64_t gSourceIntentRevision = 0;
 std::jthread gReceiverStopWorker;
 std::mutex gPresentationMutex;
 std::deque<superconnect::ReceiverPresentationEvent> gPresentationMailbox;
@@ -109,7 +113,9 @@ bool drain_presentation() {
     if (!gPresentation) return false;
     bool changed = false;
     for (const auto& event : events) {
+        const auto before = gPresentation->snapshot().generation;
         const auto result = gPresentation->apply(event);
+        if (result.accepted && before != gPresentation->snapshot().generation) ++gSourceIntentRevision;
         changed = result.changed || changed;
         if (result.accepted && gInputHost
             && superconnect::windows_should_reproject_native_input(event.fact)) {
@@ -129,7 +135,8 @@ void release_remote_input(std::string_view reason) {
 void refresh_windows() {
     if (!gPresentation) return;
     gHome.refresh(gPresentation->snapshot(), gSourceController
-        ? gSourceController->snapshot().state : superconnect::WindowsSourceRuntimeState::idle);
+        ? gSourceController->snapshot().state : superconnect::WindowsSourceRuntimeState::idle,
+        gSourceController && gSourceController->source_active());
     gMirror.refresh();
 }
 
@@ -221,10 +228,61 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         gHome.theme_changed();
         break;
     case WM_COMMAND:
+        if (LOWORD(wParam) == superconnect::WindowsDeviceHome::stopCurrentCommand && HIWORD(wParam) == BN_CLICKED) {
+            ++gSourceIntentRevision;
+            gPairingPrompt.dismiss();
+            release_remote_input("user_stop");
+            if (gSourceController) gSourceController->request_stop();
+            if (gServer && gVideo) {
+                if (const auto generation = gServer->ready_generation())
+                    static_cast<void>(gVideo->end_session(*generation));
+            }
+            if (gMirror.hwnd()) SendMessageW(gMirror.hwnd(), WM_CLOSE, 0, 0);
+            reconcile_roles();
+            return 0;
+        }
+        if (LOWORD(wParam) == superconnect::WindowsSourceView::stopControl && HIWORD(wParam) == BN_CLICKED) {
+            ++gSourceIntentRevision;
+            if (gSourceController) gSourceController->request_stop();
+            reconcile_roles();
+            return 0;
+        }
         if (LOWORD(wParam) == superconnect::WindowsDeviceHome::mirrorCommand) { gMirror.show(); return 0; }
         if (gHome.command(LOWORD(wParam))) {
             if (gSourceController) gSourceController->layout_controls();
             return 0;
+        }
+        if (gRolePromptOpen || gClosePromptOpen) return 0;
+        if (LOWORD(wParam) == superconnect::WindowsDeviceHome::forgetAllCommand && HIWORD(wParam) == BN_CLICKED) {
+            const auto revision = gSourceIntentRevision;
+            gClosePromptOpen = true;
+            const auto answer = MessageBoxW(window,
+                L"将停止当前会话、清除本机保存的所有配对记录并退出。请先关闭其他正在运行的 Superconnect。\n\n重新连接需要再次配对，可能也需在对方设备移除旧配对。确定继续？",
+                L"清除配对并退出", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
+            gClosePromptOpen = false;
+            if (answer != IDYES || revision != gSourceIntentRevision || !IsWindow(window)) return 0;
+            gForgetTrustedOnExit = true;
+            release_remote_input("trust_revoked");
+            if (gServer) gServer->stop_current_peer();
+            DestroyWindow(window);
+            return 0;
+        }
+        if (LOWORD(wParam) == superconnect::WindowsSourceView::shareControl
+            && HIWORD(wParam) == BN_CLICKED && gSourceController && gPresentation
+            && gSourceController->has_valid_share_request()
+            && superconnect::windows_receiver_session_in_progress(gPresentation->snapshot())) {
+            const auto generation = gPresentation->snapshot().generation;
+            const auto intentRevision = gSourceIntentRevision;
+            gRolePromptOpen = true;
+            const auto answer = MessageBoxW(window,
+                L"这台电脑正在接收画面。开始投出将断开当前接收会话。是否继续？",
+                L"切换为投出本机", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2);
+            gRolePromptOpen = false;
+            if (answer != IDYES || intentRevision != gSourceIntentRevision
+                || !IsWindow(window) || !gSourceController || !gPresentation) return 0;
+            const auto current = gPresentation->snapshot();
+            if (superconnect::windows_receiver_session_in_progress(current)
+                && current.generation != generation) return 0;
         }
         if (gSourceController && gSourceController->handle_command(wParam)) {
             reconcile_roles();
@@ -255,10 +313,12 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         return 0;
     }
     case WM_DISPLAYCHANGE:
+        ++gSourceIntentRevision;
         if (gSourceController) gSourceController->displays_changed();
         return 0;
     case WM_WTSSESSION_CHANGE:
         if (wParam == WTS_SESSION_LOCK || wParam == WTS_SESSION_LOGOFF) {
+            ++gSourceIntentRevision;
             gPairingPrompt.dismiss();
             release_remote_input("session_lock");
             if (gSourceController) gSourceController->request_stop();
@@ -266,6 +326,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         return 0;
     case WM_POWERBROADCAST:
         if (wParam == PBT_APMSUSPEND) {
+            ++gSourceIntentRevision;
             gPairingPrompt.dismiss();
             release_remote_input("system_suspend");
             if (gSourceController) gSourceController->request_stop();
@@ -290,7 +351,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         gHome.paint(dc); EndPaint(window,&paint); return 0;
     }
     case WM_CLOSE:
-        if (gClosePromptOpen) return 0;
+        ++gSourceIntentRevision;
+        if (gClosePromptOpen || gRolePromptOpen) return 0;
         if (gMirror.active() || (gSourceController && gSourceController->source_active())) {
             gClosePromptOpen = true;
             const int answer=MessageBoxW(window,L"退出将停止当前投屏。确定退出？",L"退出 Superconnect",
@@ -323,6 +385,19 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         }
         gMirror.destroy(); gHome.destroy();
         gPresentation.reset();
+        if (gForgetTrustedOnExit) {
+            // Every Source/Receiver worker and authenticator is gone before persistent trust changes.
+            bool cleared = false;
+            try {
+                const auto& composition = superconnect::windows_product_runtime_composition();
+                cleared = composition.peerCredentialDirectory
+                    && superconnect::WindowsPeerSecretStore(composition.peerCredentialDirectory).forget_all();
+            } catch (...) {}
+            if (!cleared) MessageBoxW(nullptr,
+                L"当前会话已停止，但未能清除全部配对记录。请关闭其他 Superconnect 实例，重新打开应用后再从设置中清除配对。",
+                L"配对记录未完全清除", MB_OK | MB_ICONERROR);
+            gForgetTrustedOnExit = false;
+        }
         PostQuitMessage(0);
         return 0;
     }

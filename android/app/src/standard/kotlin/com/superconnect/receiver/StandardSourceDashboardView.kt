@@ -106,7 +106,7 @@ internal class StandardSourceDashboardView(
         content.addView(headline)
         notice.apply {
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = rounded(0xFFFFF0D9.toInt(), 0xFFE7BD82.toInt(), 14f)
+            background = rounded(SuperconnectTheme.surface, SuperconnectTheme.accent, 14f)
         }
         content.addView(notice.withTop(dp(18)))
 
@@ -398,7 +398,7 @@ internal class StandardSourceDashboardView(
         orientation = LinearLayout.VERTICAL
         minimumHeight = dp(150)
         setPadding(dp(18), dp(17), dp(18), dp(18))
-        background = rounded(0xFFFFF3DF.toInt(), 0xFFDCA66C.toInt(),
+        background = rounded(SuperconnectTheme.surface, SuperconnectTheme.outline,
             SuperconnectTheme.radiusLarge.toFloat())
         addView(label("02", SuperconnectTheme.accent, SuperconnectTheme.captionSize, Typeface.BOLD))
         addView(label("发起投屏", SuperconnectTheme.primaryText,

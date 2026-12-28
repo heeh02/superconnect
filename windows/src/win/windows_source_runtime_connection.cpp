@@ -132,6 +132,7 @@ void WindowsSourceRuntime::handle_timer(
 }
 
 void WindowsSourceRuntime::begin_attempt(const RustConnectionRecoveryEffect& effect) {
+    if (stop_requested()) return;
     if (stopInFlight_) {
         pendingDial_ = effect;
         return;
@@ -181,7 +182,7 @@ void WindowsSourceRuntime::begin_attempt(const RustConnectionRecoveryEffect& eff
         return;
     }
     set_state(WindowsSourceRuntimeState::connecting);
-    session_->start();
+    if (!stop_requested()) session_->start();
 }
 
 void WindowsSourceRuntime::begin_stop(StopMode mode) {
@@ -248,6 +249,10 @@ void WindowsSourceRuntime::finish_stop() {
         pendingDial_.reset();
         intent_.reset();
         endpointId_ = 0;
+        // Reopen only after the old drivers have drained. A racing shutdown
+        // permanently closes admission, including after an ordinary Stop.
+        auto expected = StopIntent::user;
+        stopIntent_.compare_exchange_strong(expected, StopIntent::none);
         set_state(WindowsSourceRuntimeState::idle);
         if (config_.callbacks.onIdle) config_.callbacks.onIdle();
     } else if (stopMode_ == StopMode::recover) {

@@ -28,7 +28,9 @@ points keep their version 1 signatures.
 
 ## External inputs
 
-- A source build needs no account, license server or third-party payment SDK.
+- The application source has no account activation, license server or third-party payment SDK.
+  Obtaining a platform SDK or signing service may require its provider's account and terms;
+  native HarmonyOS SDK access is such a current build blocker.
   Native SDKs, release signing keys, private logs and evidence stay external.
   Distribution and device checks require genuine records for the target channel.
 - The project code uses the [MIT license](../LICENSE). External libraries and tools retain their
@@ -36,14 +38,18 @@ points keep their version 1 signatures.
   obtained separately with [the verified fetch script](../tools/fetch-hdc-macos-x86_64.sh).
   See [HDC notices](../mac/vendor/hdc/licenses/) and the licenses of your local FFmpeg and x264
   builds before distributing native bundles.
-- The reference workflow has no triggers. Run checks locally. Production publication requires
+- The historical reference workflow has no triggers; the product recipe is manual-only.
+  This round runs on the 5080 workstation and does not dispatch hosted Actions.
+  Production publication requires
   the relevant native verification, signing and distribution evidence described in
   [RELEASING.md](RELEASING.md).
 
 ## Current engineering priorities
 
-The Linux development endpoint draws complete frames offscreen, keeps the idle scene still
-and removes the previous peer's picture on replacement. The TCP adapter waits for connection
-readiness on Windows and Unix. Remaining interactive checks include Windows → WSL capture,
-reconnects after interruption and sustained display on target hardware. Keep network round-trip
-time separate from capture-to-display latency when reporting results.
+The current scope covers the four consumer platforms while preserving Linux/WSL and iPadOS.
+Windows and Linux development peers have completed both media directions on one 5080 host;
+their exact source, explicit consent, local relay and rendering limits are in the
+[laboratory record](audits/windows-wsl-20261228.md). Cross-device acceptance, interrupted-network
+recovery and sustained display on each target remain distinct checks. The
+[productization audit](audits/productization-20261228.md) lists current bugs and platform evidence.
+Keep network round-trip time separate from capture-to-display latency when reporting results.

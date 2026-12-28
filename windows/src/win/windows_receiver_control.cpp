@@ -45,13 +45,19 @@ void WindowsReceiverServer::send_phone_reset(std::uint64_t generation, std::uint
             stream = controlBindingStream_;
         }
     }
-    const auto bytes = session && session->records_active() ? session->seal_input_reset(reason) : std::nullopt;
-    if (!bytes) { if (settled) settled(false); return; }
+    if (!session || !session->records_active()) {
+        if (settled) settled(false);
+        return;
+    }
     auto completion = std::make_shared<FinalAckCompletion>();
     completion->operation = resetId;
     completion->generation = generation;
     completion->onComplete = std::move(settled);
-    if (!enqueue(stream, *bytes, OutboundClass::reliable, completion)) {
+    const bool accepted = session->send_input_reset(reason,
+        [this, stream, &completion](std::vector<std::uint8_t> bytes) {
+            return enqueue(stream, std::move(bytes), OutboundClass::reliable, completion);
+        });
+    if (!accepted) {
         Outbound failed{nullptr, {}, OutboundClass::reliable, completion};
         complete_outbound(failed, false);
     }

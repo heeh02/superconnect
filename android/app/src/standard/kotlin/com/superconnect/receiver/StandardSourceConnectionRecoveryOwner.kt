@@ -20,7 +20,7 @@ internal class StandardSourceConnectionRecoveryOwner(
     private val residualSessions = StandardSourceResidualSessions()
     private val cancellations = StandardSourceRetryableCancellations(residualSessions, ::cancellationFailed)
     private val cancellationSlots = StandardSourceRecoveryCancellationSlots(cancellations)
-    private val evidenceState = StandardSourceRecoveryEvidenceState(); private val mediaProgress =
+    private val evidenceState = StandardSourceRecoveryEvidenceState(); private val mediaProgress: StandardSourceMediaProgressWatchdog =
         StandardSourceMediaProgressWatchdog(executor, mediaProgressTimeoutMs, mediaProgressGraceMs,
             { requestCurrentKeyframe() }, { attachment?.fatal?.invoke(it) })
     private val stopCompletion = java.util.concurrent.CountDownLatch(1)
@@ -30,7 +30,7 @@ internal class StandardSourceConnectionRecoveryOwner(
     private var binding: StandardSourceRecoveryBinding? = null; private var pinnedPeerId: String? = null
     private var attachment: StandardSourceMediaAttachment? = null; private var lastFailedDiscovery: String? = null
     private val mediaOwner = StandardSourceConnectionRecoveryMediaOwner(
-        executor, firstFrameTimeoutMs, cancellationSlots, mediaRoute,
+        executor, firstFrameTimeoutMs, mediaProgress, cancellationSlots, mediaRoute,
         { binding }, { attachment }, ::enqueue, ::failBinding, { terminalDetail = it },
         ::syncEvidence, ::publish,
     )
@@ -231,7 +231,7 @@ internal class StandardSourceConnectionRecoveryOwner(
                     if (!cancellationSlots.cancelFirstFrame()) return
                     if (!current.mediaWatchdogStarted) current.streamEpoch?.let {
                         current.mediaWatchdogStarted = true
-                        mediaProgress.start(current.token, it)
+                        mediaProgress.start(current, it)
                     }
                     publish()
                 }

@@ -9,7 +9,7 @@ import android.widget.EditText
 /** Local button and endpoint styles for the Standard source page. */
 internal fun Button.primarySourceButton(minHeightDp: Int = SuperconnectTheme.controlMinHeight) {
     isAllCaps = false
-    setTextColor(0xFFFFFFFF.toInt())
+    setTextColor(SuperconnectTheme.onAccent)
     background = sourceRounded(context, SuperconnectTheme.accent, SuperconnectTheme.accent)
     minHeight = sourceDp(context, minHeightDp)
     minWidth = 0

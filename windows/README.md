@@ -33,9 +33,23 @@ address `127.0.0.1:8891`. Source accepts `host` (default TCP port `8888`) or
 before a Share intent can stop or replace the current session. Windows Receiver identity and paired
 secrets use separate Windows-Linux development namespaces.
 
-Windows resolves hostnames synchronously before the numeric transport connect begins. A Stop or
-reconnect cannot cancel a resolver call already in progress, so use the numeric loopback address for
-the controlled WSL interoperability path.
+Hostname resolution shares the cancellable connector deadline described below. The controlled
+WSL interoperability path still uses the numeric loopback address so its result does not depend
+on DNS or multicast forwarding through WSL.
+
+## Nearby receiver selection
+
+The Source page has an optional **Find devices** action. It browses receivers advertising
+`_superconnect._tcp` and fills the address only after a device is selected; selection does not
+connect or approve a peer. Review the address and choose Share. A new peer still requires
+approval on the receiver.
+The scan is bounded and can be cancelled. Manual address entry remains available when multicast
+discovery is unavailable. This change does not advertise the Windows Receiver on the network.
+
+Native controlled-callback and real popup navigation tests passed. A temporary self-registration
+test observed its own service records but did not obtain a resolved address before cancellation.
+Actual receiver discovery across separate devices remains an acceptance requirement; see the
+[product audit](../docs/audits/productization-20261228.md).
 
 ## Rust core boundary
 
@@ -61,6 +75,17 @@ admission. Product composition injects
 only the supported capability bits. The Rust
 reducer validates typed offer/selection/commit ordering and never reads an edition name. CMake
 verifies the C/Rust layouts at compile time.
+
+The native Settings page offers **Clear pairing and quit**. The confirmation defaults to No.
+On confirmation, the application drains its Source and Receiver sessions before removing local
+pairing records. Close other running Superconnect instances first. Reconnecting requires pairing
+again and may require removing the old record on the other device. If a record is locked or cannot
+be removed, the application reports that the reset was incomplete after stopping this session.
+
+The Source adapter uses asynchronous Winsock name resolution. The host lookup and all
+numeric TCP attempts share one ten-second connector deadline. Stop cancels a pending lookup
+and discards late results. Windows can continue work inside a legacy name provider after
+cancellation. The completion callback retains its request storage independently of the session.
 
 The real Windows GUI product and portable tests require the Rust archive; configure fails closed
 if Rust is unavailable. The former enable option has been removed; explicitly passing its old `OFF`
@@ -140,7 +165,12 @@ Build the source and receiver product graph with MSVC/Windows SDK on a Windows h
 frozen candidate. Native tests cover synthetic D3D texture ownership, H.264 encode/decode and injected runtime
 completion ordering. They do not prove interactive monitor capture, real peer display, a trusted
 installer or latency. Exact-SHA build receipts remain in private evidence. GitHub-hosted execution
-is disabled.
+is not used in this work.
+
+The unsigned x64 development ZIP contains the Standard executable and requires the Microsoft
+Visual C++ x64 runtime. It does not include an installer or the internal test programs. Its
+source commit and tree, executable hash and legacy PE version are recorded in the package;
+the PE version alone does not identify the candidate.
 
 ## Next real-device slices
 
@@ -150,7 +180,8 @@ Implement and verify in this order so each failure has one owner:
    and clean Source/Receiver role switching.
 2. Run both Windows→receiver and source→Windows TCP/H.264 sessions, including first enrollment,
    remembered peers and recovery after disconnect.
-3. Add mDNS discovery; until then use the Mac app's existing manual-IP entry with Windows TCP 8888.
+3. Accept Source discovery with real advertising receivers and implement Windows Receiver
+   advertisement. Until then use the Mac app's existing manual-IP entry with Windows TCP 8888.
 4. Measure DXGI zero-copy activation and capture-to-present latency on Intel/AMD/NVIDIA; keep the
    CPU NV12 fallback for software decoders and incompatible drivers.
 5. Add Windows UDP-v2 reassembly/epoch recovery; the current Windows receiver advertises TCP only.
@@ -183,8 +214,9 @@ updated monitor and Share again. Live encoder reconfiguration is not implemented
 
 Every CMake configuration resolves Cargo, rustc and rustdoc from the exact version in
 `../rust-toolchain.toml` and requires `../release/TOOLCHAINS.lock.json`; a global moving Rust
-installation is not accepted. GitHub Actions is disabled; the inert workflow is historical command
-reference only. A formal receipt from an owned Windows host records the source SHA, compiler,
+installation is not accepted. Automatic GitHub Actions triggers are disabled; the optional manual
+recipe is unused and the inert workflow remains historical command reference. A formal receipt
+from an owned Windows host records the source SHA, compiler,
 linker and SDK identities. Portable tests on another OS cannot replace that execution.
 
 ```sh

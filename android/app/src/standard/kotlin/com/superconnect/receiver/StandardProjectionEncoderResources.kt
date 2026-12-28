@@ -11,6 +11,38 @@ internal class StandardProjectionEncoderResources<C : Any, S : Any>(
     private var codecStarted = false
     private var codecStopped = false
 
+    /**
+     * Called on the same serial executor as teardown. Never hold the owner lock over a vendor
+     * call. Record any returned resource before observing cancellation, so close can release it.
+     */
+    fun prepare(
+        pending: () -> Boolean,
+        create: () -> C,
+        configure: (C) -> Unit,
+        inputSurface: (C) -> S,
+        start: (C) -> Unit,
+        stage: (String) -> Unit,
+    ): Pair<C, S> {
+        check(pending())
+        stage("codec_create_start")
+        val created = create()
+        install(created, null)
+        stage("codec_created")
+        check(pending())
+        configure(created)
+        stage("codec_configured")
+        check(pending())
+        val input = inputSurface(created)
+        updateSurface(input)
+        stage("surface_created")
+        check(pending())
+        start(created)
+        started()
+        stage("codec_started")
+        check(pending())
+        return created to input
+    }
+
     @Synchronized fun install(createdCodec: C, createdSurface: S?) {
         check(codec == null && surface == null)
         codec = createdCodec

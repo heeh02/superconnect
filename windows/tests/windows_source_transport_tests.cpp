@@ -408,8 +408,11 @@ void run_source_transport_loopback() {
 
 }  // namespace
 
+void run_windows_name_lookup_tests();
+
 int main() {
     try {
+        run_windows_name_lookup_tests();
         run_source_transport_loopback();
         std::cout << "ok: Windows Source Rust transport loopback, writes, Stop and reconnect PASS\n";
         return 0;

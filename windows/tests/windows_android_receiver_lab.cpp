@@ -318,7 +318,7 @@ int run(HWND window, const Options& options) {
     std::unique_ptr<WindowsReceiverServer> server;
     WindowsVideoPipeline pipeline(
         window,
-        [&] { ++state.keyframeRequests; server->request_keyframe(); },
+        [&](std::uint64_t owner) { ++state.keyframeRequests; server->request_keyframe(owner); },
         [&](auto owner, const ReceiverProgressProjection& progress) {
             if (owner == state.session && progress.phase == ReceiverMediaProgressPhase::fatal) {
                 line("MEDIA_FATAL reason=", static_cast<unsigned>(progress.fatalReason));
@@ -339,6 +339,8 @@ int run(HWND window, const Options& options) {
     WindowsReceiverCallbacks callbacks{
         .onPresentation = [&](ReceiverPresentationEvent event) {
             using Fact = ReceiverPresentationFact;
+            if (event.fact == Fact::sessionClosed || event.fact == Fact::sessionFailed)
+                static_cast<void>(pipeline.end_session(event.generation));
             switch (event.fact) {
             case Fact::listenerListening:
                 line("READY port=", options.port);

@@ -60,8 +60,10 @@ void SourceSession::ingest(std::span<const std::uint8_t> bytes) {
         firstPush = false;
         if (status == SC_NO_FRAME) return;
         if (status != SC_OK || frame.inboundGeneration == 0) {
+            const auto stage = frame.ingressStage;
             frame.zeroize();
-            fail("source staged ingress rejected");
+            fail("source staged ingress rejected [stage=" + std::string(stage)
+                + " status=" + std::to_string(status) + "]");
             return;
         }
         if (frame.inboundGeneration <= lastInboundGeneration_) {

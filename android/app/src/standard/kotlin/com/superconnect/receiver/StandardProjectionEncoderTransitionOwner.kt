@@ -71,7 +71,10 @@ internal class StandardProjectionEncoderTransitionOwner<K : Any, E : AutoCloseab
         pending = request.key to created
         pendingToken = request.token
         preparing = request
-        prepareTimeout = schedule(PREPARE_TIMEOUT_MS) {
+        // Codec service discovery and first creation can block for several seconds on a cold
+        // device. Keep replacements under the shorter live-session deadline.
+        val budgetMs = if (active == null) INITIAL_PREPARE_TIMEOUT_MS else REPLACE_TIMEOUT_MS
+        prepareTimeout = schedule(budgetMs) {
             if (preparing === request && request.completion.resolve(false)) {
                 preparing = null
                 invalidate(request.key)
@@ -296,7 +299,8 @@ internal class StandardProjectionEncoderTransitionOwner<K : Any, E : AutoCloseab
     private fun clearRetireTimeout() { retireTimeout?.invoke(); retireTimeout = null }
 
     private companion object {
-        const val PREPARE_TIMEOUT_MS = 2_000L
+        const val INITIAL_PREPARE_TIMEOUT_MS = 10_000L
+        const val REPLACE_TIMEOUT_MS = 2_000L
         const val ACTIVATE_TIMEOUT_MS = 2_000L
         const val RETIRE_TIMEOUT_MS = 2_000L
     }

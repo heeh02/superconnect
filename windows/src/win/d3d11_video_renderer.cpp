@@ -219,6 +219,12 @@ void D3D11VideoRenderer::reset() {
     swapChain_.Reset();
     videoContext_.Reset();
     videoDevice_.Reset();
+    // A flip-model HWND cannot own a replacement swap chain until deferred
+    // references to the old one are destroyed. This flush is teardown-only.
+    if (context_) {
+        context_->ClearState();
+        context_->Flush();
+    }
     context_.Reset();
     device_.Reset();
     videoWidth_ = 0;

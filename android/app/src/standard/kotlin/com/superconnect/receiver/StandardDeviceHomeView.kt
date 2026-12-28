@@ -132,7 +132,7 @@ internal class StandardDeviceHomeView(
         label(textValue, size, style).apply { setTextColor(color) }
 
     private fun primaryButton(button: Button) {
-        button.setTextColor(0xFFFFFFFF.toInt())
+        button.setTextColor(SuperconnectTheme.onAccent)
         button.background = rounded(SuperconnectTheme.accent, SuperconnectTheme.accent)
         button.minHeight = dp(SuperconnectTheme.controlMinHeight)
     }

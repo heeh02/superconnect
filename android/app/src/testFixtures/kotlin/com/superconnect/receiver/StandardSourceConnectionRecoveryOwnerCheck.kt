@@ -33,6 +33,8 @@ private class RecoveryTestExecutor : StandardSourceRecoveryExecutor {
         task.cancelled = true
         execute(task.action)
     }
+    fun queuedCallback(delayMs: Long): () -> Unit =
+        timed.single { !it.cancelled && it.delay == delayMs }.action
     fun live(delayMs: Long): Int = timed.count { !it.cancelled && it.delay == delayMs }
     override fun drainAndClose(timeoutMs: Long): Boolean { closed = true; return !running }
     override fun close() { closed = true }
@@ -146,6 +148,8 @@ private class RecoveryTestSession(
     var heartbeat = mutableListOf<Long>()
     var mediaEpochs = mutableListOf<Long>()
     @Volatile var configured: (() -> Unit)? = null
+    var mediaActivity: StandardSourceMediaLedgerSnapshot? = null
+    override fun mediaActivitySnapshot(): StandardSourceMediaLedgerSnapshot? = mediaActivity
     var submitted = 0
     var evidenceHook: (() -> Unit)? = null
     var remainingCloseFailures = closeFailures
@@ -194,6 +198,16 @@ private class RecoveryTestSession(
         configuration: StandardSourceVideoConfiguration,
         configured: () -> Unit,
     ): Boolean { mediaEpochs += streamEpoch; this.configured = configured; return true }
+    var allowReplacement = false
+    override fun reconfigureMedia(
+        configuration: StandardSourceVideoConfiguration,
+        configured: (Boolean) -> Unit,
+    ): Boolean {
+        if (!allowReplacement) return false
+        configured(true)
+        return true
+    }
+    override fun resumeMedia(): Boolean = allowReplacement
     override fun submitMedia(accessUnit: StandardEncodedAccessUnit): Boolean {
         submitted += 1
         onMediaSubmitted?.invoke()
@@ -987,6 +1001,108 @@ private fun routeSwapAndRollingMediaLivenessAreFenced() {
     fenced.owner.close()
 }
 
+private fun aQuietSurfaceSurvivesWithoutInventingProgress() {
+    val h = harness()
+    val fatal = mutableListOf<String>()
+    lateinit var active: StandardSourceEncoderGenerationGate
+    h.owner.attachMedia(attachment(h.keyframes, fatal::add).copy(
+        activateEncoder = { gate, done -> active = gate; done(gate.activate {}) },
+        reconfigureEncoder = { gate, _, done -> active = gate; done(gate.activate {}) },
+    ))
+    val session = h.sessions.single()
+    session.configured?.invoke()
+    fun encode(pts: Long) {
+        active.activity.output(deliverStandardEncodedAccessUnit(
+            idr(pts, active.token), h.owner::submitMedia))
+        val written = session.submitted.toLong()
+        session.mediaActivity = StandardSourceMediaLedgerSnapshot(
+            true, false, session.mediaEpochs.single(), written, written, 0, 0, 0)
+    }
+    encode(2_000)
+    session.streaming()
+    repeat(4) {
+        h.executor.fire(40)
+        active.activity.emptyPoll()
+        h.executor.fire(15)
+    }
+    check(session.submitted == 1 && fatal.isEmpty() && h.executor.live(40) == 1)
+    h.executor.fire(40)
+    val expired = h.executor.queuedCallback(15)
+    encode(3_000)
+    expired()
+    check(fatal.isEmpty() && session.submitted == 2 && h.executor.live(40) == 1) {
+        "a cancelled grace callback terminated resumed video"
+    }
+    h.executor.fire(40)
+    val resized = h.executor.queuedCallback(15)
+    val previous = active
+    session.allowReplacement = true
+    h.owner.reconfigureMedia(StandardSourceVideoConfiguration(480, 640, 30))
+    check(previous !== active && !previous.isCurrent() && session.mediaEpochs.size == 1)
+    resized()
+    check(fatal.isEmpty() && h.executor.live(40) == 1) {
+        "grace from an old Surface terminated the new generation before its first output"
+    }
+    encode(3_500)
+    h.executor.fire(40)
+    val stopped = h.executor.queuedCallback(15)
+    h.owner.close()
+    active.activity.emptyPoll()
+    stopped()
+    val late = idr(4_000, active.token)
+    check(!deliverStandardEncodedAccessUnit(late, h.owner::submitMedia))
+    check(late.isReleased && session.submitted == 3 && fatal.isEmpty() && !active.isCurrent()) {
+        "stopped generation published a delayed access unit or a stale watchdog callback"
+    }
+}
+
+private fun quietSurfaceStillFailsOnMissingProgressEvidence() {
+    val first = harness()
+    val startup = mutableListOf<String>()
+    first.owner.attachMedia(attachment(first.keyframes, startup::add))
+    first.sessions.single().configured?.invoke()
+    first.executor.fire(20)
+    first.executor.fire(20)
+    check(startup.single().contains("no IDR"))
+    first.owner.close()
+
+    fun probe(change: (RecoveryTestSession, StandardSourceEncoderGenerationGate) -> Unit) {
+        val h = harness()
+        val fatal = mutableListOf<String>()
+        lateinit var active: StandardSourceEncoderGenerationGate
+        h.owner.attachMedia(attachment(h.keyframes, fatal::add).copy(
+            activateEncoder = { gate, done -> active = gate; done(gate.activate {}) },
+        ))
+        val session = h.sessions.single()
+        session.configured?.invoke()
+        active.activity.output(deliverStandardEncodedAccessUnit(
+            idr(5_000, active.token), h.owner::submitMedia))
+        session.mediaActivity = StandardSourceMediaLedgerSnapshot(
+            true, false, session.mediaEpochs.single(), 1, 1, 0, 0, 0)
+        session.streaming()
+        active.activity.emptyPoll()
+        h.executor.fire(40)
+        change(session, active)
+        h.executor.fire(15)
+        check(fatal.single().contains("no media"))
+        h.owner.close()
+    }
+    probe { _, _ -> } // Worker stopped returning from dequeue.
+    probe { _, gate -> gate.activity.emptyPoll(); gate.activity.output(false) }
+    probe { s, gate ->
+        gate.activity.emptyPoll()
+        s.mediaActivity = checkNotNull(s.mediaActivity).copy(encoded = 2, pending = 1)
+    }
+    probe { s, gate ->
+        gate.activity.emptyPoll()
+        s.mediaActivity = checkNotNull(s.mediaActivity).copy(faulted = true)
+    }
+    probe { s, gate ->
+        gate.activity.emptyPoll()
+        s.mediaActivity = checkNotNull(s.mediaActivity).copy(streamEpoch = s.mediaEpochs.single() + 1)
+    }
+}
+
 private fun executorDrainFailureIsNeverForgotten() {
     class RetryingExecutor : StandardSourceRecoveryExecutor {
         var attempts = 0
@@ -1444,6 +1560,9 @@ fun main() {
     pausedOldEvidencePublicationCannotUndoRevocation()
     callbackRegistrationFailureIsTypedTransactionalAndRetryable()
     routeSwapAndRollingMediaLivenessAreFenced()
+    aQuietSurfaceSurvivesWithoutInventingProgress()
+    quietSurfaceStillFailsOnMissingProgressEvidence()
+    println("ok: quiet Surface, worker stall, first IDR, pending writes and stale timers remain distinct")
     executorDrainFailureIsNeverForgotten()
     staleEncoderTransactionsAreCancelled()
     platformDrainFailurePublishesTerminalExactlyOnce()

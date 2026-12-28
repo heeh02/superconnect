@@ -35,12 +35,17 @@ if grep -Rq '"type":"request_keyframe"' \
   printf 'android_keyframe_request_manual_wire_authority_present\n' >&2; exit 1
 fi
 
-grep -Fq 'trySendReceiverProgress' \
-  "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverSessionHost.kt"
-grep -Fq 'sealApplicationFrame(Channel.CONTROL.value, 0, payload)' \
-  "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/ReceiverSessionHost.kt"
-grep -Fq 'OutboundClass.ReceiverProgress' \
-  "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/TcpPeer.kt"
+receiver="$ROOT/android/app/src/main/kotlin/com/superconnect/receiver"
+grep -Fq 'selected.first.trySendReceiverProgress(payload) { draft ->' "$receiver/ReceiverSessionHost.kt"
+grep -Fq 'sendApplicationFrame(Channel.CONTROL.value, 0, draft)' "$receiver/ReceiverSessionHost.kt"
+grep -Fq 'reducer.sealFrame(channel, flags, payload)' "$receiver/Session.kt"
+grep -Fq 'frameWriter.send(record, null, null)' "$receiver/Session.kt"
+grep -Fq 'pendingProgress = draft' "$receiver/TcpPeer.kt"
+grep -Fq 'outbound.removeFirst()' "$receiver/TcpPeer.kt"
+if grep -Fq 'sealApplicationFrame(' "$receiver/ReceiverSessionHost.kt" ||
+   grep -Eq 'OutboundClass.ReceiverProgress|takeNextLocked' "$receiver/TcpPeer.kt"; then
+  printf 'android_receiver_reorders_final_records\n' >&2; exit 1
+fi
 grep -Fq 'setOnFrameRenderedListener' \
   "$ROOT/android/app/src/main/kotlin/com/superconnect/receiver/VideoDecoder.kt"
 printf 'ok: Android receiver progress feedback is reliable, replaceable and presentation-honest\n'

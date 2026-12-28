@@ -12,6 +12,7 @@ internal class StandardMediaProjectionEncoder(
     private val encoderGeneration: Long,
     private val configuration: StandardSourceVideoConfiguration,
     private val bitrate: Int,
+    private val activity: StandardSourceEncoderActivity,
     /** True transfers ownership of the exact normalized AU to the recovery graph. */
     private val output: (StandardEncodedAccessUnit) -> Boolean,
     private val fatal: (String) -> Unit,
@@ -25,15 +26,11 @@ internal class StandardMediaProjectionEncoder(
         MediaCodec::stop, MediaCodec::release, Surface::release,
     )
 
-    fun prepare(observe: (String) -> Unit = {}): Surface {
+    fun prepare(pending: () -> Boolean, observe: (String) -> Unit = {}): Surface {
         fun stage(value: String) { runCatching { observe(value) } }
         check(codec == null && inputSurface == null)
-        stage("codec_create_start")
-        val created = MediaCodec.createEncoderByType(MIME)
-        stage("codec_created")
-        resources.install(created, null)
         try {
-            val format = MediaFormat.createVideoFormat(
+            fun format(repeat: Boolean) = MediaFormat.createVideoFormat(
                 MIME, configuration.width, configuration.height,
             ).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT,
@@ -41,15 +38,29 @@ internal class StandardMediaProjectionEncoder(
                 setInteger(MediaFormat.KEY_BIT_RATE, bitrate.coerceIn(1_000_000, 16_000_000))
                 setInteger(MediaFormat.KEY_FRAME_RATE, configuration.refreshRate)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+                // Public API 19+ only promises one extra frame after idle, never a heartbeat.
+                if (repeat) setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, REPEAT_AFTER_US)
             }
-            created.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            stage("codec_configured")
-            val surface = created.createInputSurface()
-            stage("surface_created")
-            resources.updateSurface(surface)
-            created.start()
-            stage("codec_started")
-            resources.started()
+            fun configure(created: MediaCodec) {
+                try {
+                    created.configure(format(true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                } catch (error: RuntimeException) {
+                    if (error !is IllegalArgumentException &&
+                        !(error is MediaCodec.CodecException && error.isRecoverable && !error.isTransient)) {
+                        throw error
+                    }
+                    // No Surface has been created yet. Retry only configuration without the hint.
+                    check(pending())
+                    stage("codec_retry_without_repeat")
+                    created.reset()
+                    check(pending())
+                    created.configure(format(false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                }
+            }
+            val (created, surface) = resources.prepare(
+                pending, { MediaCodec.createEncoderByType(MIME) }, ::configure,
+                MediaCodec::createInputSurface, MediaCodec::start, ::stage,
+            )
             codec = created
             inputSurface = surface
             running.set(true)
@@ -57,6 +68,7 @@ internal class StandardMediaProjectionEncoder(
                 isDaemon = true
             }
             worker = createdWorker
+            check(pending())
             createdWorker.start()
             stage("output_worker_started")
             return surface
@@ -86,7 +98,9 @@ internal class StandardMediaProjectionEncoder(
         try {
             while (running.get()) {
                 when (val index = active.dequeueOutputBuffer(info, OUTPUT_TIMEOUT_US)) {
-                    MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
+                    MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                        if (running.get() && inputSurface?.isValid == true) activity.emptyPoll()
+                    }
                     MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> cacheFormat(active.outputFormat, parser)
                     else -> if (index >= 0) {
                         val outputBuffer = active.getOutputBuffer(index)
@@ -115,7 +129,7 @@ internal class StandardMediaProjectionEncoder(
                                     presentationTimeUs = info.presentationTimeUs.coerceAtLeast(0),
                                     encoderGeneration = encoderGeneration,
                                 )?.let { unit ->
-                                    deliverStandardEncodedAccessUnit(unit, output)
+                                    activity.output(deliverStandardEncodedAccessUnit(unit, output))
                                 }
                             }
                         } finally {
@@ -170,5 +184,6 @@ internal class StandardMediaProjectionEncoder(
     private companion object {
         const val MIME = "video/avc"
         const val OUTPUT_TIMEOUT_US = 10_000L
+        const val REPEAT_AFTER_US = 1_000_000L
     }
 }

@@ -21,6 +21,7 @@ internal interface StandardSourceRecoverySession : AutoCloseable {
     fun resumeMedia(): Boolean = false
     /** True accepts ownership of [accessUnit]; false leaves it with the caller. */
     fun submitMedia(accessUnit: StandardEncodedAccessUnit): Boolean
+    fun mediaActivitySnapshot(): StandardSourceMediaLedgerSnapshot? = null
     fun sendHeartbeat(sequence: Long): Boolean
     fun evidenceSnapshot(): StandardSourceEvidenceSnapshot?
     fun closeAndDrain(timeoutMs: Long): Boolean { close(); return true }
