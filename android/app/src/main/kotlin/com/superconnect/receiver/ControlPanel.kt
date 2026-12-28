@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -49,11 +50,8 @@ internal class ControlPanel(
 
     private val dp = resources.displayMetrics.density
     private fun px(v: Int) = (v * dp).toInt()
-    private val chrome = receiverChromeLayout(
-        resources.displayMetrics.widthPixels,
-        resources.displayMetrics.heightPixels,
-        dp,
-    )
+    private val card: LinearLayout
+    private var coveredSiblings: List<Pair<View, Int>> = emptyList()
     private val accent = SuperconnectTheme.accent
     private val primaryText = SuperconnectTheme.primaryText
     private val secondaryText = SuperconnectTheme.secondaryText
@@ -64,7 +62,7 @@ internal class ControlPanel(
         setBackgroundColor(SuperconnectTheme.scrim)         // dim backdrop
         setOnClickListener { cb.onClose() }                 // tap outside the card closes
 
-        val card = LinearLayout(context).apply {
+        card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 setColor(SuperconnectTheme.surface)
@@ -79,11 +77,11 @@ internal class ControlPanel(
             )
             isClickable = true                              // swallow taps so they don't close the panel
         }
-        val cardLp = LayoutParams(chrome.controlPanelWidthPx, LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        val cardLp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER)
         cardLp.setMargins(
-            chrome.horizontalMarginPx,
             px(SuperconnectTheme.padding),
-            chrome.horizontalMarginPx,
+            px(SuperconnectTheme.padding),
+            px(SuperconnectTheme.padding),
             px(SuperconnectTheme.padding),
         )
         addView(card, cardLp)
@@ -91,6 +89,7 @@ internal class ControlPanel(
         // header
         card.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             addView(TextView(context).apply {
                 text = "控制面板"; setTextColor(primaryText)
                 textSize = SuperconnectTheme.headingSize
@@ -98,19 +97,22 @@ internal class ControlPanel(
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(context).apply {
                 text = "✕"; setTextColor(secondaryText)
+                contentDescription = "关闭控制面板"
                 textSize = SuperconnectTheme.headingSize
-                setPadding(px(SuperconnectTheme.gap), px(2), px(4), px(2))
+                gravity = Gravity.CENTER
+                isFocusable = true
                 setOnClickListener { cb.onClose() }
-            })
+            }, LinearLayout.LayoutParams(px(48), px(48)))
         })
 
         val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(col)
-        // cap the panel height so long content scrolls instead of overflowing the screen
+        // The card is bounded by the current viewport in onMeasure. Its body can shrink
+        // independently of the header, including when an already-open panel rotates.
         card.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            chrome.controlPanelMaxHeightPx,
+            0, 1f,
         ).apply { topMargin = px(SuperconnectTheme.gap) })
 
         if (s.receiverFullscreen && s.controlAvailable) {
@@ -198,6 +200,47 @@ internal class ControlPanel(
 
         section(col, "画质设置")
         caption(col, "如果发送端提供画质设置，可在发送端调整分辨率、刷新率、编码或码率。")
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(1)
+        val height = MeasureSpec.getSize(heightMeasureSpec).coerceAtLeast(1)
+        val chrome = receiverChromeLayout(width, height, dp)
+        val params = card.layoutParams as LayoutParams
+        params.width = chrome.controlPanelWidthPx
+        params.height = minOf(
+            chrome.controlPanelMaxHeightPx + px(48 + SuperconnectTheme.padding * 2 + SuperconnectTheme.gap),
+            (height - params.topMargin - params.bottomMargin).coerceAtLeast(1),
+        )
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        val container = parent as? ViewGroup ?: return
+        val siblings = ArrayList<Pair<View, Int>>(container.childCount)
+        var highestZ = 0f
+        for (index in 0 until container.childCount) {
+            val sibling = container.getChildAt(index)
+            if (sibling === this) continue
+            highestZ = maxOf(highestZ, sibling.z)
+            siblings.add(sibling to sibling.importantForAccessibility)
+            sibling.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        coveredSiblings = siblings
+        // Child order alone cannot cover the elevated mode bar or settings button.
+        // Keep their press-animation headroom below the whole modal, including its scrim.
+        elevation = maxOf(px(16).toFloat(), highestZ + px(8))
+    }
+
+    override fun onDetachedFromWindow() {
+        for ((sibling, previous) in coveredSiblings) {
+            if (sibling.importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) {
+                sibling.importantForAccessibility = previous
+            }
+        }
+        coveredSiblings = emptyList()
+        super.onDetachedFromWindow()
     }
 
     private fun rowLp() = LinearLayout.LayoutParams(
