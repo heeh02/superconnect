@@ -1,12 +1,13 @@
 # Android adapter
 
-Apply the repository contract; role: `android-adapter`. Own `android/` and its tests.
-This is the persistent Android platform task. Read [PROPOSAL](../docs/PROPOSAL.md), pin its design
-revision and assigned API IDs, and inherit the recorded Android lane/WIP before creating another
-worktree. Report a reproduced public-interface gap through the integration-test and Core owners
-before changing semantics. Source and Receiver are separate consumers; verify both when affected.
-Regressions must use production callback ordering and actual completion facts. Hand one reviewed
-artifact/config manifest and scoped evidence to the integration-test owner for cross-peer testing.
+Apply the [contribution rules](../CONTRIBUTING.md) and
+[Issue/PR workflow](../docs/CONTRIBUTOR_WORKFLOW.md). Own the assigned `android/` paths and tests.
+Record the source base and relevant design/API decisions in the current Issue/PR; preserve existing
+WIP and use an explicit handoff before taking over a lane. Old assignments do not resume paused work.
+Report a reproduced public-interface gap to the Core and integration owners before changing
+semantics. Source and Receiver are separate consumers; verify both when affected.
+Regressions must use production callback ordering and actual completion facts. Provide one reviewed
+artifact/config manifest and scoped evidence in the Issue/PR for coordinated cross-peer testing.
 Keep Activity/view projection, composition, Source/Receiver lifecycle, media and transport separate.
 `core-wire/` is the JNI adapter over Rust; Kotlin does not own portable wire/recovery decisions.
 

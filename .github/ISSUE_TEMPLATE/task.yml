@@ -1,0 +1,49 @@
+name: Implementation task / 开发任务
+description: Scope a future contribution with an owner, dependencies and completion conditions.
+title: "[Task] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reuse an existing Issue when it already covers the work. A maintainer confirms ownership and scope; this form does not resume paused work.
+        Follow [CONTRIBUTING.md](https://github.com/heeh02/superconnect/blob/main/CONTRIBUTING.md). Keep private host paths, device identifiers, credentials and raw recordings out of this public task.
+  - type: textarea
+    id: result
+    attributes:
+      label: Result and completion conditions / 目标与完成条件
+      description: Describe the observable improvement and how this bounded task can be accepted.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Module and paths / 模块与修改范围
+      description: List allowed paths, scope limits and shared or generated files needing coordination.
+    validations:
+      required: true
+  - type: input
+    id: owner
+    attributes:
+      label: Owner and review / 负责人及复核
+      description: Name a proposed owner or write unclaimed. State the review needed without inventing reviewers.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Base and dependencies / 起点与依赖
+      description: Record the main commit and related Issues, PRs or contract revisions. Explain if there are no shared dependencies.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Planned checks and blockers / 验证计划与阻塞
+      description: Name relevant checks and required native environments. Distinguish planned checks from completed evidence; mention any shared device or performance window.
+    validations:
+      required: true
+  - type: textarea
+    id: handoff
+    attributes:
+      label: Draft PR and next step / 草稿 PR 与下一步
+      description: Link existing work and give a concise handoff. Leave restricted host details in the access-controlled project record.

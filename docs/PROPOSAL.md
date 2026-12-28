@@ -1,28 +1,45 @@
 # Superconnect interface decisions
 
+This document records design decisions, interface obligations and scoped historical evidence.
+Current task ownership, blockers, handoffs and approvals belong in Issues and PRs using the
+[contributor workflow](CONTRIBUTOR_WORKFLOW.md). A design decision or historical handoff does not
+start or resume implementation. Follow the maintainer's current scope and any pause.
+
 As of 2026-12-12, Superconnect is free and open source under the MIT license. The default
 app exposes all implemented capabilities subject to device support, explicit consent and
 authenticated peer negotiation. Existing public builds have their own signatures and scope.
 See [source scope](SOURCE.md) and [release requirements](RELEASING.md).
 
-## Productization scope (2026-12-28)
+## Product scope and resumption (2026-12-28)
 
-The current engineering round focuses on Windows, macOS, Android and native HarmonyOS
-as connected products. Preserve Linux/WSL and iPadOS while prioritizing the shared
-protocol, real native lifecycle, explicit consent, low-latency media and usable device
-workflows. This expands the earlier Windows–WSL-only development slice without changing
-its authentication or authority boundaries. No platform gains a second protocol.
+Product development is paused. Repository organization and project-specific workstation cleanup
+are final maintenance tasks, not a resumption. This document does not authorize feature work,
+builds or tests. Resume only under a current maintainer instruction recorded in the relevant
+Issue/PR; use the [maintenance and resumption index](PROJECT_MANAGEMENT_PLAN.md) for blocker and
+draft-PR pointers. Resume from GitHub source and its linked records; no existing workstation
+checkout or private file library is a prerequisite.
 
-Run available builds and tests on the authorized 5080 Windows/WSL workstation. Hosted
-Actions are manual-only and must not be dispatched for this round. Native Apple and
-Huawei SDK/device availability is recorded explicitly; host-side tests do not substitute
-for those environments. Keep unbuilt native changes in draft PRs.
+The retained product priorities are Windows, macOS, Android and native HarmonyOS as connected
+products: shared protocol, real native lifecycle, explicit consent, low-latency media and usable
+device workflows. Preserve Linux/WSL and iPadOS; iPadOS implementation/build work remains DEFERRED
+unless explicitly activated. The broader product scope retains the earlier Windows–WSL development
+slice's authentication and authority boundaries. No platform gains a second protocol.
 
-The dated [productization audit](audits/productization-20261228.md) owns this round's
-bug register, build evidence, directed interoperability results and external blockers.
-Only exact tested source/package identities support an acceptance claim. Historical
-decisions below continue to explain constraints, but historical evidence does not
-automatically validate a current build. A development snapshot is not a formal release.
+For subsequently authorized builds/tests, follow [CONTRIBUTING](../CONTRIBUTING.md) and use the
+execution environment explicitly authorized for that task. Historical 5080 Windows/WSL results
+do not imply that its project workspace or toolchains remain available. Record native Apple and
+Huawei SDK/device availability explicitly; host-side tests do not substitute for those environments.
+Hosted Actions remain manual-only and must not be dispatched for this work. Keep unbuilt native
+changes in draft PRs.
+
+The dated [productization audit](audits/productization-20261228.md) records inspected bugs,
+build evidence, directed interoperability results and external blockers at its stated revisions.
+Use the linked [Issues](https://github.com/heeh02/superconnect/issues) and
+[PRs](https://github.com/heeh02/superconnect/pulls) for their current status and the next authorized
+task; the audit is not a live assignment register. Only exact tested source/package identities
+support an acceptance claim. Historical decisions below continue to explain constraints, but
+historical evidence does not automatically validate a current build. A development snapshot is
+not a formal release.
 
 ## Reconnection pacing decision (2026-12-12)
 
@@ -72,12 +89,14 @@ ABI owns its own contract/smoke tests and does not inflate Core's frozen ABI man
 ### Numeric endpoint acceptance boundary
 
 The Windows–WSL reference flow uses explicit numeric loopback addresses. The shared Rust API
-does not resolve names. The existing Windows hostname adapter retains its synchronous OS resolver,
-which predates this transport adoption; cancelling the later Rust dial cannot interrupt that
-lookup, so a hostname Stop may wait for the OS resolver. Keep that limitation visible in the
-Windows development documentation and do not claim hostname-resolution cancellation from numeric
-loopback checks. Replacing the resolver is a separate native follow-up, not a prerequisite for the
-selected numeric Windows–WSL casting flow.
+does not resolve names, so numeric loopback checks do not establish hostname-resolution behavior.
+
+The earlier synchronous Windows resolver limitation is superseded. The current
+[Windows README](../windows/README.md) documents asynchronous Winsock resolution, one ten-second
+deadline shared by lookup and numeric TCP attempts, and cancellation/discard of late results on
+Stop. A legacy Windows name provider may continue internal work after cancellation; callback
+storage remains independent of the session. Preserve that qualification. The controlled numeric
+Windows–WSL path remains independent of DNS and does not substitute for native resolver checks.
 
 ### Private pairing recovery boundary
 
@@ -98,7 +117,7 @@ recovery, nor a reason to alter Core/wire semantics in the transport slice.
 Real Linux Source → Windows Receiver enrollment exposed a local adapter timing mismatch: the
 Windows receiver requests normal user approval before sending HELLO_ACK, with the existing
 75-second Core admission pairing budget, while the new Linux Source expired its initial greeting
-after the 10-second authentication budget. The successor approves an adapter-only correction using
+after the 10-second authentication budget. The approved adapter-only correction uses
 those existing constants: Source's initial HELLO response wait uses the pairing budget; a valid
 HELLO_ACK re-arms the current token with the authentication budget. Linux Receiver budget values
 are unchanged; replacing a platform timer must cancel the previous same-token timer before arming.
@@ -219,9 +238,10 @@ Neither implies the other. INTEROP_VERIFIED applies only to named directions/art
 Release readiness is a separate acceptance decision.
 Per-client adoption uses IMPLEMENT, NO_CHANGE, NOT_APPLICABLE or DEFERRED with reasons.
 
-The initial entries below summarize owner reports at the baseline, not a fresh full-code audit.
-Existing API implementations are distinguished from not-yet-approved new abstractions. First-wave
-owners must reconcile their assigned rows; a wrapper or exported symbol alone cannot close adoption.
+The entries below summarize historical owner reports at their baseline, not a fresh full-code
+audit or a task assignment. Existing API implementations are distinguished from not-yet-approved
+new abstractions. An active change must reconcile its affected rows against actual consumers and
+record the result in its Issue/PR; a wrapper or exported symbol alone cannot close adoption.
 
 | ID | Contract / authority | Initial implementation status | Consumers / remaining qualification |
 |---|---|---|---|
@@ -231,25 +251,27 @@ owners must reconcile their assigned rows; a wrapper or exported symbol alone ca
 | SCAPI-004 | Connection/media recovery; `core/include/superconnect_connection_recovery.h`, `core/include/superconnect_media_recovery.h` | IMPLEMENTED, adoption varies | Ordinary keyframe recovery and enhanced transactions stay distinct |
 | SCAPI-005 | Input ownership; `core/include/superconnect_input_ownership.h` | IMPLEMENTED, source-reported | Native capture/injection availability limits each direction |
 | SCAPI-006 | Native effect ports described above | APPROVED | Existing native interfaces implement individual ports; this row approves common obligations, not a new universal SDK |
-| SCAPI-007 | Receiver enhanced marker-to-decoder correlation | IMPLEMENTED Core; Android source/host adoption accepted in D3 | Android candidate 6f2df302; device adoption unverified; Windows enhanced adopter parked/HOLD; no enhanced interop claim |
+| SCAPI-007 | Receiver enhanced marker-to-decoder correlation | IMPLEMENTED Core; Android source/host adoption accepted at the named historical candidate | Android candidate 6f2df302; device adoption unverified; Windows enhanced adopter parked/HOLD; no enhanced interop claim |
 | SCAPI-008 | Remote rendezvous/relay traversal | DEFERRED | Preserve transport separation; no remote-service or relay implementation claim |
 | SCAPI-009 | Retired in the free edition | REMOVED | Reserved identifier, no runtime consumer |
 
-Implementation identity caveat: the governance checkout is not the product candidate.
+Historical implementation identity: a documentation revision is not a product candidate.
 SCAPI-007 implementation was delivered at `b6fba81e`; its header and consumers must be read at
-the delivered product revision, not assumed present in every older governance branch. Android
+the delivered product revision, not assumed present in another checkout. Android
 source/host adoption is not device acceptance; Windows enhanced OUTPUT_ACK remains HOLD.
 Ordinary unmarked reliable IDR must not depend on enhanced correlation completion.
 
-Carry-forward qualifications from the D1 source reviews: Android/Windows Source require v2;
+Carry-forward qualifications from the historical source reviews: Android/Windows Source require v2;
 Mac Receiver ordinary recovery is implemented without a universal presentation/optical or enhanced
 ACK claim; Windows Source is view-only. Mac config-write/first-AU and Android decoder-readiness
 boundaries were identified for qualification, not proven universal failures. Revisit only a real
 affected consumer; do not turn these notes into new global per-frame barriers.
 The scoped Windows WGC → Android emulator recovery result `20260909T050343Z` had Windows
 Source mediaRecoveryVersion=0 and lab-overlay provenance; it proves neither enhanced ACKs nor
-a clean signed release. Linux client and iPadOS current-stage adoption remain DEFERRED; host ABI
-tests do not create a Linux client. Full historical source reports remain in Git before this reset.
+a clean signed release. Linux client and iPadOS adoption were DEFERRED at that historical stage;
+that statement is not the status of the later experimental Linux/WSL endpoint described under
+Shared TCP transport and in the [Linux README](../linux/README.md). iPadOS remains DEFERRED.
+Host ABI tests do not prove a native client. Full historical source reports remain in Git.
 
 ## Requesting or changing an API
 
@@ -267,16 +289,18 @@ Smallest behavior acceptance or regression; migration/removal plan:
 Affected owners' and Core/integration conclusion; why existing interfaces cannot resolve the need:
 ```
 
-Project-control decides placement and records APPROVED, revise, or DEFERRED with a reason. Astra
-reviews portable/ABI/wire proposals; affected native owners confirm consumer feasibility. A new header symbol is
-not the default solution. Existing-interface fixes, native helpers, environment setup, command
-errors, tests and legitimate generated metadata are solved by the assigned owners within the agreed stage.
-They do not require root arbitration at each step. New cost, destructive action or other authority
-outside that stage still requires the appropriate approval; ordinary tooling failures do not.
+The maintainer decides placement and records APPROVED, revise, or DEFERRED with a reason in the
+Issue/PR. Core and affected native reviewers assess portable/ABI/wire proposals and actual consumer
+feasibility. Sensitive Core/ABI/auth/record/wire/security/release changes require independent human
+review under CONTRIBUTING; automated review supplements it. A new header symbol is not the default
+solution. Existing-interface fixes, native helpers, environment setup, command errors, tests and
+legitimate generated metadata stay with the assigned owners within the authorized scope.
+They do not require maintainer arbitration at each step. New cost, destructive action or other
+authority outside that scope still requires the appropriate approval; ordinary tooling failures do not.
 
-Once approved, the task packet pins the register revision and exact source base. A lane discovering
-a contract gap reports it before changing public meaning; it may continue independent approved
-work. An amendment pauses only affected consumers, not every unrelated task. Do not require the
+Once approved, the Issue/PR records the register revision, owner, owned paths and exact source
+base. A lane discovering a contract gap reports it before changing public meaning; it may continue
+independent approved work. An amendment pauses only affected consumers, not every unrelated task. Do not require the
 maintainer to answer ordinary implementation choices already within the approved goal.
 
 ## Incremental migration to Rust
@@ -293,8 +317,8 @@ binding generator, parser rewrite or speculative recovery framework accompanies 
 
 ### SCAPI-007 Core-R1 R2 approval
 
-This retains the approved R2 semantics following the historical Astra/A/B reports at `e3b24a56`,
-not a new implementation dispatch. Current Core/client status is the API register above. Reuse the media_recovery domain with one
+This retains the approved R2 semantics following the historical review at `e3b24a56`,
+not a new implementation dispatch. Recorded Core/client qualifications are in the API register above. Reuse the media_recovery domain with one
 small receiver-facing owner; do not widen the old Source handle or add a general recovery framework.
 This replaces duplicated Android `ReceiverRecoveryAnchor` / Windows `ReceiverRecoveryTracker`
 correlation, not progress-anchor activation, codec admission or keyframe scheduling.
@@ -321,14 +345,15 @@ correlation, not progress-anchor activation, codec admission or keyframe schedul
 - Keep only scalar identities, no caller buffers/callbacks/clock/socket. Return bounded caller-owned
   ignored/rejected/bound/accepted-ACK/output-ACK results. Existing canonical recovery wire codecs
   encode ACKs. Ordinary unmarked reliable IDR, progress and media flow stay independent.
-- Astra selects the smallest additive C representation in the existing domain/header, preserves
+- The Core owner selects the smallest additive C representation in the existing domain/header, preserves
   old symbols/layouts and supplies canonical ABI generation plus Core/FFI tests. Consumer adoption
   waits for the reviewed interface handoff; do not guess offsets or alter existing event semantics.
 
-Current adoption: Android source/host accepted; Windows enhanced OUTPUT_ACK remains HOLD;
+Recorded adoption: Android source/host accepted; Windows enhanced OUTPUT_ACK remains HOLD;
 Mac/Harmony ordinary Receiver paths do not require this optional enhanced adopter. Preserve their
-existing ABI/wire. iPadOS is DEFERRED; Linux client NOT_APPLICABLE. This does not restart completed
-Android work or suspend active Harmony G1 work. For an affected adopter, focused cases are
+existing ABI/wire. iPadOS is DEFERRED; this enhanced adopter is NOT_APPLICABLE to the Linux client.
+These design records do not restart completed work, resume paused tasks or suspend unrelated
+authorized work. For an affected adopter, focused cases are
 duplicate/completed tuple, same-recovery higher-frame retry, marker/epoch mismatch, rejected native
 submit then same-tuple retry, decoder replacement, exact accepted/output and ordinary unmarked IDR.
 Use existing tests/vectors on the assigned execution server, then a named directed scenario; no new blanket test matrix.

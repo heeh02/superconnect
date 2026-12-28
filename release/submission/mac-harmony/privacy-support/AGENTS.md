@@ -1,6 +1,9 @@
 # Website owner
 
-Apply the repository contract; role: `website-owner`. The current website source is `template/`.
+Apply the [contribution rules](../../../../CONTRIBUTING.md) and
+[Issue/PR workflow](../../../../docs/CONTRIBUTOR_WORKFLOW.md). Assign the current website paths
+and publication scope in the Issue/PR. The source remains `template/`; old assignments do not
+resume paused work or authorize publication.
 The historical Mac/Harmony directory name does not limit the six platform source trees.
 Platform implementation belongs to each adapter owner.
 

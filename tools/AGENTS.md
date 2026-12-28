@@ -1,9 +1,10 @@
 # Shared tooling owner
 
-Apply the repository contract; role: `integration-test-owner` for casting integration/interop,
-`qa-release-owner` for release work, or an explicitly delegated shared owner. Own tooling only.
-Native product behavior belongs to platform modules; portable decisions to Rust. One delegated
-writer still owns each changed tools path.
+Apply the [contribution rules](../CONTRIBUTING.md) and
+[Issue/PR workflow](../docs/CONTRIBUTOR_WORKFLOW.md). Assign one explicit writer to each changed
+tool path in the current Issue/PR, coordinating integration or release consumers as appropriate.
+Own tooling only: native product behavior belongs to platform modules; portable decisions to Rust.
+Old handoffs do not resume paused work. Use an explicit handoff to transfer existing WIP.
 
 Reuse the existing command family and public entry point before adding a new checker.
 Internal helpers, executable acceptance checks and generators have different responsibilities.
@@ -14,11 +15,11 @@ inventory/source seals through canonical generators after semantic review; prese
 Run full closure only on one frozen clean promotion SHA and immutable artifact/config set. Record
 expected artifact identity separately from identity observed in the installed/running product;
 never combine several lane receipts into a claim that they ran at the promotion SHA.
-Keep old entry points callable during deliberate path migrations. The maintainer's 2026-12-28
-follow-up directs this work to 5080lp instead of paid GitHub-hosted Actions. Product-ci.yml is
-manual-only: do not add automatic triggers or dispatch hosted jobs for this task. Record exact-SHA
-local build/test evidence. Formal device/signing/release gates still require their existing
-independent evidence; ci.yml remains an inert local-gate reference.
+Keep old entry points callable during deliberate path migrations. Follow CONTRIBUTING's
+execution-host and storage policy for authorized work. `product-ci.yml` is manual-only:
+do not add automatic triggers or dispatch hosted jobs for this work. Record exact-SHA local
+build/test evidence. Formal device/signing/release gates still require their existing independent
+evidence and human review; `ci.yml` remains an inert local-gate reference.
 
 Git hooks/config affect sibling worktrees unless explicitly worktree-local; inspect scope before
 changing them. Private push visibility/Actions checks cannot be bypassed. Tooling changes are code

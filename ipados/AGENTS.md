@@ -1,10 +1,11 @@
 # iPadOS adapter
 
-Apply the repository contract; role: `ipados-adapter`. Own `ipados/` and its tests.
-Read the allocation in [PROPOSAL](../docs/PROPOSAL.md) on every resumption. If DEFERRED, do not start
-implementation or builds; preserve source and record impact without claiming verified compatibility.
-New work requires an active project-control assignment, not an old handoff. The macOS host exception
-does not permit local iPadOS builds.
+Apply the [contribution rules](../CONTRIBUTING.md) and
+[Issue/PR workflow](../docs/CONTRIBUTOR_WORKFLOW.md). This module and its tests remain DEFERRED.
+Do not start implementation or builds without explicit current maintainer activation recorded in
+the Issue/PR. Preserve source and record shared-change impact without claiming verified compatibility.
+An old handoff or another platform's host exception does not activate iPadOS work or authorize its
+local builds. After activation, record owned paths, source base and applicable design decisions.
 `App/` composes UIKit/capture/receiver owners; `Sources/SuperconnectIPadAdapter/` adapts
 native effects to Rust. Keep scene code thin and put presentation behavior in cohesive owners.
 

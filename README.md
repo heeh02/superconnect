@@ -2,9 +2,11 @@
 
 在电脑、平板和手机之间传输画面。Rust 内核负责配对、加密、协议和会话状态，各平台负责采集、编解码、显示和输入授权。
 
-[快速构建](#快速构建) · [平台支持](#平台支持) · [本轮审查与验证边界](docs/audits/productization-20261228.md) · [源码范围与外部依赖](docs/SOURCE.md) · [架构](docs/ARCHITECTURE.md) · [历史下载](https://github.com/heeh02/superconnect/releases) · [MIT](LICENSE)
+[快速构建](#快速构建) · [贡献指南](CONTRIBUTING.md) · [暂停与恢复](docs/PROJECT_MANAGEMENT_PLAN.md) · [归档说明](docs/ARCHIVE.md) · [平台支持](#平台支持) · [本轮审查与验证边界](docs/audits/productization-20261228.md) · [源码范围与外部依赖](docs/SOURCE.md) · [架构](docs/ARCHITECTURE.md) · [历史下载](https://github.com/heeh02/superconnect/releases) · [MIT](LICENSE)
 
 **所有功能免费开放。** 无需注册或激活，直接选择“投出本机”或“接收画面”。Standard 是默认构建名称。不同平台支持的功能取决于系统能力、对端协商和本次授权。
+
+> **项目已于 2026-12-28 暂停开发。** `main` 是后续接续的唯一主线；历史源码、待完成事项和协作入口见[归档与恢复说明](docs/ARCHIVE.md)。
 
 ## 下载免费预览版
 
@@ -32,28 +34,26 @@ cargo test --locked --manifest-path core/Cargo.toml --all-features
 cargo test --locked --manifest-path transport/Cargo.toml
 ```
 
+### 选择普通平台构建
+
+| 目标 | 构建入口 |
+| --- | --- |
+| Windows Standard | [普通产品构建](windows/README.md#product-build) |
+| Android Standard | [APK、依赖和验证](android/README.md) |
+| macOS Standard | [原生应用与 Xcode 要求](mac/README.md) |
+| 原生 HarmonyOS | [ArkTS / NAPI / HAP 构建](harmony/README.md) |
+
+这些入口描述源码构建，不代表相应设备或发行验收已经完成。iPadOS 保留
+[现有源码说明](ipados/README.md)，恢复该平台工作需当前任务明确授权。
+
 ### 从源码体验 Windows 与 WSL 投屏
 
-需要启用 WSLg 的 x86_64 Linux 和能跨 Windows / WSL 使用 127.0.0.1 的网络环境。两端各自安装 Rust 工具链。开发端使用隔离的身份和只读镜像模式，首次连接需要接收方确认。
+Linux/WSL 的 X11 开发端见[Linux 说明](linux/README.md)与
+[Windows–Linux 实验构建](windows/README.md#windows-linux-development-build)。这是独立实验路径，
+不能代替普通平台产品或跨设备验收；按对应说明准备环境、身份与配对。
 
-1. 在 Windows 的 Visual Studio 2022 开发者终端中安装好 Windows SDK、CMake 和 Python 3。使用 Windows 文件系统中的源码副本构建。
-
-   ```powershell
-   cmake -S windows -B build/windows -G "Visual Studio 17 2022" -A x64 -DSUPERCONNECT_BUILD_WINDOWS_LINUX_DEVELOPMENT_INTERNAL=ON
-   cmake --build build/windows --config Release --target superconnect_windows_linux_development_internal
-   .\build\windows\Release\superconnect-windows-linux-development-internal.exe
-   ```
-
-2. 在 WSL 的源码目录中准备 C++17、X11 和 FFmpeg 8 开发库。FFmpeg 需要提供 libx264 编码器。Ubuntu 26.04 可使用 libx11-dev、libavcodec-dev、libavutil-dev、libswscale-dev。使用其他依赖目录时见 [Linux 说明](linux/README.md)。
-
-   ```sh
-   cargo run --release --locked --manifest-path linux/Cargo.toml --bin superconnect-linux-dev
-   ```
-
-3. **Linux 投到 Windows** 时，在 Linux 窗口按 **S**，在 Windows 主窗口确认这台设备。示例窗口只在分享时移动标记。再次按 **S** 停止。
-4. **Windows 投到 Linux** 时，先停止上一方向。在 Windows 的“投出本机”选择显示器，填入 `127.0.0.1:8891` 并开始分享。Linux 出现配对提示时，核对设备后按 **Y** 接受，按 **N** 拒绝。按 **Esc** 停止 Linux 端，按 **R** 恢复监听。
-
-Linux 仅采集指定的 X11 窗口。默认分享示例窗口，可用 `--capture-window XID` 指定其他窗口。进程退出后清除 Linux 临时身份，下次启动需重新配对。
+计划贡献或恢复工作时，从[贡献指南](CONTRIBUTING.md)进入。项目当前暂停，既有问题和恢复检查见
+[GitHub 交接索引](docs/PROJECT_MANAGEMENT_PLAN.md)；这些构建说明本身不启动新任务。
 
 ## 平台支持
 
