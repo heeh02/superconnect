@@ -16,7 +16,7 @@ internal enum class StandardProjectionAction { AwaitingPermission, AwaitingTarge
 internal enum class StandardInteractionPolicy { AwaitingTarget, ViewOnly }
 
 internal enum class StandardSourceConnectionState {
-    Idle, Dialing, Authenticating, Negotiating, Recovering, Ready, Streaming, Closed, Failed;
+    Idle, Dialing, Authenticating, Negotiating, Recovering, Ready, Streaming, Stopping, Closed, Failed;
 
     val canSelectTarget: Boolean get() = this == Idle || this == Closed || this == Failed
 }
@@ -30,6 +30,7 @@ internal fun StandardSourceConnectionState.toSourceTargetStatus(discoveryStatus:
         StandardSourceConnectionState.Recovering -> "正在恢复连接"
         StandardSourceConnectionState.Ready -> "已连接，等待投屏"
         StandardSourceConnectionState.Streaming -> "正在投屏"
+        StandardSourceConnectionState.Stopping -> "正在停止"
         StandardSourceConnectionState.Closed -> "已停止"
         StandardSourceConnectionState.Failed -> "连接失败"
     }
@@ -140,6 +141,7 @@ internal data class StandardSourceWorkspaceState(
     }
 
     fun targetDetail(editing: Boolean): String {
+        if (isStopping) return "正在断开连接，请稍候。"
         val failure = standardSourceFailurePresentation(failureClass, connectionFailure)
         if (failure != null) return "${failure.message} · 下一步：${failure.primaryAction}"
         if (selectedTarget != null && !(connection.canSelectTarget && editing)) {
@@ -153,7 +155,10 @@ internal data class StandardSourceWorkspaceState(
         else "可选择附近设备，或输入接收端地址。"
     }
 
+    val isStopping: Boolean get() = connection == StandardSourceConnectionState.Stopping
+
     val actionStatus: String get() = when {
+        isStopping -> "正在停止"
         connection == StandardSourceConnectionState.Streaming -> "共享中"
         connection == StandardSourceConnectionState.Recovering -> "正在恢复连接"
         projectionAction == StandardProjectionAction.Ready -> "正在准备画面"
@@ -169,7 +174,7 @@ internal data class StandardSourceWorkspaceState(
             else -> StandardProjectionAction.AwaitingTarget
         }
 
-    val screenDetail: String get() = when (screenSource) {
+    val screenDetail: String get() = if (isStopping) "停止完成后可重新连接。" else when (screenSource) {
         StandardScreenSourceState.PermissionDenied -> "本次未开始共享，可再次请求系统授权。"
         StandardScreenSourceState.PermissionNotRequested -> "开始投屏时，Android 会请求本次共享授权。"
         StandardScreenSourceState.Ready -> when (connection) {
@@ -191,6 +196,12 @@ internal data class StandardSourceWorkspaceState(
         workspace == StandardWorkspace.Source && projectionAction == StandardProjectionAction.AwaitingPermission
 
     fun select(next: StandardWorkspace): StandardSourceWorkspaceState = copy(workspace = next)
+
+    fun stopping(): StandardSourceWorkspaceState = copy(
+        connection = StandardSourceConnectionState.Stopping,
+        connectionFailure = null,
+        failureClass = null,
+    )
 
     fun disconnected(): StandardSourceWorkspaceState = copy(
         screenSource = StandardScreenSourceState.PermissionNotRequested,

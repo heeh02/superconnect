@@ -262,6 +262,9 @@ internal class StandardMediaProjectionService : Service(), StandardSourceLifecyc
             return
         }
         if (finished) return
+        owned?.let {
+            StandardProjectionHandoff.update(it.id, StandardProjectionStatus(StandardProjectionPhase.Stopping))
+        }
         StandardProjectionDiagnostics.stop(reason)
         terminal.stop(reason)
         val runtime = lifecycle

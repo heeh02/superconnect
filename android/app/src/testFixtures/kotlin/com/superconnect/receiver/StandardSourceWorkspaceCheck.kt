@@ -122,6 +122,15 @@ fun main() {
     check(!streaming.connection.canSelectTarget)
     check("恢复" in streaming.copy(connection = StandardSourceConnectionState.Recovering).screenDetail)
 
+    for (current in listOf(connecting, ready, starting, streaming)) {
+        val stopping = current.stopping()
+        check(stopping.isStopping && !stopping.connection.canSelectTarget && !stopping.canRequestProjection)
+        check(stopping.actionStatus == "正在停止" && stopping.screenDetail == "停止完成后可重新连接。")
+        check(stopping.connection.toSourceTargetStatus("") == "正在停止")
+        check(stopping.stopping() == stopping)
+        check(stopping.select(StandardWorkspace.Home).select(StandardWorkspace.Receiver).isStopping)
+        check(stopping.disconnected().connection == StandardSourceConnectionState.Closed)
+    }
     val manual = StandardSourceTarget("manual:127.0.0.1:18992", "127.0.0.1:18992", "127.0.0.1", 18992)
     val named = StandardSourceTarget("nsd:desktop", "Desktop", "2001:db8::1", 8888)
     val listed = source.copy(targets = listOf(manual, named), selectedTarget = manual)
