@@ -199,12 +199,15 @@ private class RecoveryTestSession(
         configured: () -> Unit,
     ): Boolean { mediaEpochs += streamEpoch; this.configured = configured; return true }
     var allowReplacement = false
+    var replacementAttempts = 0
+    var replacementResult = true
     override fun reconfigureMedia(
         configuration: StandardSourceVideoConfiguration,
         configured: (Boolean) -> Unit,
     ): Boolean {
+        replacementAttempts++
         if (!allowReplacement) return false
-        configured(true)
+        configured(replacementResult)
         return true
     }
     override fun resumeMedia(): Boolean = allowReplacement
@@ -233,14 +236,16 @@ private class RecoveryTestSession(
     }
 }
 
-/** Production-owner-shaped session with the real media writer behind route admission. */
+/** Exercises the production session media owner and writer behind route admission. */
 private class GeometryRecoveryTestSession : StandardSourceRecoverySession {
     override var onSnapshot: ((StandardSourceSessionSnapshot) -> Unit)? = null
     override var onKeyframeRequested: (() -> Unit)? = null
     override var onPong: ((Long) -> Unit)? = null
     override var onMediaSubmitted: (() -> Unit)? = null
     private var current = snapshot(StandardSourceSessionPhase.Idle)
-    private var writer: StandardSourceMediaWriter? = null
+    private var writer: StandardSourceSessionMediaOwner? = null
+    @Volatile var whileFramingVideo: (() -> Unit)? = null
+    var rejectedResizes = 0
     var configured = false
     var closed = 0
     val epochs = mutableListOf<Long>()
@@ -264,8 +269,7 @@ private class GeometryRecoveryTestSession : StandardSourceRecoverySession {
         configured: () -> Unit,
     ): Boolean {
         epochs += streamEpoch
-        val created = StandardSourceMediaWriter(
-            streamEpoch = streamEpoch,
+        val created = StandardSourceSessionMediaOwner(
             send = { bytes ->
                 val copy = bytes.copyOf()
                 writes += copy
@@ -279,13 +283,16 @@ private class GeometryRecoveryTestSession : StandardSourceRecoverySession {
                 }
                 true
             },
-            frame = ::geometryFrame,
-            requestKeyframe = { onKeyframeRequested?.invoke() },
+            frame = { channel, flags, payload ->
+                if (channel == Channel.VIDEO.value) whileFramingVideo?.invoke()
+                geometryFrame(channel, flags, payload)
+            },
+            keyframe = { onKeyframeRequested?.invoke() },
             fatal = { reason, _ -> error("geometry session writer fatal: $reason") },
             submitted = { onMediaSubmitted?.invoke() },
         )
         writer = created
-        val started = created.start(configuration) {
+        val started = created.begin(streamEpoch, configuration) {
             this.configured = true
             configured()
         }
@@ -296,7 +303,9 @@ private class GeometryRecoveryTestSession : StandardSourceRecoverySession {
     override fun reconfigureMedia(
         configuration: StandardSourceVideoConfiguration,
         configured: (Boolean) -> Unit,
-    ): Boolean = writer?.reconfigure(configuration, configured) == true
+    ): Boolean = (writer?.reconfigure(configuration, configured) == true).also {
+        if (!it) rejectedResizes++
+    }
 
     override fun resumeMedia(): Boolean = writer?.resumeAfterReconfigure() == true
 
@@ -351,6 +360,7 @@ private fun harness(
     peer: (Int) -> String = { "peer-a" },
     closeThrows: (Int) -> Boolean = { false },
     closeFailures: (Int) -> Int = { 0 },
+    heartbeatMs: Long = 50,
 ): OwnerHarness {
     val executor = RecoveryTestExecutor()
     val platform = RecoveryTestPlatform()
@@ -367,7 +377,7 @@ private fun harness(
         },
         executor = executor,
         firstRequestId = 41,
-        heartbeatIntervalMs = 50,
+        heartbeatIntervalMs = heartbeatMs,
         heartbeatTimeoutMs = 30,
         firstFrameTimeoutMs = 20,
         mediaProgressTimeoutMs = 40,
@@ -450,7 +460,27 @@ private fun sameBindingGeometryReplacementReachesWriterTwice() {
         check(owner.submitMedia(idr(1_000, firstToken)))
         session.streaming()
 
-        owner.reconfigureMedia(StandardSourceVideoConfiguration(800, 600, 30))
+        val framing = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        session.whileFramingVideo = {
+            framing.countDown()
+            check(release.await(3, java.util.concurrent.TimeUnit.SECONDS))
+        }
+        val oldFrame = java.util.concurrent.FutureTask {
+            owner.submitMedia(delta(1_025, firstToken))
+        }
+        Thread(oldFrame, "test-encoder-output").start()
+        try {
+            check(framing.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            owner.reconfigureMedia(StandardSourceVideoConfiguration(800, 600, 30))
+            check(session.rejectedResizes == 1 && gateTokens() == listOf(firstToken))
+        } finally {
+            session.whileFramingVideo = null
+            release.countDown()
+        }
+        check(oldFrame.get(2, java.util.concurrent.TimeUnit.SECONDS))
+        check(executor.live(25) == 1) { "rotation lost after concurrent VIDEO admission" }
+        executor.fire(25)
         await("first same-binding replacement") {
             configurations() == listOf(640 to 480, 800 to 600) && gateTokens().size == 2
         }
@@ -474,7 +504,7 @@ private fun sameBindingGeometryReplacementReachesWriterTwice() {
         check(owner.submitMedia(idr(1_400, thirdToken)))
         check(session.epochs.size == 1) { "geometry resize created a new media epoch/session" }
         await("three physical video writes") {
-            synchronized(session.writes) { session.writes.size >= 6 }
+            synchronized(session.writes) { session.writes.size >= 7 }
         }
         val videoFrames = synchronized(session.writes) { session.writes.toList() }.mapNotNull { bytes ->
             FrameDecoder().let { decoder ->
@@ -485,7 +515,7 @@ private fun sameBindingGeometryReplacementReachesWriterTwice() {
                 } finally { decoder.close() }
             }
         }
-        check(videoFrames.size == 3)
+        check(videoFrames.size == 4)
         videoFrames.forEach { frame ->
             checkNotNull(VideoFrameMeta.parse(frame.payload)).also {
                 check(it.fields.streamEpoch == session.epochs.single())
@@ -505,11 +535,81 @@ private fun sameBindingGeometryReplacementReachesWriterTwice() {
             "recovery did not create a new media epoch"
         }
         check(oldSession.closed == 1) { "geometry recovery did not drain the replaced session" }
+        println("ok: VIDEO admission held during rotation retries exactly once and preserves the old frame")
         println("ok: owner/media-route/writer geometry replacement fences stale encoders twice")
     } finally {
         owner.close()
         check(session.closed == 1) { "same-binding geometry test closed more than one session" }
     }
+}
+
+private fun resizeRetriesOnlyUnadmittedCurrentGeometry() {
+    val next = StandardSourceVideoConfiguration(480, 640, 30)
+    fun started(failures: MutableList<String> = mutableListOf()): OwnerHarness {
+        val h = harness(heartbeatMs = 5_000)
+        h.owner.attachMedia(attachment(h.keyframes, failures::add).copy(
+            reconfigureEncoder = { gate, _, done -> done(gate.activate {}) },
+        ))
+        h.sessions.single().configured!!.invoke()
+        return h
+    }
+    val latest = started()
+    val session = latest.sessions.single()
+    latest.owner.reconfigureMedia(next)
+    val superseded = latest.executor.queuedCallback(25)
+    latest.owner.reconfigureMedia(config)
+    check(latest.executor.live(25) == 0)
+    superseded()
+    check(session.replacementAttempts == 1 && latest.keyframes.size == 1)
+    latest.owner.reconfigureMedia(next)
+    val pending = latest.executor.queuedCallback(25)
+    session.allowReplacement = true
+    superseded()
+    check(session.replacementAttempts == 2 && latest.executor.live(25) == 1)
+    latest.executor.fire(25)
+    pending()
+    check(session.replacementAttempts == 3 && latest.keyframes.size == 2)
+    check(session.mediaEpochs.size == 1)
+    latest.owner.close()
+
+    val stopped = started()
+    val old = stopped.sessions.single()
+    stopped.owner.reconfigureMedia(next)
+    val late = stopped.executor.queuedCallback(25)
+    stopped.owner.close()
+    late()
+    check(old.replacementAttempts == 1 && stopped.executor.live(25) == 0)
+
+    val reconnected = started()
+    reconnected.owner.reconfigureMedia(next)
+    val stale = reconnected.executor.queuedCallback(25)
+    reconnected.sessions.single().fail(StandardSourceSessionFailure.Network)
+    val fresh = reconnected.sessions[1]
+    fresh.configured!!.invoke()
+    stale()
+    check(fresh.replacementAttempts == 0 && reconnected.executor.live(25) == 0)
+    reconnected.owner.close()
+
+    val rejected = mutableListOf<String>()
+    val exhausted = started(rejected)
+    exhausted.owner.reconfigureMedia(next)
+    for (delay in listOf(25L, 50L, 100L, 200L, 400L, 800L)) {
+        check(rejected.isEmpty())
+        exhausted.executor.fire(delay)
+    }
+    check(exhausted.sessions.single().replacementAttempts == 7)
+    check(rejected.single().contains("not admitted"))
+    check(exhausted.keyframes.size == 1 && exhausted.executor.live(800) == 0)
+    exhausted.owner.close()
+
+    val errors = mutableListOf<String>()
+    val failed = started(errors)
+    failed.sessions.single().apply { allowReplacement = true; replacementResult = false }
+    failed.owner.reconfigureMedia(next)
+    check(errors.single().contains("video_config update failed"))
+    check(failed.executor.live(25) == 0 && failed.sessions.single().replacementAttempts == 1)
+    failed.owner.close()
+    println("ok: resize retries bounded, latest-only and fenced against Stop, reconnect and write failure")
 }
 
 private fun recoveryPreservesMediaOwnerAndFencesOldCallbacks() {
@@ -1547,6 +1647,7 @@ private fun simultaneousHeartbeatCancellationsRetainIndependentRetryAuthority() 
 
 fun main() {
     sameBindingGeometryReplacementReachesWriterTwice()
+    resizeRetriesOnlyUnadmittedCurrentGeometry()
     recoveryPreservesMediaOwnerAndFencesOldCallbacks()
     repeatedRediscoveryConsumesOneRetryAtATime()
     sameEndpointBackoffAndHeartbeatAreFenced()
