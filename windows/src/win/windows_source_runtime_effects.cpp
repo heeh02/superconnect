@@ -203,7 +203,11 @@ SourceSessionCallbacks WindowsSourceRuntime::make_source_callbacks() {
     // SourceSession invokes this synchronously from the worker-owned ingress path.
     callbacks.onReceiverProgress = [this, sessionGeneration](const ScReceiverProgressWireV1& wire) {
         if (sessionGeneration == activeGeneration_ && encoderStarted_ && !stopInFlight_) {
-            pacing_.observe(wire);
+            const auto feedback = pacing_.observe(wire);
+            if (config_.callbacks.onPacingFeedback) {
+                try { config_.callbacks.onPacingFeedback(feedback); }
+                catch (...) { /* Diagnostic observers must not interrupt media. */ }
+            }
         }
     };
     callbacks.onLog = [this](std::string message) { log(std::move(message)); };

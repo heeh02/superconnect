@@ -71,6 +71,9 @@ public:
 
     void signal_keyframe() { if (callbacks_.onRequestKeyframe) callbacks_.onRequestKeyframe(1); }
     void signal_ready() { if (callbacks_.onReady) callbacks_.onReady(); }
+    void signal_progress(const ScReceiverProgressWireV1& progress) {
+        if (callbacks_.onReceiverProgress) callbacks_.onReceiverProgress(progress);
+    }
     void signal_state(superconnect::SourceSessionState state) {
         if (callbacks_.onState) callbacks_.onState(state);
     }
@@ -832,26 +835,40 @@ void run_pacing_tests() {
     ScReceiverProgressWireV1 progress{};
     progress.session_generation = 1;
     progress.decoder_generation = 1;
+    Pacing::Feedback feedback;
     auto advance = [&](unsigned received, unsigned submitted, unsigned rendered) {
         progress.stage_counts[0] += received;
         progress.stage_counts[1] += submitted;
         progress.stage_counts[2] += rendered;
         progress.stage_counts[3] += rendered;
-        pacing.observe(progress);
+        feedback = pacing.observe(progress);
     };
     advance(30, 30, 30);
+    require(feedback.decision == Pacing::Decision::baseline && feedback.previousRate == 30
+                && feedback.currentRate == 30 && feedback.pressure == 0,
+            "baseline observation does not imply a rate change");
     advance(30, 11, 11);
+    require(feedback.decision == Pacing::Decision::pressure && feedback.previousRate == 30
+                && feedback.currentRate == 22 && feedback.received == 30
+                && feedback.submitted == 11 && feedback.rendered == 11
+                && feedback.pressure == Pacing::receiveSubmitGap,
+            "diagnostic identifies actual admission backoff and decoder submission deficit");
     const auto backedOff = pacing.rate();
     require(backedOff < 30 && backedOff >= 10, "decoder backlog slows the raw source");
-    for (int i = 0; i < 10; ++i) pacing.observe(progress);
-    require(pacing.rate() == backedOff, "duplicate progress does not affect pacing");
+    for (int i = 0; i < 10; ++i) feedback = pacing.observe(progress);
+    require(pacing.rate() == backedOff && feedback.decision == Pacing::Decision::ignored
+                && feedback.previousRate == backedOff && feedback.currentRate == backedOff,
+            "duplicate progress does not report a new pressure decision");
     auto stale = progress;
     stale.session_generation = 2;
     stale.stage_counts[0] += 40;
     pacing.observe(stale);
     require(pacing.rate() == backedOff, "another session cannot reduce the rate");
     for (int i = 0; i < 4; ++i) advance(20, 20, 20);
-    require(pacing.rate() > backedOff, "healthy deltas recover despite past drops");
+    require(pacing.rate() > backedOff && feedback.decision == Pacing::Decision::healthy
+                && feedback.previousRate == backedOff && feedback.currentRate == backedOff + 2
+                && feedback.pressure == 0,
+            "healthy observation records recovery despite past drops");
     for (int i = 0; i < 60; ++i) advance(20, 20, 20);
     require(pacing.rate() == 30, "never exceed the source rate");
     for (int i = 0; i < 16; ++i) advance(30, 20, 10);
@@ -902,6 +919,51 @@ void run_pacing_tests() {
             "stop drains the paced source");
     require(!wait_for(harness, [&] { return harness.videoSends.load() > 2; }, 540ms),
             "a retired pacing timer cannot release another frame");
+}
+
+void run_pacing_observer_tests() {
+    Harness harness;
+    auto config = make_config(harness);
+    std::atomic<unsigned> observations{0};
+    std::atomic<bool> valuesValid{true};
+    config.callbacks.onPacingFeedback = [&](const superconnect::WindowsSourcePacing::Feedback& feedback) {
+        const auto index = observations.fetch_add(1);
+        using Pacing = superconnect::WindowsSourcePacing;
+        if ((index == 0 && (feedback.decision != Pacing::Decision::baseline
+                || feedback.previousRate != 60 || feedback.currentRate != 60))
+            || (index == 1 && (feedback.decision != Pacing::Decision::pressure
+                || feedback.previousRate != 60 || feedback.currentRate != 45
+                || feedback.pressure != Pacing::receiveSubmitGap))
+            || index > 1) valuesValid = false;
+        throw std::runtime_error("diagnostic observer failure");
+    };
+    const auto capture = std::move(config.effects.startCapture);
+    config.effects.startCapture = [&](HMONITOR monitor, std::uint64_t generation,
+                                     WindowsSourceCapture::FrameCallback frame,
+                                     WindowsSourceCapture::TerminalCallback terminal) {
+        if (!capture(monitor, generation, std::move(frame), std::move(terminal))) return false;
+        FakeSourceSession* session = nullptr;
+        {
+            std::scoped_lock lock(harness.mutex);
+            session = harness.session;
+        }
+        // This effect runs on the source owner, matching real ingress callback ownership.
+        ScReceiverProgressWireV1 progress{};
+        progress.session_generation = 1;
+        progress.decoder_generation = 1;
+        for (auto& count : progress.stage_counts) count = 10;
+        session->signal_progress(progress);
+        progress.stage_counts[0] += 20;
+        for (unsigned i = 1; i < 4; ++i) progress.stage_counts[i] += 10;
+        session->signal_progress(progress);
+        return true;
+    };
+    WindowsSourceRuntime runtime(std::move(config));
+    start_fake_source_streaming(runtime, harness);
+    require(observations == 2 && valuesValid,
+            "runtime forwards real pacing decisions without observer exceptions interrupting media");
+    require(runtime.stop() && wait_for(harness, [&] { return harness.idle.load(); }),
+            "diagnostic observer cannot prevent normal stop and drain");
 }
 
 void run_deadline_tests() {
@@ -1298,6 +1360,7 @@ int main(int argc, char** argv) {
 
         run_transport_backlog_tests();
         run_pacing_tests();
+        run_pacing_observer_tests();
         run_deadline_tests();
         run_recovery_window_tests();
         run_media_failure_tests();
