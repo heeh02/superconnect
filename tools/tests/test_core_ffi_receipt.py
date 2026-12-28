@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import shutil
+import struct
 import subprocess
 import tempfile
 import types
@@ -380,6 +381,12 @@ class CoreFfiReceiptTests(unittest.TestCase):
             root = Path(directory)
             tools = root / "tools"
             tools.mkdir()
+            # A minimal ELF64 ET_REL with a section-zero header in a normal ar.
+            elf = struct.pack(
+                "<16sHHIQQQIHHHHHH", bytes.fromhex("7f454c46020101"),
+                1, 183, 1, 0, 0, 64, 0, 64, 0, 0, 64, 1, 0,
+            ) + bytes(64)
+            (tools / "fixture.a").write_bytes(b"!<arch>\n" + self.ar_member(elf))
             cargo = tools / "cargo"
             cargo.write_text(
                 """#!/usr/bin/env python3
@@ -394,7 +401,7 @@ profile = args[args.index("--profile") + 1]
 target_dir = pathlib.Path(args[args.index("--target-dir") + 1])
 archive = target_dir / target / profile / "libsuperconnect_core.a"
 archive.parent.mkdir(parents=True, exist_ok=True)
-archive.write_bytes(b"fixture")
+archive.write_bytes(pathlib.Path(__file__).with_name("fixture.a").read_bytes())
 """,
                 encoding="utf-8",
             )
@@ -402,12 +409,7 @@ archive.write_bytes(b"fixture")
             rustc.write_text('#!/bin/sh\necho "rustc 1.97.1 (fixture)"\n', encoding="utf-8")
             rustdoc = tools / "rustdoc"
             rustdoc.write_text('#!/bin/sh\necho "rustdoc 1.97.1 (fixture)"\n', encoding="utf-8")
-            objdump = tools / "llvm-objdump"
-            objdump.write_text(
-                "#!/bin/sh\nprintf '%s\\n' 'member.o: file format elf64-little' 'architecture: aarch64'\n",
-                encoding="utf-8",
-            )
-            for executable in (cargo, rustc, rustdoc, objdump):
+            for executable in (cargo, rustc, rustdoc):
                 executable.chmod(0o755)
             output_root = root / "output"
             stale = output_root / "aarch64-linux-android/dev-ffi/core-ffi-receipt-v1.json"
@@ -420,7 +422,6 @@ archive.write_bytes(b"fixture")
                     "SC_CORE_CARGO_BIN": str(cargo),
                     "SC_CORE_RUSTC_BIN": str(rustc),
                     "SC_CORE_RUSTDOC_BIN": str(rustdoc),
-                    "SC_CORE_OBJDUMP_BIN": str(objdump),
                     "SC_CORE_FFI_OUTPUT_ROOT": str(output_root),
                     "SC_CORE_CARGO_TARGET_DIR": str(root / "cargo-target"),
                 }
