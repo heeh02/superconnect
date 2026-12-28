@@ -251,6 +251,7 @@ cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_linux_d
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_linux_development_internal_composition_tests COMMAND superconnect_windows_linux_development_internal_composition_tests)
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_linux_development_internal_product_fixture COMMAND "${CMAKE_COMMAND}" "-DSUPERCONNECT_WINDOWS_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_linux_development_internal_product_fixture.cmake")
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_mirror_geometry_tests COMMAND superconnect_windows_mirror_geometry_tests)
+cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_nv12_range_tests COMMAND superconnect_windows_nv12_range_tests)
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_phone_control_tests COMMAND superconnect_windows_phone_control_tests)
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_presentation_product_fixture COMMAND "${CMAKE_COMMAND}" "-DSUPERCONNECT_WINDOWS_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/presentation_product_fixture.cmake")
 cmake-register|windows/CMakeLists.txt|add_test(NAME superconnect_windows_receiver_app_stop_tests COMMAND superconnect_windows_receiver_stop_tests app)

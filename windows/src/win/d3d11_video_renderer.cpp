@@ -115,23 +115,55 @@ bool D3D11VideoRenderer::rebuild_processor() {
     content.Usage = D3D11_VIDEO_USAGE_PLAYBACK_NORMAL;
     processorEnumerator_.Reset();
     processor_.Reset();
-    return SUCCEEDED(videoDevice_->CreateVideoProcessorEnumerator(&content, &processorEnumerator_))
-        && SUCCEEDED(videoDevice_->CreateVideoProcessor(processorEnumerator_.Get(), 0, &processor_));
+    appliedRange_.reset();
+    if (FAILED(videoDevice_->CreateVideoProcessorEnumerator(&content, &processorEnumerator_))
+        || FAILED(videoDevice_->CreateVideoProcessor(processorEnumerator_.Get(), 0, &processor_))) {
+        return false;
+    }
+    // Geometry changes create a new processor. Preserve its matrix and other
+    // driver settings, but explicitly target full-range RGB on the swap chain.
+    videoContext_->VideoProcessorGetStreamColorSpace(processor_.Get(), 0, &initialStreamSpace_);
+    D3D11_VIDEO_PROCESSOR_COLOR_SPACE output{};
+    videoContext_->VideoProcessorGetOutputColorSpace(processor_.Get(), &output);
+    output.RGB_Range = 0;
+    output.Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_0_255;
+    videoContext_->VideoProcessorSetOutputColorSpace(processor_.Get(), &output);
+    return true;
 }
 
-D3DRenderSubmission D3D11VideoRenderer::present_nv12(std::span<const std::uint8_t> nv12) {
+void D3D11VideoRenderer::set_stream_range(Nv12NominalRange range) {
+    if (appliedRange_ == range) return;
+    auto input = initialStreamSpace_;
+    switch (range) {
+    case Nv12NominalRange::studio:
+        input.Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_16_235;
+        break;
+    case Nv12NominalRange::full:
+        input.Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_0_255;
+        break;
+    case Nv12NominalRange::driverDefault:
+        break;
+    }
+    videoContext_->VideoProcessorSetStreamColorSpace(processor_.Get(), 0, &input);
+    appliedRange_ = range;
+}
+
+D3DRenderSubmission D3D11VideoRenderer::present_nv12(
+    std::span<const std::uint8_t> nv12, Nv12NominalRange range
+) {
     const std::size_t required =
         static_cast<std::size_t>(videoWidth_) * static_cast<std::size_t>(videoHeight_) * 3 / 2;
     if (!inputTexture_ || !processor_ || nv12.size() < required) return {};
     context_->UpdateSubresource(
         inputTexture_.Get(), 0, nullptr, nv12.data(), static_cast<UINT>(videoWidth_), 0
     );
-    return present_texture(inputTexture_.Get(), 0);
+    return present_texture(inputTexture_.Get(), 0, range);
 }
 
 D3DRenderSubmission D3D11VideoRenderer::present_texture(
     ID3D11Texture2D* texture,
-    UINT subresourceIndex
+    UINT subresourceIndex,
+    Nv12NominalRange range
 ) {
     if (texture == nullptr || !processor_ || !processorEnumerator_) return {};
     D3D11_TEXTURE2D_DESC textureDescriptor{};
@@ -182,6 +214,7 @@ D3DRenderSubmission D3D11VideoRenderer::present_texture(
     const auto content = receiver_content_rect(videoWidth_, videoHeight_, client.right, client.bottom);
     if (content.width <= 0 || content.height <= 0) return {};
     const RECT destination{content.x, content.y, content.x + content.width, content.y + content.height};
+    set_stream_range(range);
     videoContext_->VideoProcessorSetStreamFrameFormat(
         processor_.Get(), 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE
     );
@@ -213,6 +246,8 @@ void D3D11VideoRenderer::resize() {
 }
 
 void D3D11VideoRenderer::reset() {
+    appliedRange_.reset();
+    initialStreamSpace_ = {};
     processor_.Reset();
     processorEnumerator_.Reset();
     inputTexture_.Reset();

@@ -1007,6 +1007,17 @@ if(SUPERCONNECT_BUILD_WINDOWS_PRODUCT)
         COMMAND superconnect_windows_video_buffer_wipe_tests
     )
 
+    add_executable(superconnect_windows_nv12_range_tests tests/windows_nv12_range_tests.cpp)
+    target_compile_definitions(superconnect_windows_nv12_range_tests PRIVATE
+        UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN WINVER=0x0A00 _WIN32_WINNT=0x0A00)
+    target_link_libraries(superconnect_windows_nv12_range_tests PRIVATE superconnect_windows_receiver_baseline)
+    if(MSVC)
+        target_compile_options(superconnect_windows_nv12_range_tests PRIVATE /W4 /permissive- /utf-8)
+    endif()
+    # Only --owned-window opens a synthetic window and checks D3D presentation.
+    add_test(NAME superconnect_windows_nv12_range_tests COMMAND superconnect_windows_nv12_range_tests)
+    set_tests_properties(superconnect_windows_nv12_range_tests PROPERTIES TIMEOUT 20)
+
     add_executable(superconnect_windows_receiver_stop_tests tests/windows_receiver_stop_tests.cpp)
     target_link_libraries(superconnect_windows_receiver_stop_tests PRIVATE superconnect_windows_receiver_baseline)
     if(MSVC)

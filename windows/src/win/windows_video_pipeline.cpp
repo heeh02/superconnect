@@ -59,7 +59,7 @@ WindowsVideoPipeline::WindowsVideoPipeline(
             {
                 std::scoped_lock lock(mutex_);
                 if (!current_decoder_fact(fact)) return true;
-                result = renderer_.present_texture(texture, subresource);
+                result = renderer_.present_texture(texture, subresource, fact.nominalRange);
                 if (result.presentedClientWidth > 0 && !pendingResize_) {
                     presentedGeometryGeneration_ = fact.generation;
                     presentedClientWidth_ = result.presentedClientWidth;
@@ -83,7 +83,7 @@ WindowsVideoPipeline::WindowsVideoPipeline(
             {
                 std::scoped_lock lock(mutex_);
                 if (!current_decoder_fact(fact)) return true;
-                result = renderer_.present_nv12(nv12);
+                result = renderer_.present_nv12(nv12, fact.nominalRange);
                 if (result.presentedClientWidth > 0 && !pendingResize_) {
                     presentedGeometryGeneration_ = fact.generation;
                     presentedClientWidth_ = result.presentedClientWidth;

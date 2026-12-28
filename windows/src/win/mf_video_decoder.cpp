@@ -164,6 +164,9 @@ bool MfVideoDecoder::select_nv12_output() {
             codedWidth_ = codedWidth;
             codedHeight_ = codedHeight;
             outputStride_ = stride;
+            ComPtr<IMFMediaType> selected;
+            if (FAILED(decoder_->GetOutputCurrentType(0, &selected))) selected.Reset();
+            outputRange_ = nv12_media_range(*type.Get(), selected.Get());
             return true;
         }
     }
@@ -275,7 +278,8 @@ bool MfVideoDecoder::deliver_output(IMFSample* sample) {
     if (sample == nullptr || FAILED(sample->GetSampleTime(&timestamp))) return false;
     const auto found = pendingFrames_.find(timestamp);
     if (found == pendingFrames_.end()) return false;
-    const DecoderFrameFact fact = found->second;
+    DecoderFrameFact fact = found->second;
+    fact.nominalRange = outputRange_;
     pendingFrames_.erase(found);
     if (decoderOutput_) decoderOutput_(fact);
 
@@ -370,6 +374,7 @@ void MfVideoDecoder::reset() {
     height_ = 0;
     codedWidth_ = codedHeight_ = 0;
     outputStride_ = 0;
+    outputRange_ = Nv12NominalRange::studio;
     nextTimestamp_ = 0;
     pendingFrames_.clear();
     lastOutputWasZeroCopy_.reset();
