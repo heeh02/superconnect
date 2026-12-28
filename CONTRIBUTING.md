@@ -41,3 +41,18 @@ the author cannot be the sole closer of a P0/P1 issue.
 
 Do not submit credentials, signing material, raw device IDs, private logs or generated build caches.
 See [SECURITY.md](SECURITY.md) for responsible reporting.
+
+## Workstation storage (5080lp)
+
+Place new build output, package staging and temporary files on the non-system development drive
+(`E:\Superconnect-dev` for the current workstation). Reuse the installed toolchains and a bounded
+pool of build lanes. Record free space on both the system and working drives before substantial
+builds and after packaging; keep at least 20 GiB free on each drive and aim for a 40 GiB system
+reserve. Do not start another large build below that floor.
+
+After a completed build and verified package delivery, inspect inactive generated output and
+remove superseded compiler intermediates. Retain the latest validated build, artifacts awaiting
+delivery, test reports, open-issue evidence and all source changes. Confirm no process uses a
+candidate directory; do not delete whole worktrees or shared caches by age or name alone.
+Keep cleanup manifests and before/after byte counts in private evidence storage. Shared WSL
+virtual disks must not be stopped or compacted while another task is running.

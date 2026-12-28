@@ -878,6 +878,9 @@ int run_desktop_soak(const Options& options) {
         config.preferHardwareEncoder = options.encoder != "software";
         observer.counts->observe_encoder(config.effects);
         config.callbacks.onEncoderPath = [&observer](const auto& report) { observer.encoder_path(report); };
+        config.callbacks.onPacingFeedback = [&observer](const auto& feedback) {
+            observer.counts->observe_pacing(feedback);
+        };
         auto capture = std::make_shared<WindowsSourceCapture>();
         config.effects.startCapture = [capture, &observer, window = marker.handle(), rate = config.videoConfig.refreshRate](
             HMONITOR, std::uint64_t generation, WindowsSourceCapture::FrameCallback callback,

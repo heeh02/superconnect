@@ -153,6 +153,8 @@ struct WindowsSourceRuntimeCallbacks final {
     std::function<void()> onIdle;
     std::function<void(std::string)> onLog;
     std::function<void(const MfH264EncoderReport&)> onEncoderPath;
+    // Optional native observation on the owner thread; no protocol or pacing authority.
+    std::function<void(const WindowsSourcePacing::Feedback&)> onPacingFeedback;
 };
 
 struct WindowsSourceRuntimeConfig final {
